@@ -1,0 +1,212 @@
+# Project Structure
+
+This repository is a template for a Decentraland SDK7 scene backed by an authoritative
+server. It separates deployable scene code from source assets and development tooling,
+and separates runtime code by where it is allowed to execute.
+
+## Repository layout
+
+The repository root is the Decentraland scene. Creator Hub imports this folder.
+
+- `src/` - runtime source. It is not deployed; the build in `bin/` is
+- `assets/scene/` - Creator Hub composite
+- `assets/gltf/` - deployed glTF and the textures exported with each model
+- `assets/audio/`, `assets/fonts/`, `assets/images/` - deployed runtime assets
+- `assets/blends/`, `assets/fbx/`, `assets/spp/`, `assets/tex/` - authoring files, excluded from deploy
+- `assets/audio/src/`, `assets/images/src/` - Audacity, Reaper, and Affinity files. Committed, excluded from deploy
+- `docs/`, `reference/`, `scripts/` - tooling and notes, excluded from deploy
+- `reference/` is previs for this project. A checkout of another scene has to live outside this repository, because the build loads every `main.composite` under the scene root
+
+## Runtime layout
+
+The runtime starts in `src/index.ts`. It checks `isServer()` and invokes one entry
+point:
+
+- `src/client/index.ts` - client-only scene setup, rendering, input, and UI
+- `src/server/index.ts` - authoritative state, player lifecycle, persistence, and metrics
+- `src/server/gameStates/` - server-only match lifecycle (Lobby → Starting → Running → Ending)
+- `src/server/managers/` - server owners of synced components (scoreboard, leaderboards, player activity, player session)
+- `src/shared/` - code and data definitions that both runtimes may import
+
+Keep server-only APIs and trusted game decisions under `server/`. Clients may request
+actions, but the server should validate and apply authoritative changes.
+
+`scene.json` must keep `authoritativeMultiplayer` enabled. Update its project
+metadata, parcels, spawn points, and `logsPermissions` when creating a scene from the
+template.
+
+## Match lifecycle
+
+Server-only. Clients read `SharedGameData.status`, `startTime`, and `phaseEndsAt`;
+they must not advance the machine. The folder README is
+[`src/server/gameStates/README.md`](../../src/server/gameStates/README.md).
+
+Default flow: Lobby (untimed) → Starting (`GAME_STARTING_DURATION`, 5s) → Running
+(`GAME_RUNNING_DURATION`, 15s) → Ending (`GAME_ENDING_DURATION`, 5s) → Lobby.
+Each state declares the next phase with `getNextStatus()` and may branch. There is
+no `CYCLE` array.
+
+Entry points:
+
+- [`gameStateManager.ts`](../../src/server/gameStates/gameStateManager.ts) —
+  boot from `initServer()`, `nextState()` / `setState()`, publishes `SharedGameData.status`.
+  `init()` is idempotent and registers one named tick system. Each tick calls
+  `onUpdate(dt)`, then at most one deadline-driven `nextState()` if `isDue(Date.now())`.
+  Do not call `setState` / `nextState` from `onEnter` or `onExit`; use
+  `scheduleNextState(0)`. Calling from `onUpdate`, a net handler, or an event listener
+  is fine.
+- [`gameState.ts`](../../src/server/gameStates/gameState.ts) — abstract; extend this.
+  Override `onEnter` / `onExit` (call `super`) and `onUpdate` for per-tick rules.
+  Timed phases set a wall-clock deadline with `scheduleNextState(ms)` or
+  `scheduleNextStateAt(timestampMs)`. Base `onExit` clears the deadline to `0`.
+- `state.lobby.ts`, `state.starting.ts`, `state.running.ts`, `state.ending.ts` —
+  put round rules in the phase that owns them
+- [`GameSettings`](../../src/shared/settings.ts) — phase durations
+- [`GameStatus`](../../src/shared/enums.ts) — the four phase values
+- `SharedGameData.startTime` — `0` in Lobby; a **future** stamp when Starting begins
+  (`Date.now() + GAME_STARTING_DURATION`). If Running is entered with `startTime` still
+  `0` (debug jump), Running stamps `Date.now()`. Clients convert with `clockSync.toLocalTime`
+- `SharedGameData.phaseEndsAt` — `0` when untimed; a future server timestamp when
+  timed. Equals `startTime` during Starting.
+
+To add a phase: add a `GameStatus` value, a `GameState` subclass, and a manager
+`states` map entry. Do not put match flow in `server/managers/` (those own synced
+components). Do not stamp Starting `startTime` as `Date.now()`.
+
+## Shared components
+
+Synchronized state is defined under `src/shared/components/`:
+
+- `definitions/` contains component schemas
+- `registry.ts` lists each component's mode (`client` | `server` | `synced`) and entity
+  group (`main`, or a keyed group such as `players`), and declares the keyed groups
+- `componentManager.ts` creates entities, calls `syncEntity`, and looks them up
+- `componentStore.ts` provides the read, write, and change-listener API
+
+To add project state:
+
+1. Add a schema in `definitions/`.
+2. Register it in `registry.ts`.
+3. Read or update it through `ComponentStore` (pass the entity key, such as `userId`,
+   for a component in a keyed group).
+
+Do not modify `componentManager.ts` or `componentStore.ts` to register a component or
+add a keyed group. Clients write client components. The server writes server-only and
+synced components. See the [component guide](../../src/shared/components/README.md) for
+examples, keyed groups, and when to use a component instead of a message.
+
+Player ids can differ in case between `onEnterScene`, `getPlayer`, and a message's
+`context.from`. Compare them with `isSameUserId` and key maps with `normalizeUserId`
+from [`userId.ts`](../../src/shared/utils/userId.ts), never with `===`.
+
+## Messaging
+
+Request and notification payloads shared by both runtimes belong under `src/shared/`.
+Client message handling belongs under `src/client/`; authoritative message handling
+belongs under `src/server/`.
+
+When adding a request:
+
+1. Define its message type and payload in shared code.
+2. Send the request from the client.
+3. Validate the sender and payload on the server.
+4. Update authoritative state on the server.
+5. Publish the result through a synchronized component or server notification.
+
+Name client-to-server messages `REQUEST_*` and server-to-client messages `NOTIFY_*`,
+broad-to-narrow (`REQUEST_PLAYER_SCORE_CHANGE`). Group related names together in
+`MessageType`. The score-change request is the shipped example: the client asks, the
+server validates and writes `SharedScoreBoard`, and clients read the synced component.
+
+Every `NOTIFY_*` message carries `sentAt`, the server clock at send time:
+
+- declare its schema with `notifySchema({ ... })` in [`net.ts`](../../src/shared/net.ts)
+- send it with `net.send(type, stampSentAt({ ... }))`
+- start its client handler with `syncClock(data)`, which feeds `clockSync`
+
+`getMessagePayloadSizeBytes(type, payload)` in `net.ts` returns a message's size on
+the wire. Nothing calls it by default. Use it while developing to check a large payload.
+
+Debug requests are accepted in development, and outside development only from wallets
+in [`src/shared/data/admins.ts`](../../src/shared/data/admins.ts). The server checks the
+sender (`context.from`) against that list for every debug request; the client reads the
+list only to decide whether to show the Debug menu.
+
+## Menus
+
+The top-right menu buttons are built from [`src/client/ui/menus.tsx`](../../src/client/ui/menus.tsx).
+`toggleMenuPanel` opens one panel and closes the others.
+
+- **Settings** ([`ui.playerSettings.tsx`](../../src/client/ui/layouts/ui.playerSettings.tsx)) shows
+  every player the preferences in [`src/shared/playerPreferences.ts`](../../src/shared/playerPreferences.ts):
+  tutorial tips, sound effects and music (on/off and volume), particles (disabled / reduced /
+  full), screen shake and reduced flashing. Changes go to the server as
+  `REQUEST_PLAYER_PREFERENCES_UPDATE`; the server normalizes them into the per-player
+  `PlayerPreferences` component. Client code reads them with `getLocalPlayerPreferences()`
+  where a setting is used. The template has no sound, particle or camera-shake code, so
+  nothing reads them yet.
+- **Debug** ([`ui.debug.tsx`](../../src/client/ui/layouts/ui.debug.tsx)) shows in development
+  or to an admin wallet. It holds the game-state requests, score buttons, and a
+  "Show component data" toggle for the component readout, which starts hidden.
+
+## Persistence
+
+`src/shared/storage/` wraps authoritative server storage. `StorageBackedState`
+is the base class. The two transports extend it:
+
+- `storageBackedState.ts` — `StorageBackedState`: normalization, queued writes, publishing, retries
+- `server.storageBackedState.ts` — `ServerBackedState`: scene-wide JSON via `Storage`
+- `player.storageBackedState.ts` — `PlayerBackedState`: per-player JSON via `Storage.player`
+
+Persistent state should be loaded and changed on the server, normalized at the storage
+boundary, and published to clients through synchronized components when clients need it.
+
+The synced components are the live state. Storage is a checkpoint:
+
+- Leaderboards use `ServerBackedState` and write on every accepted score.
+- Per-player stores (`PlayerActivity`, `PlayerPreferences`, all-time stats) use `PlayerBackedState` with
+  `writeOnUpdate: false`. An update changes memory and the component only.
+- [`PlayerSessionManager`](../../src/server/managers/playerSessionManager.ts) is the one
+  owner of the player entity. On enter it creates the entity and loads the stores. It
+  writes them when a game completes (`EndingState.onEnter` calls `checkpoint()`) and
+  when the player leaves, and removes the entity after that last write. Add a new
+  per-player store to it rather than writing storage on every change.
+- A missing key loads the defaults. If a read fails, the state stays unloaded: updates
+  are dropped and nothing is written, so defaults never replace stored data. The read
+  is tried again on the next operation. `isLoaded()` reports which case applies.
+- `PlayerBackedState` takes an optional `legacyKey`, read when `key` has no value, for
+  renaming a storage key without losing data.
+
+## Included template systems
+
+These stay in a new project unless the game genuinely does not need them:
+
+- game state machine (Lobby → Starting → Running → Ending) and scoreboard components
+- all-time / weekly leaderboards
+- player activity (first/last play, streaks, sessions)
+- per-game / per-session / all-time player stats
+- PostHog scene metrics (`POSTHOG_API_KEY` only) and optional Discord webhooks
+- Settings menu with per-player preferences (audio, particles, screen shake, flashing, tips)
+- Debug menu (development or admin wallets) for game-state transitions, score requests,
+  and a toggleable component data readout
+- full-screen loading overlay (`LOAD_COMPLETE`, delayed status label)
+
+## Expanding the template
+
+- Put visual entities, controls, local effects, and screen UI in `src/client/`.
+- Put validation, game rules, trusted timers, and persistent updates in `src/server/`.
+- Put match phase logic in `src/server/gameStates/` and advance with
+  `GameStateManager.nextState()` or `setState()`.
+- Put serializable schemas, message contracts, constants, and runtime-safe utilities in
+  `src/shared/`.
+- Author models in `assets/blends/` and deploy the glTF from `assets/gltf/<model_name>/`.
+- Update this document when introducing a new top-level subsystem or changing a runtime
+  boundary.
+
+## Related documentation
+
+- [Using the template](USING_THE_TEMPLATE.md)
+- [Automatic deployment](GITHUB_AUTOMATIC_DEPLOYMENT.md)
+- [Updating DCL dependencies](UPDATE_DCL_DEPENDENCIES.md)
+- [Asset pipeline](ASSETS.md)
+- [Development notes](../../DEVNOTES.md)

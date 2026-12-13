@@ -1,0 +1,33 @@
+package-lock.json
+*.js
+!scripts/**/*.js
+node_modules
+bin/
+.DS_Store
+**/.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.editor
+
+# Creator Hub — holds a local connection token, do not commit
+.mcp.json
+
+# Local environment. .env.example stays committed.
+.env
+.env.test
+
+# Blender backup files
+*.blend[0-9]
+
+# Python bytecode left by scripts/blender/
+__pycache__/
+*.pyc
+
+# Affinity lock files, written beside an open document (*.af~lock~)
+*.affinitylock
+*~lock~
+
+# Reference clones of projects built from this template. Local only.
+reference/dcl-bowling/
+reference/dcl-sky-chaser/

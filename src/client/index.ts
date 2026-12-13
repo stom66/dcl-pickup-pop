@@ -1,0 +1,113 @@
+import { engine, Transform, GltfContainer } from '@dcl/sdk/ecs'
+import { isStateSyncronized } from '@dcl/sdk/network'
+import { getPlayer } from '@dcl/sdk/players'
+
+import { ComponentManager } from 'src/shared/components/componentManager'
+import { GameSettings, SceneSettings } from 'src/shared/settings'
+import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
+import { timers } from 'src/shared/utils/timers'
+
+import { ClientHandler } from 'src/client/clientHandler'
+import { ClientStore } from 'src/client/clientStore'
+import { setLoadingNow } from 'src/client/loadingStatus'
+import { ClientPlayerSceneEventPayload, initPlayerLifecycle } from 'src/client/playerLifecycle'
+
+
+// MARK: initClient
+/**
+ * Boots the client scene, UI, stores, and component sync.
+ */
+export async function initClient() {
+
+	setLoadingNow('client init')
+
+	// MARK: Enter Scene Trigger
+	var hasEnteredScene = !!getPlayer()
+	initPlayerLifecycle()
+	eventBus.on(ClientEvents.PLAYER_SCENE_ENTER, (data: ClientPlayerSceneEventPayload) => {
+		if (data.isLocalPlayer) {
+			hasEnteredScene = true
+		}
+	})
+
+
+	// MARK: waitForSceneReady
+	/**
+	 * Resolves once the local player, camera, and network sync are available.
+	 */
+	function waitForSceneReady(): Promise<void> {
+		return new Promise((resolve) => {
+			// MARK: sys_waitForLoad
+			function sys_waitForLoad() {
+				setLoadingNow('getPlayer()')
+				if (!getPlayer())                                  { console.log("initClient: waitForSceneReady: userData");           return }
+
+				setLoadingNow('onEnterScene()')
+				if (!hasEnteredScene)                              { console.log("initClient: waitForSceneReady: onEnterScene");       return }
+
+				setLoadingNow('isStateSyncronized()')
+				if (!isStateSyncronized())                         { console.log("initClient: waitForSceneReady: isStateSyncronized"); return }
+
+				setLoadingNow('engine.PlayerEntity')
+				if (!Transform.getOrNull(engine.PlayerEntity))     { console.log("initClient: waitForSceneReady: PlayerEntity");       return }
+
+				setLoadingNow('engine.CameraEntity')
+				if (!Transform.getOrNull(engine.CameraEntity))     { console.log("initClient: waitForSceneReady: CameraEntity");       return }
+
+				engine.removeSystem(sys_waitForLoad)
+				resolve()
+			}
+
+			engine.addSystem(sys_waitForLoad)
+		})
+	}
+
+
+	// MARK: onGameLoaded
+	/**
+	 * Emits LOAD_COMPLETE after the loading-screen delay.
+	 * Call only after SetupUI so the loading layer has already subscribed.
+	 */
+	function onGameLoaded() {
+		console.log("initClient: onGameLoaded")
+		timers.setTimeout(() => {
+			eventBus.emit(ClientEvents.LOAD_COMPLETE, {})
+		}, GameSettings.LOADING_SCREEN_DELAY)
+	}
+
+
+	// Load the UI first, so we get the loading screen
+	const { SetupUI } = await import('src/client/ui-screen')
+	SetupUI()
+
+
+	// MARK: Client Store
+	void ClientStore.getInstance()
+	ClientHandler.init()
+
+	// MARK: Components
+	ComponentManager.init()
+
+	// Scene gate + component gate — then one sequential init path.
+	void Promise.all([
+		waitForSceneReady(),
+		ComponentManager.onClientReady(),
+	]).then(async () => {
+		await ClientStore.getInstance().init()
+		onGameLoaded()
+	})
+
+
+	// MARK: Scene Parent
+	const _scene = engine.addEntity()
+	Transform.create(_scene, SceneSettings.SCENE_TRANSFORM_180)
+
+
+	// MARK: Scene Assets
+	let asset1 = engine.addEntity()
+	Transform.create(asset1, SceneSettings.SCENE_TRANSFORM)
+	Transform.getMutable(asset1).parent = _scene
+	GltfContainer.create(asset1, {
+		src: "gltf/example_model.gltf"
+	})
+}

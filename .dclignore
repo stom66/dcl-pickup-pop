@@ -1,0 +1,40 @@
+# Toolchain and build output
+.*
+bin/*.map
+package-lock.json
+yarn-lock.json
+build.json
+export
+tsconfig.json
+tslint.json
+node_modules
+.vscode
+Dockerfile
+dist
+*.zip
+*.rar
+
+# Scene source. The deploy ships bin/, not these files.
+*.ts
+*.tsx
+src
+
+# Authoring files. Deployed exports stay outside these paths.
+*.blend
+*.fbx
+assets/blends/
+assets/fbx/
+assets/spp/
+assets/tex/
+assets/images/src/
+assets/audio/src/
+
+# Notes and local tooling
+README.md
+AGENTS.md
+DEVNOTES.md
+LICENSE.md
+skills-lock.json
+docs/
+reference/
+scripts/

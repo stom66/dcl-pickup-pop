@@ -1,0 +1,40 @@
+# Store text as LF whatever core.autocrlf is. Later lines mark binaries.
+* text=auto eol=lf
+
+# Documents
+*.pdf      diff=astextplain
+*.PDF      diff=astextplain
+*.md       text diff=markdown
+*.mdx      text diff=markdown
+*.csv      text
+*.txt      text
+
+# Scripts
+*.bash     text eol=lf
+*.py       text eol=lf
+*.sh       text eol=lf
+*.zsh      text eol=lf
+
+# Archives
+*.7z       binary
+*.gz       binary
+*.tar      binary
+*.tgz      binary
+*.zip      binary
+
+# Graphics
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.gif      binary
+*.ico      binary
+*.exr      binary
+*.af       binary
+*.ttf      binary
+
+# Models and runtime blobs
+*.blend    binary
+*.bin      binary
+*.fbx      binary
+*.glb      binary
+*.crdt     binary

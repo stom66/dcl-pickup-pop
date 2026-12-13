@@ -1,0 +1,43 @@
+{
+  "name": "dcl-multiplayer-template",
+  "version": "1.0.0",
+  "description": "Multiplayer Template",
+  "scripts": {
+    "start": "sdk-commands start",
+    "startClient": "sdk-commands start --explorer-alpha",
+    "startBevy": "npx --yes @dcl-regenesislabs/bevy-headless-server@latest --realm=http://127.0.0.1:8000",
+    "startHammurabi": "npx --yes @dcl/hammurabi-server@next --realm=http://127.0.0.1:8000",
+    "build:ci": "sdk-commands build",
+    "deploy:prod": "sdk-commands deploy -t linker-server.decentraland.org --skip-validations true",
+    "deploy:testing": "sdk-commands deploy -t linker-server.decentraland.today --skip-validations true",
+    "deploy:world": "sdk-commands deploy --target-content https://worlds-content-server.decentraland.org",
+    "deploy": "sdk-commands deploy",
+    "build": "sdk-commands build",
+    "update-skills": "npx skills add decentraland/sdk-skills --all",
+    "upgrade-sdk": "npm install --save-dev @dcl/sdk@latest",
+    "upgrade-sdk:next": "npm install --save-dev @dcl/sdk@next",
+    "upgrade-sdk:auth-server": "npm i -E @dcl/sdk@auth-server @dcl/js-runtime@auth-server",
+    "server-logs": "sdk-commands scene-insights tail",
+    "github:deploy.world": "gh workflow run deploy.world.yml",
+    "github:deploy.testing": "gh workflow run deploy.testing.yml",
+    "github:deploy.release": "gh workflow run deploy.release.yml"
+  },
+  "devDependencies": {
+    "@dcl/asset-packs": "^2.15.2"
+  },
+  "dependencies": {
+    "@dcl/js-runtime": "7.34.1-45870774320.commit-456d0c1",
+    "@dcl/sdk": "7.34.1-45870774320.commit-456d0c1",
+    "@stom66/dcl-ui-component-kit": "^0.6.2"
+  },
+  "engines": {
+    "node": ">=16.0.0",
+    "npm": ">=6.0.0"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "printWidth": 120,
+    "trailingComma": "none"
+  }
+}
