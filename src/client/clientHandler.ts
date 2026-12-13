@@ -1,6 +1,10 @@
 import { MessageType, net } from "src/shared/net"
-import type { NotifyServerTimePayload } from "src/shared/types/shared-types"
+import type { NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
 import { clockSync } from "src/shared/utils/clockSync"
+
+import { BubbleField } from "src/client/bubbles/bubbleField"
+import { Roombas } from "src/client/bubbles/roombas"
+import { Tanks } from "src/client/bubbles/tanks"
 
 
 /**
@@ -14,7 +18,13 @@ export namespace ClientHandler {
 	 * Binds client net-message handlers.
 	 */
 	export function init() {
-		net.onMessage(MessageType.NOTIFY_SERVER_TIME, (data) => { handleNotifyServerTime(data) })
+		net.onMessage(MessageType.NOTIFY_BUBBLES_CLEAR,    (data) => { handleNotifyBubblesClear(data) })
+		net.onMessage(MessageType.NOTIFY_BUBBLES_COLLECT,  (data) => { handleNotifyBubblesCollect(data) })
+		net.onMessage(MessageType.NOTIFY_BUBBLES_SNAPSHOT, (data) => { handleNotifyBubblesSnapshot(data) })
+		net.onMessage(MessageType.NOTIFY_BUBBLES_SPAWN,    (data) => { handleNotifyBubblesSpawn(data) })
+		net.onMessage(MessageType.NOTIFY_BUBBLES_TANK_LAUNCH, (data) => { handleNotifyBubblesTankLaunch(data) })
+		net.onMessage(MessageType.NOTIFY_ROOMBAS_COLLECT,  (data) => { handleNotifyRoombasCollect(data) })
+		net.onMessage(MessageType.NOTIFY_SERVER_TIME,      (data) => { handleNotifyServerTime(data) })
 	}
 
 
@@ -24,6 +34,48 @@ export namespace ClientHandler {
 	 */
 	function syncClock(data: { sentAt: number }): void {
 		clockSync.updateOffset(data.sentAt)
+	}
+
+
+	// MARK: handleNotifyRoombasCollect
+	function handleNotifyRoombasCollect(data: NotifyRoombasCollectPayload) {
+		syncClock(data)
+		Roombas.handleCollect(data)
+	}
+
+
+	// MARK: handleNotifyBubblesTankLaunch
+	function handleNotifyBubblesTankLaunch(data: NotifyBubblesTankLaunchPayload) {
+		syncClock(data)
+		Tanks.handleLaunch(data)
+	}
+
+
+	// MARK: handleNotifyBubblesClear
+	function handleNotifyBubblesClear(data: NotifyBubblesClearPayload) {
+		syncClock(data)
+		BubbleField.handleClear(data)
+	}
+
+
+	// MARK: handleNotifyBubblesCollect
+	function handleNotifyBubblesCollect(data: NotifyBubblesCollectPayload) {
+		syncClock(data)
+		BubbleField.handleCollect(data)
+	}
+
+
+	// MARK: handleNotifyBubblesSnapshot
+	function handleNotifyBubblesSnapshot(data: NotifyBubblesSnapshotPayload) {
+		syncClock(data)
+		BubbleField.handleSnapshot(data)
+	}
+
+
+	// MARK: handleNotifyBubblesSpawn
+	function handleNotifyBubblesSpawn(data: NotifyBubblesSpawnPayload) {
+		syncClock(data)
+		BubbleField.handleSpawn(data)
 	}
 
 

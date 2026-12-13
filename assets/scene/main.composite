@@ -452,8 +452,8 @@
       "data": {
         "0": {
           "json": {
-            "name": "Multiplayer Template",
-            "description": "Template scene with Decentraland SDK7+AuthServer",
+            "name": "Prototype: Pickup Pop",
+            "description": "Prototype: Pickup Pop",
             "thumbnail": "assets/images/scene-thumbnail.png",
             "categories": [],
             "author": "stom",
@@ -464,6 +464,66 @@
                 {
                   "x": 0,
                   "y": 0
+                },
+                {
+                  "x": 0,
+                  "y": 1
+                },
+                {
+                  "x": 0,
+                  "y": 2
+                },
+                {
+                  "x": 0,
+                  "y": 3
+                },
+                {
+                  "x": 1,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                },
+                {
+                  "x": 1,
+                  "y": 2
+                },
+                {
+                  "x": 1,
+                  "y": 3
+                },
+                {
+                  "x": 2,
+                  "y": 0
+                },
+                {
+                  "x": 2,
+                  "y": 1
+                },
+                {
+                  "x": 2,
+                  "y": 2
+                },
+                {
+                  "x": 2,
+                  "y": 3
+                },
+                {
+                  "x": 3,
+                  "y": 0
+                },
+                {
+                  "x": 3,
+                  "y": 1
+                },
+                {
+                  "x": 3,
+                  "y": 2
+                },
+                {
+                  "x": 3,
+                  "y": 3
                 }
               ],
               "base": {
@@ -481,8 +541,8 @@
                   "x": {
                     "$case": "range",
                     "value": [
-                      0,
-                      3
+                      30,
+                      34
                     ]
                   },
                   "y": {
@@ -495,15 +555,15 @@
                   "z": {
                     "$case": "range",
                     "value": [
-                      0,
-                      3
+                      30,
+                      34
                     ]
                   }
                 },
                 "cameraTarget": {
-                  "x": 8,
+                  "x": 32,
                   "y": 1,
-                  "z": 8
+                  "z": 40
                 }
               }
             ],

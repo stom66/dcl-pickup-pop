@@ -1,13 +1,17 @@
 import { Entity, MapComponentDefinition } from "@dcl/sdk/ecs"
 
+import { BubbleSettings } from "src/shared/bubbles"
 import { ClientData } from "src/shared/components/definitions/client.data"
 import { ServerData } from "src/shared/components/definitions/server.data"
+import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { SharedGameData, SharedScoreBoard } from "src/shared/components/definitions/shared.gameData"
 import { LeaderboardAllTime, LeaderboardWeekly } from "src/shared/components/definitions/shared.leaderboard"
 import { PlayerActivity } from "src/shared/components/definitions/shared.playerActivity"
+import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { PlayerIdentity } from "src/shared/components/definitions/shared.playerIdentity"
 import { PlayerPreferences } from "src/shared/components/definitions/shared.playerPreferences"
 import { PlayerStatsAllTime, PlayerStatsPerGame, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
+import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
 import { GameStatus } from "src/shared/enums"
 import { PlayerStatsEnum, PlayerStatsRecord } from "src/shared/metrics/playerStats"
 import { createDefaultPlayerActivity } from "src/shared/playerActivity"
@@ -160,6 +164,27 @@ export const registry: ComponentRegistration[] = [
 		}),
 	},
 	{
+		component  : SharedBubbleField,
+		mode       : 'synced',
+		entityGroup: MAIN_GROUP_ID,
+		defaults   : () => ({
+			epoch         : 0,
+			spawnRate     : BubbleSettings.DEFAULT_SPAWN_RATE,
+			maxBubbles    : BubbleSettings.DEFAULT_MAX_BUBBLES,
+			liveCount     : 0,
+			totalSpawned  : 0,
+			totalCollected: 0,
+		}),
+	},
+	{
+		component  : SharedRoombas,
+		mode       : 'synced',
+		entityGroup: MAIN_GROUP_ID,
+		defaults   : () => ({
+			roombas: [],
+		}),
+	},
+	{
 		component  : ClientData,
 		mode       : 'client',
 		entityGroup: MAIN_GROUP_ID,
@@ -185,6 +210,24 @@ export const registry: ComponentRegistration[] = [
 		mode       : 'synced',
 		entityGroup: PLAYERS_GROUP_ID,
 		defaults   : () => createDefaultPlayerActivity(),
+	},
+	{
+		component  : PlayerBubbleStats,
+		mode       : 'synced',
+		entityGroup: PLAYERS_GROUP_ID,
+		defaults   : () => ({
+			reachBonus       : 0,
+			reachRank        : 0,
+			speedRank        : 0,
+			pulseRadiusRank  : 0,
+			pulseCooldownRank: 0,
+			backpackRank     : 0,
+			depositRangeRank : 0,
+			popsByColor      : [],
+			carried          : [],
+			tankFill         : [],
+			tanksLaunched    : 0,
+		}),
 	},
 	{
 		component  : PlayerPreferences,

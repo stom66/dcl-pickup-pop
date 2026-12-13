@@ -1,5 +1,93 @@
 import { GameStatus } from "src/shared/enums"
 import { PlayerPreferencesState } from "src/shared/playerPreferences"
+import { UpgradeId } from "src/shared/upgrades"
+
+
+// MARK: RequestBubblesMortarPayload
+export type RequestBubblesMortarPayload = {
+	epoch: number
+	x    : number
+	z    : number
+	ids  : number[]
+}
+
+
+// MARK: NotifyRoombasCollectPayload
+export type NotifyRoombasCollectPayload = {
+	epoch   : number
+	roombaId: number
+	ids     : number[]
+	sentAt  : number
+}
+
+
+// MARK: RequestBubblesBankPayload
+export type RequestBubblesBankPayload = {
+	color: number
+}
+
+
+// MARK: NotifyBubblesTankLaunchPayload
+export type NotifyBubblesTankLaunchPayload = {
+	userId: string
+	color : number
+	xp    : number
+	sentAt: number
+}
+
+
+// MARK: NotifyBubblesClearPayload
+export type NotifyBubblesClearPayload = {
+	epoch : number
+	sentAt: number
+}
+
+
+// MARK: NotifyBubblesCollectPayload
+export type NotifyBubblesCollectPayload = {
+	epoch : number
+	userId: string
+	ids   : number[]
+	sentAt: number
+}
+
+
+// MARK: NotifyBubblesSnapshotPayload
+export type NotifyBubblesSnapshotPayload = {
+	epoch    : number
+	ids      : number[]
+	positions: number[]
+	sentAt   : number
+}
+
+
+// MARK: NotifyBubblesSpawnPayload
+export type NotifyBubblesSpawnPayload = {
+	epoch    : number
+	firstId  : number
+	positions: number[]
+	sentAt   : number
+}
+
+
+// MARK: RequestBubblesCollectPayload
+export type RequestBubblesCollectPayload = {
+	epoch: number
+	ids  : number[]
+}
+
+
+// MARK: RequestBubblesReachPayload
+export type RequestBubblesReachPayload = {
+	reachBonus: number
+}
+
+
+// MARK: RequestBubblesSettingsPayload
+export type RequestBubblesSettingsPayload = {
+	spawnRate : number
+	maxBubbles: number
+}
 
 
 // MARK: NotifyServerTimePayload
@@ -27,6 +115,12 @@ export type RequestPlayerPreferencesUpdatePayload = PlayerPreferencesState
 // MARK: RequestPlayerScoreChangePayload
 export type RequestPlayerScoreChangePayload = {
 	delta: number
+}
+
+
+// MARK: RequestPlayerUpgradeChoosePayload
+export type RequestPlayerUpgradeChoosePayload = {
+	upgrade: UpgradeId
 }
 
 

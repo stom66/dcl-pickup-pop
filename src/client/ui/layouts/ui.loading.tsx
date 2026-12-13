@@ -75,7 +75,11 @@ export class LoadingLayer extends Layer {
 		const statusVisible = this.props.get('statusVisible') as boolean
 
 		return [
-			<Background key="chrome" />,
+			<Background
+				key          = "chrome"
+				borderRadius = {0}
+				borderWidth  = {0}
+			/>,
 			<Column
 				key            = "loading-content"
 				alignItems     = "center"

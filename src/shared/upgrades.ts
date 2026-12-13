@@ -1,0 +1,274 @@
+/**
+ * Player stats and the upgrades that raise them. Each level-up gives one
+ * upgrade point; the player spends it on one of three offered upgrades. Stats come only from
+ * these ranks (plus the debug reach bonus), so both runtimes compute the same
+ * values from the synced `PlayerBubbleStats` component and the score.
+ */
+
+
+export enum UpgradeId {
+	REACH          = 'reach',
+	SPEED          = 'speed',
+	PULSE_RADIUS   = 'pulseRadius',
+	PULSE_COOLDOWN = 'pulseCooldown',
+	BACKPACK       = 'backpack',
+	DEPOSIT_RANGE  = 'depositRange',
+}
+
+
+export type UpgradeRanks = Record<UpgradeId, number>
+
+
+/** Field on `PlayerBubbleStats` that stores each upgrade's rank. */
+export const RANK_FIELDS = {
+	[UpgradeId.REACH]         : 'reachRank',
+	[UpgradeId.SPEED]         : 'speedRank',
+	[UpgradeId.PULSE_RADIUS]  : 'pulseRadiusRank',
+	[UpgradeId.PULSE_COOLDOWN]: 'pulseCooldownRank',
+	[UpgradeId.BACKPACK]      : 'backpackRank',
+	[UpgradeId.DEPOSIT_RANGE] : 'depositRangeRank',
+} as const
+
+
+export type RankFields = { [K in (typeof RANK_FIELDS)[UpgradeId]]: number }
+
+
+export type UpgradeDefinition = {
+	id     : UpgradeId
+	label  : string
+	icon   : string
+	maxRank: number
+	/** Formats the stat this upgrade changes, for "before -> after" text. */
+	format : (stats: PlayerStats) => string
+}
+
+
+export type PlayerStats = {
+	level          : number
+	reachBonus     : number
+	pickupDiameter : number
+	jogSpeed       : number
+	runSpeed       : number
+	pulseRadius    : number
+	pulseCooldownMs: number
+	/** Pops the backpack holds before pickups stop. */
+	backpackCapacity: number
+	/** Metres from a tank's wall within which E banks. */
+	depositRange   : number
+}
+
+
+export const UpgradeSettings = {
+	// Pickup reach (circle diameter, metres)
+	BASE_PICKUP_DIAMETER   : 2,
+	REACH_PER_RANK         : 0.5,
+
+	// Movement (client defaults: jog 8, run 10)
+	BASE_JOG_SPEED         : 8,
+	BASE_RUN_SPEED         : 10,
+	SPEED_PER_RANK         : 0.5,
+
+	// Pulse ability (E)
+	BASE_PULSE_RADIUS      : 6,
+	PULSE_RADIUS_PER_RANK  : 1,
+	BASE_PULSE_COOLDOWN_MS : 8000,
+	PULSE_COOLDOWN_PER_RANK: 500,
+
+	// Backpack (pops carried before banking); doubles with each rank
+	BASE_BACKPACK          : 50,
+
+	// Tank interaction distance, metres from the tank wall
+	BASE_DEPOSIT_RANGE     : 2.5,
+	DEPOSIT_RANGE_PER_RANK : 1.5,
+
+	// Upgrade cards offered per level-up
+	OFFER_COUNT            : 3,
+
+	// Debug reach bonus, metres on top of the ranks
+	MAX_REACH_BONUS        : 40,
+	REACH_BONUS_PRESETS    : [-5, -1, 1, 5],
+} as const
+
+
+export const UPGRADES: UpgradeDefinition[] = [
+	{
+		id     : UpgradeId.REACH,
+		label  : 'Reach',
+		icon   : 'magnet',
+		maxRank: 20,
+		format : (stats) => `${stats.pickupDiameter.toFixed(1)}m`,
+	},
+	{
+		id     : UpgradeId.SPEED,
+		label  : 'Speed',
+		icon   : 'sprint',
+		maxRank: 12,
+		format : (stats) => `${stats.jogSpeed.toFixed(1)}`,
+	},
+	{
+		id     : UpgradeId.PULSE_RADIUS,
+		label  : 'Pulse radius',
+		icon   : 'echo-ripples',
+		maxRank: 10,
+		format : (stats) => `${stats.pulseRadius.toFixed(0)}m`,
+	},
+	{
+		id     : UpgradeId.PULSE_COOLDOWN,
+		label  : 'Pulse cooldown',
+		icon   : 'stopwatch',
+		maxRank: 8,
+		format : (stats) => `${(stats.pulseCooldownMs / 1000).toFixed(1)}s`,
+	},
+	{
+		id     : UpgradeId.BACKPACK,
+		label  : 'Backpack',
+		icon   : 'backpack',
+		maxRank: 10,
+		format : (stats) => `${stats.backpackCapacity}`,
+	},
+	{
+		id     : UpgradeId.DEPOSIT_RANGE,
+		label  : 'Deposit range',
+		icon   : 'radar-sweep',
+		maxRank: 8,
+		format : (stats) => `${stats.depositRange.toFixed(1)}m`,
+	},
+]
+
+
+// MARK: createEmptyRanks
+/**
+ * Ranks for a player who has picked no upgrades.
+ */
+export function createEmptyRanks(): UpgradeRanks {
+	return {
+		[UpgradeId.REACH]         : 0,
+		[UpgradeId.SPEED]         : 0,
+		[UpgradeId.PULSE_RADIUS]  : 0,
+		[UpgradeId.PULSE_COOLDOWN]: 0,
+		[UpgradeId.BACKPACK]      : 0,
+		[UpgradeId.DEPOSIT_RANGE] : 0,
+	}
+}
+
+
+// MARK: readRanks
+/**
+ * Upgrade ranks from a `PlayerBubbleStats` value. Missing values read as 0.
+ */
+export function readRanks(value: Partial<RankFields> | null | undefined): UpgradeRanks {
+	const ranks = createEmptyRanks()
+	if (!value) return ranks
+	for (const upgrade of UPGRADES) {
+		ranks[upgrade.id] = value[RANK_FIELDS[upgrade.id]] ?? 0
+	}
+	return ranks
+}
+
+
+// MARK: getUpgrade
+/**
+ * The definition for an upgrade id, or undefined for an unknown id.
+ */
+export function getUpgrade(id: string): UpgradeDefinition | undefined {
+	return UPGRADES.find((upgrade) => upgrade.id === id)
+}
+
+
+// MARK: getSpentPoints
+/**
+ * Upgrade points already spent.
+ */
+export function getSpentPoints(ranks: UpgradeRanks): number {
+	let spent = 0
+	for (const upgrade of UPGRADES) spent += ranks[upgrade.id] ?? 0
+	return spent
+}
+
+
+// MARK: getUnspentPoints
+/**
+ * Points still to spend: one per level gained, minus those spent.
+ */
+export function getUnspentPoints(
+	level: number,
+	ranks: UpgradeRanks
+): number {
+	return Math.max(0, level - 1 - getSpentPoints(ranks))
+}
+
+
+// MARK: canUpgrade
+/**
+ * True while an upgrade is below its maximum rank.
+ */
+export function canUpgrade(
+	ranks: UpgradeRanks,
+	id   : UpgradeId
+): boolean {
+	const upgrade = getUpgrade(id)
+	return upgrade !== undefined && (ranks[id] ?? 0) < upgrade.maxRank
+}
+
+
+// MARK: getOfferedUpgrades
+/**
+ * The upgrades offered for the next point: `OFFER_COUNT` of the unmaxed
+ * ones, shuffled with the number of points already spent as the seed, so the
+ * offer stays the same until the player picks.
+ */
+export function getOfferedUpgrades(ranks: UpgradeRanks): UpgradeDefinition[] {
+	const open = UPGRADES.filter((upgrade) => canUpgrade(ranks, upgrade.id))
+	let seed   = (getSpentPoints(ranks) + 1) * 2654435761
+
+	for (let i = open.length - 1; i > 0; i--) {
+		seed   = (Math.imul(seed, 1103515245) + 12345) >>> 0
+		const j = seed % (i + 1)
+		const t = open[i]
+		open[i] = open[j]
+		open[j] = t
+	}
+	return open.slice(0, UpgradeSettings.OFFER_COUNT)
+}
+
+
+// MARK: getPlayerStats
+/**
+ * A player's properties from their upgrade ranks. `reachBonus` (debug) adds
+ * metres to the pickup circle's diameter.
+ */
+export function getPlayerStats(
+	level     : number,
+	ranks     : UpgradeRanks,
+	reachBonus: number = 0
+): PlayerStats {
+	const S     = UpgradeSettings
+	const bonus = Math.max(0, Math.min(S.MAX_REACH_BONUS, reachBonus || 0))
+	const speed = (ranks[UpgradeId.SPEED] ?? 0) * S.SPEED_PER_RANK
+
+	return {
+		level,
+		reachBonus     : bonus,
+		pickupDiameter : S.BASE_PICKUP_DIAMETER + (ranks[UpgradeId.REACH] ?? 0) * S.REACH_PER_RANK + bonus,
+		jogSpeed       : S.BASE_JOG_SPEED + speed,
+		runSpeed       : S.BASE_RUN_SPEED + speed,
+		pulseRadius    : S.BASE_PULSE_RADIUS + (ranks[UpgradeId.PULSE_RADIUS] ?? 0) * S.PULSE_RADIUS_PER_RANK,
+		pulseCooldownMs: S.BASE_PULSE_COOLDOWN_MS - (ranks[UpgradeId.PULSE_COOLDOWN] ?? 0) * S.PULSE_COOLDOWN_PER_RANK,
+		backpackCapacity: S.BASE_BACKPACK * Math.pow(2, ranks[UpgradeId.BACKPACK] ?? 0),
+		depositRange    : S.BASE_DEPOSIT_RANGE + (ranks[UpgradeId.DEPOSIT_RANGE] ?? 0) * S.DEPOSIT_RANGE_PER_RANK,
+	}
+}
+
+
+// MARK: getUpgradedStats
+/**
+ * Stats as they would be with one more rank in `id`, for previews.
+ */
+export function getUpgradedStats(
+	level     : number,
+	ranks     : UpgradeRanks,
+	reachBonus: number,
+	id        : UpgradeId
+): PlayerStats {
+	return getPlayerStats(level, { ...ranks, [id]: (ranks[id] ?? 0) + 1 }, reachBonus)
+}

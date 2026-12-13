@@ -2,8 +2,8 @@
   "ecs7": true,
   "runtimeVersion": "7",
   "display": {
-    "title": "Multiplayer Template",
-    "description": "Template scene with Decentraland SDK7+AuthServer",
+    "title": "Prototype: Pickup Pop",
+    "description": "Prototype: Pickup Pop",
     "navmapThumbnail": "assets/images/scene-thumbnail.png",
     "favicon": "favicon_asset"
   },
@@ -16,7 +16,22 @@
   "tags": [],
   "scene": {
     "parcels": [
-      "0,0"
+      "0,0",
+      "0,1",
+      "0,2",
+      "0,3",
+      "1,0",
+      "1,1",
+      "1,2",
+      "1,3",
+      "2,0",
+      "2,1",
+      "2,2",
+      "2,3",
+      "3,0",
+      "3,1",
+      "3,2",
+      "3,3"
     ],
     "base": "0,0"
   },
@@ -26,22 +41,22 @@
       "default": true,
       "position": {
         "x": [
-          0,
-          3
+          30,
+          34
         ],
         "y": [
           0,
           0
         ],
         "z": [
-          0,
-          3
+          30,
+          34
         ]
       },
       "cameraTarget": {
-        "x": 8,
+        "x": 32,
         "y": 1,
-        "z": 8
+        "z": 40
       }
     }
   ],
@@ -61,5 +76,8 @@
     "origin": "creator-hub",
     "projectId": "e07770ee-e8a8-42b0-af0b-ec05d2b79494"
   },
-  "landscapeTerrain": true
+  "landscapeTerrain": true,
+  "worldConfiguration": {
+    "name": "opop.dcl.eth"
+  }
 }

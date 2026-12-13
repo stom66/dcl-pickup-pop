@@ -1,0 +1,405 @@
+import { Color4 } from '@dcl/sdk/math'
+import { getPlayer } from '@dcl/sdk/players'
+import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
+import { GameIcon, Layer, ProgressBar, ProgressBarRadial, ZoneType, alpha, atlasSpritesProgressRadialThick, getTheme } from '@stom66/dcl-ui-component-kit'
+
+import { getLevelInfo, POP_COLORS } from 'src/shared/bubbles'
+import { sumCounts } from 'src/shared/tanks'
+
+import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { AbilitySlot, PlayerAbilities, UpgradeOffer, UpgradeOption } from 'src/client/bubbles/playerAbilities'
+import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
+
+
+// MARK: Vars
+const HUD_WIDTH     = 560
+const BAR_HEIGHT    = 16
+const BADGE_SIZE    = 52
+const SLOT_SIZE     = 68
+const SLOT_ICON     = 32
+const KEY_SIZE      = 22
+const CARD_WIDTH    = 132
+const CARD_HEIGHT   = 132
+const CARD_GAP      = 10
+const PANEL_ALPHA   = 0.82
+const ACCENT        = Color4.fromHexString('#7fd8ff')
+const GOLD          = Color4.fromHexString('#ffd257')
+const FULL_RED      = Color4.fromHexString('#ff4d4d')
+const PACK_HEIGHT   = 34
+const PACK_BAR      = 12
+const PACK_ICON     = 40
+const PACK_LERP_S   = 0.3
+const CLEAR         = Color4.create(0, 0, 0, 0)
+const SEGMENT_COLORS = POP_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
+
+
+// MARK: keyBadge
+/** Small keycap showing which key triggers something. */
+function keyBadge(
+	key  : string,
+	label: string,
+	top  : number,
+	left : number
+): ReactEcs.JSX.Element {
+	const theme = getTheme()
+
+	return (
+		<UiEntity
+			key          = {key}
+			uiTransform  = {{
+				positionType: 'absolute',
+				position    : { top, left },
+				width       : KEY_SIZE,
+				height      : KEY_SIZE,
+				borderRadius: 6,
+				borderWidth : 2,
+				borderColor : theme.colors.light,
+				zIndex      : 5,
+			}}
+			uiBackground = {{ color: theme.colors.dark }}
+			uiText       = {{ value: label, fontSize: 12, color: theme.colors.light, textAlign: 'middle-center' }}
+		/>
+	)
+}
+
+
+/**
+ * Bottom-centre HUD, top to bottom: the tank launch banner, upgrade cards
+ * (only while the player has points to spend), the ability hotbar with
+ * radial cooldowns, the backpack meter (filled by colour), and the level
+ * progress bar with a level badge. Reads the local predicted total so the
+ * bar moves the moment a pop is collected.
+ */
+export class HudLayer extends Layer {
+
+	// MARK: constructor
+	constructor() {
+		super({ id: 'hud', zone: ZoneType.BottomCenter, zIndex: 200 })
+	}
+
+
+	// MARK: upgradeCard
+	/** One upgrade: key, icon, name, the stat before and after, and its rank. */
+	private upgradeCard(
+		option : UpgradeOption,
+		waiting: boolean
+	): ReactEcs.JSX.Element {
+		const theme = getTheme()
+		const id    = option.upgrade.id
+
+		return (
+			<UiEntity
+				key          = {`hud-card-${id}`}
+				uiTransform  = {{
+					width         : CARD_WIDTH,
+					height        : CARD_HEIGHT,
+					flexDirection : 'column',
+					alignItems    : 'center',
+					justifyContent: 'center',
+					margin        : { left: CARD_GAP / 2, right: CARD_GAP / 2 },
+					borderRadius  : 14,
+					borderWidth   : 2,
+					borderColor   : waiting ? theme.colors.secondary : GOLD,
+					pointerFilter : 'block',
+				}}
+				uiBackground = {{ color: alpha(theme.colors.body, waiting ? 0.5 : 0.92) }}
+				onMouseDown  = {() => PlayerAbilities.chooseUpgrade(id)}
+			>
+				{keyBadge(`hud-card-${id}-key`, option.key, 6, 6)}
+				<GameIcon key={`hud-card-${id}-icon`} icon={option.upgrade.icon} fontSize={34} fontColor={GOLD} />
+				<UiEntity
+					key         = {`hud-card-${id}-label`}
+					uiTransform = {{ width: '100%', height: 22, margin: { top: 4 } }}
+					uiText      = {{ value: option.upgrade.label, fontSize: 14, color: theme.colors.light, textAlign: 'middle-center' }}
+				/>
+				<UiEntity
+					key         = {`hud-card-${id}-change`}
+					uiTransform = {{ width: '100%', height: 20 }}
+					uiText      = {{ value: `${option.before}  >  ${option.after}`, fontSize: 13, color: theme.colors.success, textAlign: 'middle-center' }}
+				/>
+				<UiEntity
+					key         = {`hud-card-${id}-rank`}
+					uiTransform = {{ width: '100%', height: 16 }}
+					uiText      = {{ value: `Rank ${option.rank} / ${option.upgrade.maxRank}`, fontSize: 11, color: theme.colors.tertiary, textAlign: 'middle-center' }}
+				/>
+			</UiEntity>
+		)
+	}
+
+
+	// MARK: upgradePanel
+	/** Level-up header and the upgrade cards. */
+	private upgradePanel(offer: UpgradeOffer): ReactEcs.JSX.Element {
+		const theme = getTheme()
+		const extra = offer.points > 1 ? `   (${offer.points} to spend)` : ''
+
+		return (
+			<UiEntity
+				key         = "hud-upgrades"
+				uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'column', alignItems: 'center', margin: { bottom: 14 } }}
+			>
+				<UiEntity
+					key          = "hud-upgrades-title"
+					uiTransform  = {{ width: 'auto', height: 30, padding: { left: 16, right: 16 }, borderRadius: 15, margin: { bottom: 8 } }}
+					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA) }}
+					uiText       = {{ value: `LEVEL UP!  Choose an upgrade${extra}`, fontSize: 15, color: GOLD, textAlign: 'middle-center' }}
+				/>
+				<UiEntity
+					key         = "hud-upgrades-cards"
+					uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center' }}
+				>
+					{offer.options.map((option) => this.upgradeCard(option, offer.waiting))}
+				</UiEntity>
+			</UiEntity>
+		)
+	}
+
+
+	// MARK: hotbarSlot
+	/** One ability: Duck radial cooldown ring around the icon, key badge, and label. */
+	private hotbarSlot(slot: AbilitySlot): ReactEcs.JSX.Element {
+		const theme = getTheme()
+		const ready = slot.readiness >= 1
+
+		return (
+			<UiEntity
+				key         = {`hud-slot-${slot.id}`}
+				uiTransform = {{ width: SLOT_SIZE + 8, height: 'auto', flexDirection: 'column', alignItems: 'center' }}
+			>
+				<ProgressBarRadial
+					key             = {`hud-slot-${slot.id}-ring`}
+					progress        = {slot.readiness}
+					width           = {SLOT_SIZE}
+					atlas           = {atlasSpritesProgressRadialThick}
+					fillColor       = {ready ? ACCENT : theme.colors.tertiary}
+					backgroundColor = {alpha(theme.colors.dark, PANEL_ALPHA)}
+				>
+					<GameIcon
+						key       = {`hud-slot-${slot.id}-icon`}
+						icon      = {slot.icon}
+						fontSize  = {SLOT_ICON}
+						fontColor = {ready ? theme.colors.light : alpha(theme.colors.light, 0.3)}
+					/>
+					{!ready && (
+						<UiEntity
+							key         = {`hud-slot-${slot.id}-timer`}
+							uiTransform = {{ positionType: 'absolute', position: { top: 0, left: 0, right: 0, bottom: 0 } }}
+							uiText      = {{ value: `${slot.secondsLeft}`, fontSize: 22, color: theme.colors.light, textAlign: 'middle-center' }}
+						/>
+					)}
+					{slot.key !== '' && keyBadge(`hud-slot-${slot.id}-key`, slot.key, -4, -4)}
+				</ProgressBarRadial>
+				<UiEntity
+					key         = {`hud-slot-${slot.id}-label`}
+					uiTransform = {{ width: '100%', height: 18, margin: { top: 2 } }}
+					uiText      = {{ value: slot.label.toUpperCase(), fontSize: 11, color: theme.colors.light, textAlign: 'middle-center' }}
+				/>
+			</UiEntity>
+		)
+	}
+
+
+	// MARK: bannerRow
+	/** Big launch message, shown for a few seconds after the player launches a tank. */
+	private bannerRow(banner: TankBanner): ReactEcs.JSX.Element {
+		const theme = getTheme()
+
+		return (
+			<UiEntity
+				key          = "hud-banner"
+				uiTransform  = {{ width: 'auto', height: 52, padding: { left: 28, right: 28 }, margin: { bottom: 16 }, borderRadius: 26, borderWidth: 3, borderColor: banner.color }}
+				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
+				uiText       = {{ value: banner.text, fontSize: 24, color: banner.color, textAlign: 'middle-center' }}
+			/>
+		)
+	}
+
+
+	// MARK: packRow
+	/**
+	 * Backpack: an icon, a bar split into colour segments for what the server
+	 * says is carried, and the count. Turns red with a prompt when full (which
+	 * counts pickups still awaiting the server, as pickups do).
+	 *
+	 * The segments are kit `ProgressBar`s stacked on one track, each filled to
+	 * the running total up to its colour and drawn back to front, so every
+	 * segment eases with the kit's lerp instead of jumping.
+	 */
+	private packRow(): ReactEcs.JSX.Element {
+		const theme    = getTheme()
+		const carried  = BubbleField.getCarried(getPlayer()?.userId)
+		const held     = sumCounts(carried)
+		const capacity = Math.max(1, BubbleField.getLocalStats().backpackCapacity)
+		const full     = BubbleField.getLocalCarriedTotal() >= capacity
+
+		// Running totals: segment i covers colours 0..i
+		const running: number[] = []
+		let sum = 0
+		for (let i = 0; i < SEGMENT_COLORS.length; i++) {
+			sum += carried[i] ?? 0
+			running.push(Math.min(capacity, sum))
+		}
+
+		return (
+			<UiEntity
+				key         = "hud-pack"
+				uiTransform = {{ width: HUD_WIDTH, height: PACK_HEIGHT, flexDirection: 'row', alignItems: 'center', margin: { bottom: 6 } }}
+			>
+				<UiEntity
+					key          = "hud-pack-icon"
+					uiTransform  = {{ width: PACK_ICON, height: PACK_ICON, borderRadius: PACK_ICON / 2, borderWidth: 2, borderColor: full ? FULL_RED : theme.colors.light, alignItems: 'center', justifyContent: 'center', margin: { right: 8 } }}
+					uiBackground = {{ color: theme.colors.body }}
+				>
+					<GameIcon key="hud-pack-glyph" icon="backpack" fontSize={22} fontColor={full ? FULL_RED : theme.colors.light} />
+				</UiEntity>
+				<UiEntity
+					key          = "hud-pack-panel"
+					uiTransform  = {{ height: PACK_HEIGHT, flexGrow: 1, flexDirection: 'column', justifyContent: 'center', padding: { left: 12, right: 12 }, borderRadius: PACK_HEIGHT / 2, borderWidth: full ? 2 : 0, borderColor: FULL_RED }}
+					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA) }}
+				>
+					<UiEntity key="hud-pack-labels" uiTransform={{ width: '100%', height: 14, flexDirection: 'row', margin: { bottom: 2 } }}>
+						<UiEntity
+							key         = "hud-pack-title"
+							uiTransform = {{ width: '60%', height: '100%' }}
+							uiText      = {{ value: full ? 'PACK FULL - bank at the tanks' : 'BACKPACK', fontSize: 11, color: full ? FULL_RED : theme.colors.tertiary, textAlign: 'middle-left' }}
+						/>
+						<UiEntity
+							key         = "hud-pack-count"
+							uiTransform = {{ width: '40%', height: '100%' }}
+							uiText      = {{ value: `${held} / ${capacity}`, fontSize: 11, color: theme.colors.light, textAlign: 'middle-right' }}
+						/>
+					</UiEntity>
+					<UiEntity
+						key          = "hud-pack-track"
+						uiTransform  = {{ width: '100%', height: PACK_BAR, borderRadius: PACK_BAR / 2, overflow: 'hidden' }}
+						uiBackground = {{ color: alpha(theme.colors.light, 0.12) }}
+					>
+						{SEGMENT_COLORS.map((color, index) => (
+							<ProgressBar
+								key             = {`hud-pack-seg-${index}`}
+								id              = {`hud-pack-seg-${index}`}
+								value           = {running[index]}
+								maxValue        = {capacity}
+								width           = "100%"
+								height          = {PACK_BAR}
+								fillColor       = {color}
+								backgroundColor = {CLEAR}
+								borderWidth     = {0}
+								borderRadius    = {0}
+								lerpDuration    = {PACK_LERP_S}
+								uiTransform     = {{ positionType: 'absolute', position: { top: 0, left: 0 }, zIndex: SEGMENT_COLORS.length - index }}
+							/>
+						))}
+					</UiEntity>
+				</UiEntity>
+			</UiEntity>
+		)
+	}
+
+
+	// MARK: progressRow
+	/** Level badge overlapping the left end of a slim progress bar, with counts above it. */
+	private progressRow(total: number): ReactEcs.JSX.Element {
+		const theme = getTheme()
+		const info  = getLevelInfo(total)
+		const left  = info.levelTarget - info.intoLevel
+
+		return (
+			<UiEntity
+				key         = "hud-progress"
+				uiTransform = {{ width: HUD_WIDTH, height: BADGE_SIZE, flexDirection: 'row', alignItems: 'center' }}
+			>
+				<UiEntity
+					key          = "hud-progress-panel"
+					uiTransform  = {{
+						positionType  : 'absolute',
+						position      : { left: BADGE_SIZE / 2, right: 0, top: 4, bottom: 4 },
+						flexDirection : 'column',
+						justifyContent: 'center',
+						padding       : { left: BADGE_SIZE / 2 + 10, right: 14 },
+						borderRadius  : (BADGE_SIZE - 8) / 2,
+					}}
+					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA) }}
+				>
+					<UiEntity
+						key         = "hud-progress-labels"
+						uiTransform = {{ width: '100%', height: 18, flexDirection: 'row', justifyContent: 'space-between', margin: { bottom: 2 } }}
+					>
+						<UiEntity
+							key         = "hud-progress-total"
+							uiTransform = {{ width: '50%', height: '100%' }}
+							uiText      = {{ value: `${total} XP`, fontSize: 12, color: theme.colors.light, textAlign: 'middle-left' }}
+						/>
+						<UiEntity
+							key         = "hud-progress-next"
+							uiTransform = {{ width: '50%', height: '100%' }}
+							uiText      = {{ value: `${left} to level ${info.level + 1}`, fontSize: 12, color: theme.colors.tertiary, textAlign: 'middle-right' }}
+						/>
+					</UiEntity>
+					<ProgressBar
+						id              = {`hud-progress-bar-${info.level}`}
+						value           = {info.intoLevel}
+						maxValue        = {info.levelTarget}
+						width           = "100%"
+						height          = {BAR_HEIGHT}
+						fillColor       = {ACCENT}
+						backgroundColor = {alpha(theme.colors.light, 0.12)}
+						borderWidth     = {0}
+						lerpDuration    = {0.25}
+					/>
+				</UiEntity>
+				<UiEntity
+					key          = "hud-progress-badge"
+					uiTransform  = {{
+						width         : BADGE_SIZE,
+						height        : BADGE_SIZE,
+						flexDirection : 'column',
+						alignItems    : 'center',
+						justifyContent: 'center',
+						borderRadius  : BADGE_SIZE / 2,
+						borderWidth   : 3,
+						borderColor   : ACCENT,
+					}}
+					uiBackground = {{ color: theme.colors.body }}
+				>
+					<UiEntity
+						key         = "hud-progress-badge-caption"
+						uiTransform = {{ width: '100%', height: 12 }}
+						uiText      = {{ value: 'LV', fontSize: 9, color: ACCENT, textAlign: 'middle-center' }}
+					/>
+					<UiEntity
+						key         = "hud-progress-badge-level"
+						uiTransform = {{ width: '100%', height: 22 }}
+						uiText      = {{ value: `${info.level}`, fontSize: 20, color: theme.colors.light, textAlign: 'middle-center' }}
+					/>
+				</UiEntity>
+			</UiEntity>
+		)
+	}
+
+
+	// MARK: body
+	protected body() {
+		const offer  = PlayerAbilities.getUpgradeOffer()
+		const total  = BubbleField.getLocalTotal()
+		const banner = Tanks.getBanner()
+
+		return [
+			<UiEntity
+				key         = "hud-root"
+				uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'column', alignItems: 'center', margin: { bottom: 18 } }}
+			>
+				{banner !== null && this.bannerRow(banner)}
+				{offer.options.length > 0 && this.upgradePanel(offer)}
+				<UiEntity
+					key         = "hud-hotbar"
+					uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
+				>
+					{PlayerAbilities.getSlots().map((slot) => this.hotbarSlot(slot))}
+				</UiEntity>
+				{this.packRow()}
+				{this.progressRow(total)}
+			</UiEntity>,
+		]
+	}
+}

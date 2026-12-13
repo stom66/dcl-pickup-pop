@@ -177,6 +177,77 @@ The synced components are the live state. Storage is a checkpoint:
 - `PlayerBackedState` takes an optional `legacyKey`, read when `key` has no value, for
   renaming a storage key without losing data.
 
+## Bubble rain (this project)
+
+The game for this scene. Rules and tuning live in
+[`src/shared/bubbles.ts`](../../src/shared/bubbles.ts).
+
+- Server: [`BubbleManager`](../../src/server/managers/bubbleManager.ts) keeps bubbles in
+  memory only, spawns them under the clouds at the admin-set rate, validates pickup
+  requests against the server-read player position, and adds pickups to
+  `SharedScoreBoard`. Level and pickup radius are derived from that score.
+- Sync: one main-entity component, `SharedBubbleField` (settings, counters, `epoch`).
+  Bubbles travel as batched `NOTIFY_BUBBLES_*` messages, never as synced entities.
+  A new `epoch` makes clients drop their bubbles and request a snapshot.
+- Client: [`src/client/bubbles/`](../../src/client/bubbles/). Each pop is a pooled
+  entity drawn as a camera-facing quad (plane, `Billboard`, alpha-tested sprite
+  `assets/images/pop-sprite.png` tinted per colour). The pool is fixed at 25k
+  entities (`POOL_SIZE`), built in batches after load and never resized; pops beyond
+  it are not drawn. Pools are per colour; a pop's
+  colour comes from its id (`getPopColorIndex`), so the server can tally
+  `PlayerBubbleStats.popsByColor`. Falls use a Tween, removed on landing. The Debug
+  menu switches the mesh (billboard, low-poly glTF, sphere) and an optional draw
+  distance for frame-rate comparisons. Regenerate the sprite and glTFs with
+  `scripts/gen-pop-sprite.js` and `scripts/gen-pop-mesh.js`. Pickup rings are
+  parented to their player so they move in the same frame. Pickups are
+  predicted locally and restored if the server does not confirm them. Every pickup,
+  local or remote, flies to the collector before it pops (`startZoom` is the only way
+  a bubble leaves the field, apart from Clear).
+- Upgrades ([`src/shared/upgrades.ts`](../../src/shared/upgrades.ts)): each level
+  gives one point, spent on reach, speed, pulse radius, pulse cooldown, backpack or
+  deposit range (how far from a tank E banks; the server checks the same). Ranks live
+  in `PlayerBubbleStats` (players group), written only by
+  `BubbleManager.chooseUpgrade` after `REQUEST_PLAYER_UPGRADE_CHOOSE`, which checks
+  unspent points and the rank cap. Stats (`getPlayerStats`) come from the ranks plus
+  the debug `reachBonus`; clients read them through `BubbleField.getLocalStats` /
+  `getStatsFor`. The HUD shows upgrade cards while points are unspent; keys 1-3 or a
+  click pick one.
+- Backpack and tanks ([`src/shared/tanks.ts`](../../src/shared/tanks.ts)): pickups go
+  into a backpack (`PlayerBubbleStats.carried`; capacity 50, doubled by each Backpack
+  rank).
+  A full pack takes nothing; the server caps each collect at the free space. Pressing
+  E on a colour's tank (one cylinder per colour along the north edge) sends
+  `REQUEST_BUBBLES_BANK`; `BubbleManager.bank` checks the distance and moves that
+  colour into `tankFill`, and every `CAPACITY`
+  banked launches the tank for `LAUNCH_XP` bonus score and a
+  `NOTIFY_BUBBLES_TANK_LAUNCH`. The client ([`tanks.ts`](../../src/client/bubbles/tanks.ts))
+  shows the local fill, flies banked pops into the tank, and fires launched pops into
+  the sky. Tanks are built in code (not the composite) because the server uses their
+  positions. Score is XP: one per pop plus launch bonuses.
+- Mortar and Roombas ([`src/shared/gadgets.ts`](../../src/shared/gadgets.ts)). Mortar
+  ([`mortar.ts`](../../src/client/bubbles/mortar.ts)): F aims a blast circle where the
+  camera meets the ground, left click fires, and on landing the blast's pops fly to the
+  shooter through `REQUEST_BUBBLES_MORTAR`. `BubbleManager.collect` (kind `mortar`)
+  checks the 20 s cooldown, the range to the blast and each pop's distance from it.
+  Roombas: E on the shop kiosk (west edge) sends `REQUEST_ROOMBAS_BUY`;
+  [`roombaManager.ts`](../../src/server/managers/roombaManager.ts) takes the cost from the
+  backpack (`BubbleManager.spendCarried`), simulates each Roomba, writes positions to
+  `SharedRoombas`, and has `BubbleManager.collectForRoomba` bank its pickups straight into
+  the owner's tanks (`NOTIFY_ROOMBAS_COLLECT`). The server keeps a grid of pops for these
+  searches. [`roombas.ts`](../../src/client/bubbles/roombas.ts) draws the kiosk and Roombas.
+- The pulse fires itself when off cooldown, with room in the pack and a pop in reach.
+  Each level-up offers three upgrades (`getOfferedUpgrades`), picked with keys 1-3.
+- Pickup flight (`getFlightPoint` in `bubbleField.ts`): a pop hops to about head
+  height, then zips into the collector's chest with a wobble.
+- Stats panel ([`ui.playerStats.tsx`](../../src/client/ui/layouts/ui.playerStats.tsx)):
+  top-right menu button beside Settings. The Debug button moved one slot left.
+- Pulse ability (E): pulls in bubbles within the pulse radius behind an expanding
+  wave. `REQUEST_BUBBLES_PULSE` is checked against the same radius and the cooldown.
+- HUD ([`ui.hud.tsx`](../../src/client/ui/layouts/ui.hud.tsx)): ability hotbar with a
+  radial cooldown (`ProgressBarRadial`), stats line, and level progress meter.
+- Debug menu: spawn rate, bubble cap, clear, the local player's reach bonus, and a
+  bottom-right stress readout (FPS, slowest frame, server and client counts).
+
 ## Included template systems
 
 These stay in a new project unless the game genuinely does not need them:

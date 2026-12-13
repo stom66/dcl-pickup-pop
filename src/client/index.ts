@@ -1,12 +1,21 @@
-import { engine, Transform, GltfContainer } from '@dcl/sdk/ecs'
+import { engine, Transform } from '@dcl/sdk/ecs'
 import { isStateSyncronized } from '@dcl/sdk/network'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentManager } from 'src/shared/components/componentManager'
-import { GameSettings, SceneSettings } from 'src/shared/settings'
+import { GameSettings } from 'src/shared/settings'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
+import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { Clouds } from 'src/client/bubbles/clouds'
+import { FrameRate } from 'src/client/bubbles/frameRate'
+import { Mortar } from 'src/client/bubbles/mortar'
+import { PickupRings } from 'src/client/bubbles/pickupRings'
+import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
+import { PopAudio } from 'src/client/bubbles/popAudio'
+import { Roombas } from 'src/client/bubbles/roombas'
+import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientHandler } from 'src/client/clientHandler'
 import { ClientStore } from 'src/client/clientStore'
 import { setLoadingNow } from 'src/client/loadingStatus'
@@ -94,20 +103,21 @@ export async function initClient() {
 		ComponentManager.onClientReady(),
 	]).then(async () => {
 		await ClientStore.getInstance().init()
+		BubbleField.init()
+		PickupRings.init()
+		PlayerAbilities.init()
+		Tanks.init()
+		Mortar.init()
+		Roombas.init()
 		onGameLoaded()
 	})
 
 
-	// MARK: Scene Parent
-	const _scene = engine.addEntity()
-	Transform.create(_scene, SceneSettings.SCENE_TRANSFORM_180)
-
-
-	// MARK: Scene Assets
-	let asset1 = engine.addEntity()
-	Transform.create(asset1, SceneSettings.SCENE_TRANSFORM)
-	Transform.getMutable(asset1).parent = _scene
-	GltfContainer.create(asset1, {
-		src: "gltf/example_model.gltf"
-	})
+	// MARK: Bubble rain
+	// Clouds and the frame-rate probe need no server data. The bubble field
+	// and rings start in the ready gate above, once the player and synced
+	// state exist.
+	Clouds.init()
+	FrameRate.init()
+	PopAudio.init()
 }

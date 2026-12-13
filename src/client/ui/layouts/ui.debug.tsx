@@ -1,12 +1,14 @@
 import { MapComponentDefinition } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
-import ReactEcs from '@dcl/sdk/react-ecs'
+import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { ButtonText, Column, H5, Header, Layer, PropsController, Row, Text, ZoneType, getTheme, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
+import { BubbleSettings } from 'src/shared/bubbles'
 import { ComponentManager } from 'src/shared/components/componentManager'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { ClientData } from 'src/shared/components/definitions/client.data'
+import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { SharedGameData, SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
 import { PlayerActivity } from 'src/shared/components/definitions/shared.playerActivity'
 import { PlayerPreferences } from 'src/shared/components/definitions/shared.playerPreferences'
@@ -14,10 +16,13 @@ import { EntityKey } from 'src/shared/components/registry'
 import { isAdmin } from 'src/shared/data/admins'
 import { GameStatus } from 'src/shared/enums'
 import { IS_DEV } from 'src/shared/settings'
+import { UpgradeSettings } from 'src/shared/upgrades'
 import { clockSync } from 'src/shared/utils/clockSync'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { isSameUserId } from 'src/shared/utils/userId'
 
+import { BubbleField, DRAW_DISTANCE_PRESETS, POP_MESHES, PopMesh } from 'src/client/bubbles/bubbleField'
+import { FrameRate } from 'src/client/bubbles/frameRate'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
@@ -36,7 +41,7 @@ type DebugSection = {
 
 // MARK: Vars
 const DEBUG_PANEL_ID            = 'debug'
-const DEBUG_SLOT                = 1      // just left of Settings
+const DEBUG_SLOT                = 2      // left of Stats
 const DEBUG_PANEL_WIDTH         = 420
 const DEBUG_PANEL_PADDING       = 16
 const DEBUG_COMPONENTS_WIDTH_VW = 20
@@ -55,6 +60,12 @@ const GAME_STATE_BUTTONS: { id: string, label: string, status: GameStatus }[] = 
 ]
 
 let componentsLayer: DebugComponentsLayer | null = null
+let stressLayer    : StressStatsLayer | null = null
+
+const STRESS_WIDTH    = 280
+const STRESS_FPS_GOOD = 50
+const STRESS_FPS_OK   = 30
+const STRESS_ACCENT   = Color4.fromHexString('#7fd8ff')
 
 
 // MARK: abbreviateUserId
@@ -283,6 +294,64 @@ function setComponentsOpen(open: boolean): void {
 }
 
 
+// MARK: setStressStatsOpen
+/** Shows or hides the stress-test readout. Local to this client. */
+function setStressStatsOpen(open: boolean): void {
+	if (open) stressLayer?.show(0)
+	else stressLayer?.hide(0)
+}
+
+
+// MARK: readBubbleSettings
+function readBubbleSettings(): { spawnRate: number, maxBubbles: number, liveCount: number } {
+	const field = ComponentStore.getOrNull(SharedBubbleField)
+	return {
+		spawnRate : field?.spawnRate  ?? 0,
+		maxBubbles: field?.maxBubbles ?? 0,
+		liveCount : field?.liveCount  ?? 0,
+	}
+}
+
+
+// MARK: requestBubbleRate
+function requestBubbleRate(spawnRate: number): void {
+	touchClientData()
+	ClientMessaging.requestBubblesSettings(spawnRate, readBubbleSettings().maxBubbles)
+}
+
+
+// MARK: requestBubbleMax
+function requestBubbleMax(maxBubbles: number): void {
+	touchClientData()
+	ClientMessaging.requestBubblesSettings(readBubbleSettings().spawnRate, maxBubbles)
+}
+
+
+// MARK: requestReachChange
+/** Adds `delta` metres to the local player's reach bonus; 0 resets it. */
+function requestReachChange(delta: number): void {
+	touchClientData()
+	const current = BubbleField.getReachBonus(getPlayer()?.userId)
+	const next    = delta === 0 ? 0 : Math.max(0, Math.min(UpgradeSettings.MAX_REACH_BONUS, current + delta))
+	ClientMessaging.requestBubblesReach(next)
+}
+
+
+// MARK: requestBubblesClear
+function requestBubblesClear(): void {
+	touchClientData()
+	ClientMessaging.requestBubblesClear()
+}
+
+
+// MARK: formatCount
+/** Short count for button labels: 2500 -> 2.5k. */
+function formatCount(value: number): string {
+	if (value >= 1000) return `${Math.round(value / 100) / 10}k`
+	return `${value}`
+}
+
+
 // MARK: requestGameStateNext
 function requestGameStateNext(): void {
 	touchClientData()
@@ -401,10 +470,10 @@ export class DebugMenuPanelLayer extends Layer {
 	private scoreRow(): ReactEcs.JSX.Element {
 		const theme   = getTheme()
 		const buttons = [
-			{ id: 'minus-5', label: '-5', cols: 2, onPress: () => requestScoreChange(-5) },
-			{ id: 'minus-1', label: '-1', cols: 2, onPress: () => requestScoreChange(-1) },
-			{ id: 'plus-1',  label: '+1', cols: 2, onPress: () => requestScoreChange(1) },
-			{ id: 'plus-5',  label: '+5', cols: 2, onPress: () => requestScoreChange(5) },
+			{ id: 'minus-100', label: '-100', cols: 2, onPress: () => requestScoreChange(-100) },
+			{ id: 'minus-10',  label: '-10',  cols: 2, onPress: () => requestScoreChange(-10) },
+			{ id: 'plus-10',   label: '+10',  cols: 2, onPress: () => requestScoreChange(10) },
+			{ id: 'plus-100',  label: '+100', cols: 2, onPress: () => requestScoreChange(100) },
 			{ id: 'reset',   label: 'Reset', cols: 4, onPress: () => requestScoreReset() },
 		]
 
@@ -426,12 +495,154 @@ export class DebugMenuPanelLayer extends Layer {
 	}
 
 
+	// MARK: presetRows
+	/**
+	 * Buttons for a list of presets, four or three to a row. The active
+	 * value is marked with brackets.
+	 */
+	private presetRows(
+		id      : string,
+		values  : readonly number[],
+		perRow  : number,
+		current : number,
+		suffix  : string,
+		onPress : (value: number) => void
+	): ReactEcs.JSX.Element[] {
+		const theme = getTheme()
+		const rows  : ReactEcs.JSX.Element[] = []
+		const cols  = Math.floor(12 / perRow)
+
+		for (let start = 0; start < values.length; start += perRow) {
+			const slice = values.slice(start, start + perRow)
+			rows.push(
+				<Row key={`debug-${id}-row-${start}`} spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+					{slice.map((value) => {
+						const label = `${formatCount(value)}${suffix}`
+						return (
+							<ButtonText
+								key       = {`debug-${id}-${value}`}
+								id        = {`debug-${id}-${value}`}
+								textLabel = {value === current ? `[${label}]` : label}
+								cols      = {cols}
+								height    = {DEBUG_BUTTON_HEIGHT}
+								fontSize  = {theme.typography.size.small}
+								callback  = {() => onPress(value)}
+							/>
+						)
+					})}
+				</Row>
+			)
+		}
+		return rows
+	}
+
+
+	// MARK: bubbleRows
+	/** Spawn rate, bubble cap, and clear. The server accepts these from admins only. */
+	private bubbleRows(): ReactEcs.JSX.Element[] {
+		const theme    = getTheme()
+		const settings = readBubbleSettings()
+
+		return [
+			menuSectionHeader('debug-header-rate', `SPAWN RATE: ${settings.spawnRate}/s`),
+			...this.presetRows('rate', BubbleSettings.SPAWN_RATE_PRESETS, 4, settings.spawnRate, '/s', requestBubbleRate),
+			menuSectionHeader('debug-header-max', `MAX POPS: ${settings.liveCount} / ${settings.maxBubbles}`),
+			...this.presetRows('max', BubbleSettings.MAX_BUBBLE_PRESETS, 3, settings.maxBubbles, '', requestBubbleMax),
+			<Row key="debug-bubbles-clear" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				<ButtonText
+					id        = "debug-bubbles-clear"
+					textLabel = "Clear all pops"
+					cols      = {12}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => requestBubblesClear()}
+				/>
+			</Row>,
+		]
+	}
+
+
+	// MARK: renderRows
+	/** Pop mesh and draw distance. Local to this client, for A/B testing frame rate. */
+	private renderRows(): ReactEcs.JSX.Element[] {
+		const theme    = getTheme()
+		const settings = BubbleField.getRenderSettings()
+		const meshName = (mesh: PopMesh) => mesh === 'billboard' ? 'Billboard' : mesh === 'lowpoly' ? 'Low-poly' : 'Sphere'
+		const distName = (metres: number) => metres <= 0 ? 'All' : `${metres}m`
+
+		return [
+			menuSectionHeader('debug-header-mesh', `POP MESH: ${meshName(settings.mesh)}`),
+			<Row key="debug-mesh-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				{POP_MESHES.map((mesh) => (
+					<ButtonText
+						key       = {`debug-mesh-${mesh}`}
+						id        = {`debug-mesh-${mesh}`}
+						textLabel = {meshName(mesh)}
+						cols      = {4}
+						height    = {DEBUG_BUTTON_HEIGHT}
+						fontSize  = {theme.typography.size.small}
+						callback  = {() => BubbleField.setPopMesh(mesh)}
+					/>
+				))}
+			</Row>,
+			menuSectionHeader('debug-header-draw', `DRAW DISTANCE: ${distName(settings.drawDistance)}`),
+			<Row key="debug-draw-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				{DRAW_DISTANCE_PRESETS.map((metres) => (
+					<ButtonText
+						key       = {`debug-draw-${metres}`}
+						id        = {`debug-draw-${metres}`}
+						textLabel = {distName(metres)}
+						cols      = {3}
+						height    = {DEBUG_BUTTON_HEIGHT}
+						fontSize  = {theme.typography.size.small}
+						callback  = {() => BubbleField.setDrawDistance(metres)}
+					/>
+				))}
+			</Row>,
+		]
+	}
+
+
+	// MARK: reachRows
+	/** Pickup reach bonus for the local player. Server accepts it from admins only. */
+	private reachRows(): ReactEcs.JSX.Element[] {
+		const theme   = getTheme()
+		const stats   = BubbleField.getLocalStats()
+		const buttons = [
+			...UpgradeSettings.REACH_BONUS_PRESETS.map((delta) => ({
+				id   : `reach-${delta}`,
+				label: delta > 0 ? `+${delta}m` : `${delta}m`,
+				delta,
+			})),
+			{ id: 'reach-reset', label: 'Reset', delta: 0 },
+		]
+
+		return [
+			menuSectionHeader('debug-header-reach', `PICKUP REACH: ${stats.pickupDiameter.toFixed(1)}m (bonus +${stats.reachBonus}m)`),
+			<Row key="debug-reach-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				{buttons.map((button) => (
+					<ButtonText
+						key       = {`debug-${button.id}`}
+						id        = {`debug-${button.id}`}
+						textLabel = {button.label}
+						cols      = {button.delta === 0 ? 4 : 2}
+						height    = {DEBUG_BUTTON_HEIGHT}
+						fontSize  = {theme.typography.size.small}
+						callback  = {() => requestReachChange(button.delta)}
+					/>
+				))}
+			</Row>,
+		]
+	}
+
+
 	// MARK: body
 	protected body() {
 		if (!canUseDebug()) return []
 
 		const theme        = getTheme()
 		const componentsOn = componentsLayer ? !componentsLayer.visibility.isHidden : false
+		const stressOn     = stressLayer ? !stressLayer.visibility.isHidden : false
 		const score        = readLocalScore(getPlayer()?.userId)
 
 		return [
@@ -447,11 +658,15 @@ export class DebugMenuPanelLayer extends Layer {
 				borderRadius    = {12}
 			>
 				{...menuPanelHeader('debug', 'DEBUG', DEBUG_PANEL_PADDING, closeDebugPanel)}
+				{...this.bubbleRows()}
+				{...this.renderRows()}
+				{...this.reachRows()}
 				{menuSectionHeader('debug-header-admin', 'ADMIN: GAME STATE')}
 				{...this.gameStateRows()}
-				{menuSectionHeader('debug-header-score', `SCORE: ${score}`)}
+				{menuSectionHeader('debug-header-score', `POPS (SCORE): ${score}`)}
 				{this.scoreRow()}
 				{menuSectionHeader('debug-header-local', 'LOCAL')}
+				{menuToggleRow('debug-stress', 'Show stress stats', stressOn, setStressStatsOpen)}
 				{menuToggleRow('debug-components', 'Show component data', componentsOn, setComponentsOpen)}
 			</Column>,
 		]
@@ -630,6 +845,150 @@ export class DebugComponentsLayer extends Layer {
 				/>
 				{rows}
 			</Column>,
+		]
+	}
+}
+
+
+// MARK: StressStatsLayer
+/**
+ * Bottom-right readout for the stress test: client frame rate (green, amber,
+ * red), slowest frame, the server's pop count against its cap, and the pops
+ * and entities on this client. Shown by default in
+ * development or to an admin wallet; toggled from the Debug panel.
+ */
+export class StressStatsLayer extends Layer {
+
+	// MARK: constructor
+	constructor() {
+		super({
+			id         : 'debug-stress',
+			zone       : ZoneType.BottomRight,
+			canBeHidden: true,
+			startHidden: false,
+			zIndex     : 300,
+		})
+		stressLayer = this
+	}
+
+
+	// MARK: statCell
+	/** A small caption over a value, for the readout's count rows. */
+	private statCell(
+		key    : string,
+		caption: string,
+		value  : string
+	): ReactEcs.JSX.Element {
+		const theme = getTheme()
+
+		return (
+			<UiEntity key={key} uiTransform={{ width: '25%', height: 34, flexDirection: 'column' }}>
+				<UiEntity
+					key         = {`${key}-caption`}
+					uiTransform = {{ width: '100%', height: 13 }}
+					uiText      = {{ value: caption, fontSize: 10, color: theme.colors.tertiary, textAlign: 'middle-left' }}
+				/>
+				<UiEntity
+					key         = {`${key}-value`}
+					uiTransform = {{ width: '100%', height: 20 }}
+					uiText      = {{ value, fontSize: 15, color: theme.colors.light, textAlign: 'middle-left', font: 'monospace' }}
+				/>
+			</UiEntity>
+		)
+	}
+
+
+	// MARK: sectionLabel
+	/** Small caps divider label. */
+	private sectionLabel(
+		key  : string,
+		label: string
+	): ReactEcs.JSX.Element {
+		const theme = getTheme()
+
+		return (
+			<UiEntity
+				key         = {key}
+				uiTransform = {{ width: '100%', height: 16, margin: { top: 6 } }}
+				uiText      = {{ value: label, fontSize: 10, color: STRESS_ACCENT, textAlign: 'middle-left' }}
+			/>
+		)
+	}
+
+
+	// MARK: body
+	protected body() {
+		if (!canUseDebug()) return []
+
+		const theme    = getTheme()
+		const frame    = FrameRate.get()
+		const local    = BubbleField.getStats()
+		const settings = readBubbleSettings()
+		const fpsColor = frame.fps >= STRESS_FPS_GOOD ? theme.colors.success : frame.fps >= STRESS_FPS_OK ? theme.colors.warning : theme.colors.danger
+		const fill     = settings.maxBubbles > 0 ? Math.min(1, settings.liveCount / settings.maxBubbles) : 0
+
+		return [
+			<UiEntity
+				key          = "debug-stress"
+				uiTransform  = {{
+					width        : STRESS_WIDTH,
+					height       : 'auto',
+					flexDirection: 'column',
+					padding      : 12,
+					margin       : { right: 16, bottom: 16 },
+					borderRadius : 12,
+					borderWidth  : 1,
+					borderColor  : Color4.create(1, 1, 1, 0.12),
+					pointerFilter: 'none',
+				}}
+				uiBackground = {{ color: Color4.create(0.04, 0.06, 0.1, 0.82) }}
+			>
+				<UiEntity key="debug-stress-fps" uiTransform={{ width: '100%', height: 36, flexDirection: 'row', alignItems: 'flex-end' }}>
+					<UiEntity
+						key         = "debug-stress-fps-value"
+						uiTransform = {{ width: 'auto', height: 36, margin: { right: 6 } }}
+						uiText      = {{ value: `${frame.fps}`, fontSize: 30, color: fpsColor, textAlign: 'bottom-left', font: 'monospace' }}
+					/>
+					<UiEntity
+						key         = "debug-stress-fps-unit"
+						uiTransform = {{ width: 'auto', height: 22, margin: { right: 12 } }}
+						uiText      = {{ value: 'FPS', fontSize: 12, color: fpsColor, textAlign: 'bottom-left' }}
+					/>
+					<UiEntity
+						key         = "debug-stress-worst"
+						uiTransform = {{ width: 'auto', height: 22 }}
+						uiText      = {{ value: `slowest ${frame.worstMs} ms`, fontSize: 12, color: theme.colors.tertiary, textAlign: 'bottom-left' }}
+					/>
+				</UiEntity>
+
+				{this.sectionLabel('debug-stress-server-label', `SERVER    ${formatCount(settings.spawnRate)} / s`)}
+				<UiEntity key="debug-stress-cap" uiTransform={{ width: '100%', height: 20, flexDirection: 'row', alignItems: 'center' }}>
+					<UiEntity
+						key          = "debug-stress-cap-track"
+						uiTransform  = {{ width: '60%', height: 6, borderRadius: 3, overflow: 'hidden' }}
+						uiBackground = {{ color: Color4.create(1, 1, 1, 0.1) }}
+					>
+						<UiEntity
+							key          = "debug-stress-cap-fill"
+							uiTransform  = {{ width: `${Math.round(fill * 100)}%`, height: '100%', borderRadius: 3 }}
+							uiBackground = {{ color: STRESS_ACCENT }}
+						/>
+					</UiEntity>
+					<UiEntity
+						key         = "debug-stress-cap-text"
+						uiTransform = {{ width: '40%', height: '100%' }}
+						uiText      = {{ value: `${formatCount(settings.liveCount)} / ${formatCount(settings.maxBubbles)}`, fontSize: 12, color: theme.colors.light, textAlign: 'middle-right', font: 'monospace' }}
+					/>
+				</UiEntity>
+
+				{this.sectionLabel('debug-stress-client-label', 'THIS CLIENT')}
+				<UiEntity key="debug-stress-client" uiTransform={{ width: '100%', height: 34, flexDirection: 'row' }}>
+					{this.statCell('debug-stress-pops', 'pops', formatCount(local.views))}
+					{this.statCell('debug-stress-drawn', 'drawn', formatCount(local.drawn))}
+					{this.statCell('debug-stress-falling', 'falling', formatCount(local.falling))}
+					{this.statCell('debug-stress-flying', 'flying', formatCount(local.zooming + local.pending))}
+				</UiEntity>
+			</UiEntity>,
 		]
 	}
 }

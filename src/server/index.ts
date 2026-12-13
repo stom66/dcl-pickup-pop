@@ -12,8 +12,10 @@ import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 import { userProfileCache } from "src/shared/utils/userProfileCache"
 
 import { GameStateManager } from "src/server/gameStates/gameStateManager"
+import { BubbleManager } from "src/server/managers/bubbleManager"
 import { LeaderboardManager } from "src/server/managers/leaderboardManager"
 import { PlayerSessionManager } from "src/server/managers/playerSessionManager"
+import { RoombaManager } from "src/server/managers/roombaManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
 import { isBlockedPlayer } from "src/server/metrics/blocklist"
 import { Metrics } from "src/server/metrics/client"
@@ -84,6 +86,8 @@ export async function initServer(): Promise<void> {
 	ComponentManager.init()
 	GameStateManager.init()
 	LeaderboardManager.init()
+	BubbleManager.init()
+	RoombaManager.init()
 	void userProfileCache.init()
 
 	serverHandler.init()
@@ -116,6 +120,8 @@ export async function initServer(): Promise<void> {
 			gameData.players = (gameData.players ?? []).filter((playerId) => !isSameUserId(playerId, userId))
 		}
 
+		BubbleManager.forgetPlayer(userId)
+		RoombaManager.forgetPlayer(userId)
 		ScoreBoard.removePlayer(userId)
 		eventBus.emit(ServerEvents.PLAYER_SCENE_LEAVE, { userId })
 

@@ -5,15 +5,36 @@ import type { EventTypes } from '@dcl/sdk/network/events/registry'
 
 import { GameStatus } from 'src/shared/enums'
 import { ParticleLevel } from 'src/shared/playerPreferences'
+import { UpgradeId } from 'src/shared/upgrades'
 
 
 // MARK: MessageTypes
 export enum MessageType {
+	REQUEST_BUBBLES_BANK     = 'requestBubblesBank',
+	REQUEST_BUBBLES_CLEAR    = 'requestBubblesClear',
+	REQUEST_BUBBLES_COLLECT  = 'requestBubblesCollect',
+	REQUEST_BUBBLES_MORTAR   = 'requestBubblesMortar',
+	REQUEST_BUBBLES_PULSE    = 'requestBubblesPulse',
+	REQUEST_BUBBLES_REACH    = 'requestBubblesReach',
+	REQUEST_BUBBLES_SETTINGS = 'requestBubblesSettings',
+	REQUEST_BUBBLES_SNAPSHOT = 'requestBubblesSnapshot',
+
 	REQUEST_GAME_STATE_NEXT = 'requestGameStateNext',
 	REQUEST_GAME_STATE_SET  = 'requestGameStateSet',
 
 	REQUEST_PLAYER_PREFERENCES_UPDATE = 'requestPlayerPreferencesUpdate',
+	REQUEST_PLAYER_UPGRADE_CHOOSE     = 'requestPlayerUpgradeChoose',
 	REQUEST_PLAYER_SCORE_CHANGE       = 'requestPlayerScoreChange',
+
+	REQUEST_ROOMBAS_BUY = 'requestRoombasBuy',
+
+	NOTIFY_BUBBLES_CLEAR    = 'notifyBubblesClear',
+	NOTIFY_BUBBLES_COLLECT  = 'notifyBubblesCollect',
+	NOTIFY_BUBBLES_SNAPSHOT = 'notifyBubblesSnapshot',
+	NOTIFY_BUBBLES_SPAWN    = 'notifyBubblesSpawn',
+	NOTIFY_BUBBLES_TANK_LAUNCH = 'notifyBubblesTankLaunch',
+
+	NOTIFY_ROOMBAS_COLLECT = 'notifyRoombasCollect',
 
 	NOTIFY_SERVER_TIME = "notifyServerTime",
 }
@@ -37,6 +58,54 @@ function notifySchema<T extends MessageSpec>(fields: T) {
 
 // MARK: Message schemas
 const Messages = {
+	// Empties the sender's pops of one colour into that colour's tank
+	[MessageType.REQUEST_BUBBLES_BANK]: Schemas.Map({
+		color: Schemas.Int,
+	}),
+
+	[MessageType.REQUEST_BUBBLES_CLEAR]: Schemas.Map({}),
+
+	[MessageType.REQUEST_BUBBLES_COLLECT]: Schemas.Map({
+		epoch: Schemas.Int,
+		ids  : Schemas.Array(Schemas.Int),
+	}),
+
+	// Bubbles pulled in by the pulse ability; checked against the pulse radius and cooldown
+	// Mortar blast: where it landed and the pops it caught
+	[MessageType.REQUEST_BUBBLES_MORTAR]: Schemas.Map({
+		epoch: Schemas.Int,
+		x    : Schemas.Number,
+		z    : Schemas.Number,
+		ids  : Schemas.Array(Schemas.Int),
+	}),
+
+	// Buys a Roomba with pops from the sender's backpack
+	[MessageType.REQUEST_ROOMBAS_BUY]: Schemas.Map({}),
+
+	// Pops a Roomba picked up; they bank straight into its owner's tanks
+	[MessageType.NOTIFY_ROOMBAS_COLLECT]: notifySchema({
+		epoch   : Schemas.Int,
+		roombaId: Schemas.Int,
+		ids     : Schemas.Array(Schemas.Int),
+	}),
+
+	[MessageType.REQUEST_BUBBLES_PULSE]: Schemas.Map({
+		epoch: Schemas.Int,
+		ids  : Schemas.Array(Schemas.Int),
+	}),
+
+	// Debug: sets the sender's pickup reach bonus in metres
+	[MessageType.REQUEST_BUBBLES_REACH]: Schemas.Map({
+		reachBonus: Schemas.Number,
+	}),
+
+	[MessageType.REQUEST_BUBBLES_SETTINGS]: Schemas.Map({
+		spawnRate : Schemas.Number,
+		maxBubbles: Schemas.Int,
+	}),
+
+	[MessageType.REQUEST_BUBBLES_SNAPSHOT]: Schemas.Map({}),
+
 	[MessageType.REQUEST_GAME_STATE_NEXT]: Schemas.Map({}),
 
 	[MessageType.REQUEST_GAME_STATE_SET]: Schemas.Map({
@@ -56,6 +125,43 @@ const Messages = {
 
 	[MessageType.REQUEST_PLAYER_SCORE_CHANGE]: Schemas.Map({
 		delta: Schemas.Int,
+	}),
+
+	// Spends one upgrade point; the server checks points and the rank cap
+	[MessageType.REQUEST_PLAYER_UPGRADE_CHOOSE]: Schemas.Map({
+		upgrade: Schemas.EnumString<UpgradeId>(UpgradeId, UpgradeId.REACH),
+	}),
+
+	[MessageType.NOTIFY_BUBBLES_CLEAR]: notifySchema({
+		epoch: Schemas.Int,
+	}),
+
+	// One collector per message; ids are bubbles the server accepted
+	[MessageType.NOTIFY_BUBBLES_COLLECT]: notifySchema({
+		epoch : Schemas.Int,
+		userId: Schemas.String,
+		ids   : Schemas.Array(Schemas.Int),
+	}),
+
+	// Bubbles already on the ground, sent to one player in chunks
+	[MessageType.NOTIFY_BUBBLES_SNAPSHOT]: notifySchema({
+		epoch    : Schemas.Int,
+		ids      : Schemas.Array(Schemas.Int),
+		positions: Schemas.Array(Schemas.Int),
+	}),
+
+	// New rain: ids run from firstId upward, one packed position each
+	// A player filled a colour tank; it launches and they get bonus XP
+	[MessageType.NOTIFY_BUBBLES_TANK_LAUNCH]: notifySchema({
+		userId: Schemas.String,
+		color : Schemas.Int,
+		xp    : Schemas.Int,
+	}),
+
+	[MessageType.NOTIFY_BUBBLES_SPAWN]: notifySchema({
+		epoch    : Schemas.Int,
+		firstId  : Schemas.Int,
+		positions: Schemas.Array(Schemas.Int),
 	}),
 
 	[MessageType.NOTIFY_SERVER_TIME]: notifySchema({}),

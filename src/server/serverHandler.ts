@@ -4,10 +4,12 @@ import { isAdmin } from 'src/shared/data/admins'
 import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { IS_DEV } from 'src/shared/settings'
-import { RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload } from 'src/shared/types/shared-types'
 
 import { GameStateManager } from 'src/server/gameStates/gameStateManager'
+import { BubbleManager } from 'src/server/managers/bubbleManager'
 import { PlayerPreferencesManager } from 'src/server/managers/playerPreferencesManager'
+import { RoombaManager } from 'src/server/managers/roombaManager'
 import { ScoreBoard } from 'src/server/managers/scoreBoard'
 
 
@@ -25,6 +27,33 @@ export namespace serverHandler {
 	 * Binds authoritative net-message handlers.
 	 */
 	export function init() {
+		net.onMessage(MessageType.REQUEST_BUBBLES_CLEAR, (_data, context) => {
+			handleRequestBubblesClear(context)
+		})
+		net.onMessage(MessageType.REQUEST_BUBBLES_COLLECT, (data, context) => {
+			handleRequestBubblesCollect(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_BUBBLES_PULSE, (data, context) => {
+			handleRequestBubblesPulse(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_BUBBLES_MORTAR, (data, context) => {
+			handleRequestBubblesMortar(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_ROOMBAS_BUY, (_data, context) => {
+			handleRequestRoombasBuy(context)
+		})
+		net.onMessage(MessageType.REQUEST_BUBBLES_BANK, (data, context) => {
+			handleRequestBubblesBank(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_BUBBLES_REACH, (data, context) => {
+			handleRequestBubblesReach(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_BUBBLES_SETTINGS, (data, context) => {
+			handleRequestBubblesSettings(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_BUBBLES_SNAPSHOT, (_data, context) => {
+			handleRequestBubblesSnapshot(context)
+		})
 		net.onMessage(MessageType.REQUEST_GAME_STATE_NEXT, (_data, context) => {
 			handleRequestGameStateNext(context)
 		})
@@ -36,6 +65,9 @@ export namespace serverHandler {
 		})
 		net.onMessage(MessageType.REQUEST_PLAYER_SCORE_CHANGE, (data, context) => {
 			handleRequestPlayerScoreChange(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_PLAYER_UPGRADE_CHOOSE, (data, context) => {
+			handleRequestPlayerUpgradeChoose(data, context)
 		})
 	}
 
@@ -59,6 +91,143 @@ export namespace serverHandler {
 			return false
 		}
 		return true
+	}
+
+
+	// MARK: handleRequestBubblesClear
+	/**
+	 * Removes every bubble. Debug-only.
+	 */
+	export function handleRequestBubblesClear(context: any) {
+		if (!assertDebugRequest(context, 'handleRequestBubblesClear')) return
+		BubbleManager.clear()
+	}
+
+
+	// MARK: handleRequestBubblesCollect
+	/**
+	 * Pickup request from a player. Trust only `context.from`; the manager
+	 * checks each bubble against the server-read player position.
+	 */
+	export function handleRequestBubblesCollect(
+		data   : RequestBubblesCollectPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestBubblesCollect: missing sender')
+			return
+		}
+		BubbleManager.collect(userId, data?.epoch, data?.ids, 'pickup')
+	}
+
+
+	// MARK: handleRequestBubblesPulse
+	/**
+	 * Pulse ability request. Same checks as a pickup, against the pulse radius
+	 * and the per-player cooldown.
+	 */
+	export function handleRequestBubblesPulse(
+		data   : RequestBubblesCollectPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestBubblesPulse: missing sender')
+			return
+		}
+		BubbleManager.collect(userId, data?.epoch, data?.ids, 'pulse')
+	}
+
+
+	// MARK: handleRequestBubblesMortar
+	/**
+	 * A mortar blast's catch. Trust only `context.from`; the manager checks
+	 * the cooldown, the range to the blast and each pop's distance from it.
+	 */
+	export function handleRequestBubblesMortar(
+		data   : RequestBubblesMortarPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestBubblesMortar: missing sender')
+			return
+		}
+		BubbleManager.collect(userId, data?.epoch, data?.ids, 'mortar', { x: data?.x, z: data?.z })
+	}
+
+
+	// MARK: handleRequestRoombasBuy
+	/**
+	 * Buys a Roomba for the sender. The manager checks the shop distance,
+	 * the per-player limit and the cost.
+	 */
+	export function handleRequestRoombasBuy(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestRoombasBuy: missing sender')
+			return
+		}
+		RoombaManager.buy(userId)
+	}
+
+
+	// MARK: handleRequestBubblesBank
+	/**
+	 * Banks the sender's pops of one colour. Trust only `context.from`; the
+	 * manager checks the colour and the distance to the tank.
+	 */
+	export function handleRequestBubblesBank(
+		data   : RequestBubblesBankPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestBubblesBank: missing sender')
+			return
+		}
+		BubbleManager.bank(userId, data?.color)
+	}
+
+
+	// MARK: handleRequestBubblesReach
+	/**
+	 * Sets the sender's own pickup reach bonus. Debug-only.
+	 */
+	export function handleRequestBubblesReach(
+		data   : RequestBubblesReachPayload,
+		context: any
+	) {
+		if (!assertDebugRequest(context, 'handleRequestBubblesReach')) return
+		BubbleManager.setReachBonus(getUserId(context), data?.reachBonus)
+	}
+
+
+	// MARK: handleRequestBubblesSettings
+	/**
+	 * Sets the spawn rate and bubble cap. Debug-only.
+	 */
+	export function handleRequestBubblesSettings(
+		data   : RequestBubblesSettingsPayload,
+		context: any
+	) {
+		if (!assertDebugRequest(context, 'handleRequestBubblesSettings')) return
+		BubbleManager.setSettings(data?.spawnRate, data?.maxBubbles)
+	}
+
+
+	// MARK: handleRequestBubblesSnapshot
+	/**
+	 * Sends the live bubbles to the requesting player only.
+	 */
+	export function handleRequestBubblesSnapshot(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestBubblesSnapshot: missing sender')
+			return
+		}
+		BubbleManager.sendSnapshot(userId)
 	}
 
 
@@ -149,5 +318,23 @@ export namespace serverHandler {
 		}
 
 		console.log('serverHandler: handleRequestPlayerScoreChange: userId', userId, 'delta', delta, 'score', next)
+	}
+
+
+	// MARK: handleRequestPlayerUpgradeChoose
+	/**
+	 * Spends one of the sender's upgrade points. Trust only `context.from`;
+	 * the manager checks the points and the rank cap.
+	 */
+	export function handleRequestPlayerUpgradeChoose(
+		data   : RequestPlayerUpgradeChoosePayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestPlayerUpgradeChoose: missing sender')
+			return
+		}
+		BubbleManager.chooseUpgrade(userId, data?.upgrade)
 	}
 }

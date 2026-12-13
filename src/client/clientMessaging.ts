@@ -1,10 +1,127 @@
 import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { PlayerPreferencesState } from 'src/shared/playerPreferences'
-import { RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload } from 'src/shared/types/shared-types'
+import { UpgradeId } from 'src/shared/upgrades'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload } from 'src/shared/types/shared-types'
 
 
 export namespace ClientMessaging {
+
+	// MARK: requestBubblesClear
+	/**
+	 * Asks the server to remove every bubble. Debug-only.
+	 */
+	export function requestBubblesClear(): void {
+		console.log('ClientMessaging: requestBubblesClear')
+		net.send(MessageType.REQUEST_BUBBLES_CLEAR, {})
+	}
+
+
+	// MARK: requestBubblesCollect
+	/**
+	 * Sends a batch of locally predicted pickups for the server to check.
+	 * Not logged: it runs many times a second while collecting.
+	 */
+	export function requestBubblesCollect(
+		epoch: number,
+		ids  : number[]
+	): void {
+		const payload: RequestBubblesCollectPayload = { epoch, ids }
+		net.send(MessageType.REQUEST_BUBBLES_COLLECT, payload)
+	}
+
+
+	// MARK: requestBubblesMortar
+	/**
+	 * Reports a mortar blast at (x, z) and the pops it caught.
+	 */
+	export function requestBubblesMortar(
+		epoch: number,
+		x    : number,
+		z    : number,
+		ids  : number[]
+	): void {
+		console.log('ClientMessaging: requestBubblesMortar: count', ids.length)
+
+		const payload: RequestBubblesMortarPayload = { epoch, x, z, ids }
+		net.send(MessageType.REQUEST_BUBBLES_MORTAR, payload)
+	}
+
+
+	// MARK: requestRoombasBuy
+	/**
+	 * Asks the server to buy a Roomba with pops from the backpack.
+	 */
+	export function requestRoombasBuy(): void {
+		console.log('ClientMessaging: requestRoombasBuy')
+		net.send(MessageType.REQUEST_ROOMBAS_BUY, {})
+	}
+
+
+	// MARK: requestBubblesPulse
+	/**
+	 * Sends the bubbles caught by the local player's pulse ability.
+	 */
+	export function requestBubblesPulse(
+		epoch: number,
+		ids  : number[]
+	): void {
+		console.log('ClientMessaging: requestBubblesPulse: count', ids.length)
+
+		const payload: RequestBubblesCollectPayload = { epoch, ids }
+		net.send(MessageType.REQUEST_BUBBLES_PULSE, payload)
+	}
+
+
+	// MARK: requestBubblesBank
+	/**
+	 * Asks the server to empty the local backpack's pops of one colour into
+	 * that colour's tank.
+	 */
+	export function requestBubblesBank(color: number): void {
+		console.log('ClientMessaging: requestBubblesBank:', color)
+
+		const payload: RequestBubblesBankPayload = { color }
+		net.send(MessageType.REQUEST_BUBBLES_BANK, payload)
+	}
+
+
+	// MARK: requestBubblesReach
+	/**
+	 * Asks the server to set the local player's pickup reach bonus. Debug-only.
+	 */
+	export function requestBubblesReach(reachBonus: number): void {
+		console.log('ClientMessaging: requestBubblesReach:', reachBonus)
+
+		const payload: RequestBubblesReachPayload = { reachBonus }
+		net.send(MessageType.REQUEST_BUBBLES_REACH, payload)
+	}
+
+
+	// MARK: requestBubblesSettings
+	/**
+	 * Asks the server to change the spawn rate and bubble cap. Debug-only.
+	 */
+	export function requestBubblesSettings(
+		spawnRate : number,
+		maxBubbles: number
+	): void {
+		console.log('ClientMessaging: requestBubblesSettings: rate', spawnRate, 'max', maxBubbles)
+
+		const payload: RequestBubblesSettingsPayload = { spawnRate, maxBubbles }
+		net.send(MessageType.REQUEST_BUBBLES_SETTINGS, payload)
+	}
+
+
+	// MARK: requestBubblesSnapshot
+	/**
+	 * Asks the server for every bubble already on the ground.
+	 */
+	export function requestBubblesSnapshot(): void {
+		console.log('ClientMessaging: requestBubblesSnapshot')
+		net.send(MessageType.REQUEST_BUBBLES_SNAPSHOT, {})
+	}
+
 
 	// MARK: requestGameStateNext
 	/**
@@ -56,5 +173,17 @@ export namespace ClientMessaging {
 			delta,
 		}
 		net.send(MessageType.REQUEST_PLAYER_SCORE_CHANGE, payload)
+	}
+
+
+	// MARK: requestPlayerUpgradeChoose
+	/**
+	 * Asks the server to spend one upgrade point on `upgrade`.
+	 */
+	export function requestPlayerUpgradeChoose(upgrade: UpgradeId): void {
+		console.log('ClientMessaging: requestPlayerUpgradeChoose:', upgrade)
+
+		const payload: RequestPlayerUpgradeChoosePayload = { upgrade }
+		net.send(MessageType.REQUEST_PLAYER_UPGRADE_CHOOSE, payload)
 	}
 }
