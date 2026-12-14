@@ -2,6 +2,10 @@
 
 It's recommended to use the [Blender Asset Exporter](https://github.com/stom66/blender-asset-exporter) plugin to easily export multiple collections to glTF with a single click.
 
+#### Merged exports
+
+Scenes built from many placed parts (collection instances) export one mesh per part, and every part and material costs a draw call. [`scripts/blender/export-merged-collections-to-gltf.py`](../../scripts/blender/export-merged-collections-to-gltf.py) exports `_` collections with each child collection joined into one mesh, and keeps listed animated parts separate. Its settings also turn single-sided wall pieces to face the inside of the building and shrink textures to 1024 px. The factory in `popop-scene.blend` is exported with it.
+
 #### Model format
 
 Always export glTF (`.gltf` + `.bin`) with external textures in a `tex` folder beside it. Never

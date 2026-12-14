@@ -204,7 +204,7 @@ export namespace RoombaManager {
 	): void {
 		roomba.retargetAt = now + RS.RETARGET_MS
 
-		const nearest = BubbleManager.findNearestLanded(roomba.x, roomba.z, RS.SEEK_RADIUS)
+		const nearest = BubbleManager.findNearestLanded(roomba.owner, roomba.x, roomba.z, RS.SEEK_RADIUS)
 		if (nearest !== null) {
 			roomba.targetX = nearest.x
 			roomba.targetZ = nearest.z

@@ -1,11 +1,14 @@
 import { engine, Entity, Material, MeshRenderer, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
-import { BubbleSettings as BS, getCloudPosition, getExtraCloudPosition } from 'src/shared/bubbles'
+import { BubbleSettings as BS, getCloudPosition, getExtraCloudPosition, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
+import { ProgressionSettings as PS } from 'src/shared/progression'
 import { clockSync } from 'src/shared/utils/clockSync'
 import { activeExtraUntil } from 'src/shared/weather'
+
+import { BubbleField } from 'src/client/bubbles/bubbleField'
 
 
 // Puffs that make up one cloud: offset and scale, relative to the cloud centre
@@ -18,25 +21,35 @@ const PUFFS: { offset: Vector3, scale: Vector3 }[] = [
 ]
 
 const CLOUD_Y     = BS.CLOUD_HEIGHT + 1.2
-const BASE_COLOR  = Color4.create(1, 1, 1, 1)
 const EXTRA_COLOR = Color4.create(0.82, 0.86, 0.95, 1)
+const TINT        = 0.35
+const START_SCALE = 0.15
+// Clouds already unlocked when the player arrives appear in place
+const ARRIVE_MS   = 10000
 
 
 type CloudView = {
-	parent: Entity
-	puffs : Entity[]
+	parent   : Entity
+	puffs    : Entity[]
+	shown    : boolean
+	emergeAt : number
 }
 
 
 /**
- * Rain clouds. Base paths come from `getCloudPosition`. Summoned clouds
- * follow `getExtraCloudPosition` for the same expiry seed the server drops
- * under, so the extra rain falls out of the cloud the buyer can see.
+ * Rain clouds. Each colour has a base cloud on the path `getCloudPosition`
+ * gives for its index, tinted with the colour, and shown once the local
+ * player has unlocked that colour. A newly unlocked cloud drops out of the
+ * ceiling vent and grows as it moves onto its path; the server holds its
+ * rain for the same time. Summoned clouds follow `getExtraCloudPosition`
+ * for the same expiry seed the server drops under, so the extra rain falls
+ * out of the cloud the buyer can see.
  */
 export namespace Clouds {
 
 	const bases  : CloudView[] = []
 	const extras = new Map<number, CloudView>()
+	let startedAt = 0
 
 
 	// MARK: init
@@ -47,17 +60,23 @@ export namespace Clouds {
 	export function init(): void {
 		if (bases.length > 0) return
 
-		for (let i = 0; i < BS.CLOUD_COUNT; i++) bases.push(createCloud(false, i))
+		startedAt = Date.now()
+		for (let i = 0; i < POP_COLORS.length; i++) {
+			const view = createCloud(false, i)
+			Transform.getMutable(view.parent).scale = Vector3.Zero()
+			bases.push(view)
+		}
 		engine.addSystem(update, undefined, 'Clouds.update')
 	}
 
 
 	// MARK: update
 	function update(): void {
-		const serverNow = Date.now() - clockSync.getOffset()
+		const now       = Date.now()
+		const serverNow = now - clockSync.getOffset()
+		const unlocked  = BubbleField.getLocalUnlocked()
 		for (let i = 0; i < bases.length; i++) {
-			const position = getCloudPosition(i, serverNow)
-			Transform.getMutable(bases[i].parent).position = Vector3.create(position.x, CLOUD_Y, position.z)
+			updateBase(bases[i], i < unlocked, getCloudPosition(i, serverNow), now)
 		}
 
 		const weather = ComponentStore.getOrNull(SharedWeather)
@@ -82,6 +101,41 @@ export namespace Clouds {
 	}
 
 
+	// MARK: updateBase
+	/**
+	 * Moves a colour's cloud along its path. While it emerges it travels from
+	 * the vent mouth to the path and grows to full size.
+	 */
+	function updateBase(
+		view    : CloudView,
+		visible : boolean,
+		position: { x: number, z: number },
+		now     : number
+	): void {
+		const transform = Transform.getMutable(view.parent)
+		if (!visible) {
+			if (view.shown) transform.scale = Vector3.Zero()
+			view.shown = false
+			return
+		}
+
+		if (!view.shown) {
+			view.shown    = true
+			view.emergeAt = now - startedAt < ARRIVE_MS ? 0 : now
+		}
+
+		const t    = view.emergeAt === 0 ? 1 : Math.min(1, (now - view.emergeAt) / PS.CLOUD_EMERGE_MS)
+		const ease = t * t * (3 - 2 * t)
+		const size = START_SCALE + (1 - START_SCALE) * ease
+		transform.position = Vector3.create(
+			PS.VENT_X + (position.x - PS.VENT_X) * ease,
+			PS.VENT_Y + (CLOUD_Y - PS.VENT_Y) * ease,
+			PS.VENT_Z + (position.z - PS.VENT_Z) * ease
+		)
+		transform.scale = Vector3.create(size, size, size)
+	}
+
+
 	// MARK: createCloud
 	function createCloud(
 		extra: boolean,
@@ -90,8 +144,9 @@ export namespace Clouds {
 		const parent = engine.addEntity()
 		Transform.create(parent, { position: Vector3.create(0, CLOUD_Y, 0) })
 
-		const color    = extra ? EXTRA_COLOR : BASE_COLOR
-		const emissive = extra ? Color3.create(0.55, 0.62, 0.78) : Color3.create(0.9, 0.93, 1)
+		const pop      = extra ? null : Color4.fromHexString(`${POP_COLORS[seed % POP_COLORS.length].hex}ff`)
+		const color    = pop === null ? EXTRA_COLOR : Color4.create(1 + (pop.r - 1) * TINT, 1 + (pop.g - 1) * TINT, 1 + (pop.b - 1) * TINT, 1)
+		const emissive = extra ? Color3.create(0.55, 0.62, 0.78) : Color3.create(color.r * 0.9, color.g * 0.9, color.b * 0.9)
 		const puffs: Entity[] = []
 
 		for (const puff of PUFFS) {
@@ -113,7 +168,7 @@ export namespace Clouds {
 			puffs.push(entity)
 		}
 
-		return { parent, puffs }
+		return { parent, puffs, shown: false, emergeAt: 0 }
 	}
 
 

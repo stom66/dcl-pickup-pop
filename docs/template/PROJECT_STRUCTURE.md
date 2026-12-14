@@ -229,14 +229,29 @@ The game for this scene. Rules and tuning live in
   Every player wears a vacuum on the hip ([`vacuums.ts`](../../src/client/bubbles/vacuums.ts),
   `AvatarAttach`). Only the local player's has a particle emitter: a floor cone with
   negative speed, so particles converge on the nozzle while the pack count rises. Walking
-  onto a colour's pad (one cylinder per colour along the north edge) sends
+  onto a colour's pad (one canister per colour, two each on the west, north and east
+  edges; the frame is `assets/gltf/factory/tank-frame.gltf`) sends
   `REQUEST_BUBBLES_BANK`; `BubbleManager.bank` checks the distance and moves that
   colour into `tankFill`, and every `CAPACITY`
   banked launches the tank for `LAUNCH_XP` bonus score and a
   `NOTIFY_BUBBLES_TANK_LAUNCH`. The client ([`tanks.ts`](../../src/client/bubbles/tanks.ts))
-  shows the local fill, flies banked pops into the tank, and fires launched pops into
-  the sky. Tanks are built in code (not the composite) because the server uses their
-  positions. Score is XP: one per pop plus launch bonuses.
+  shows the local fill, flies banked pops into the tank, and on launch drains the column
+  up the pipe while pops fly into the ceiling. Tanks are built in code (not the
+  composite) because the server uses their positions. Score is XP: one per pop plus
+  launch bonuses.
+- Colour progression ([`src/shared/progression.ts`](../../src/shared/progression.ts)):
+  a player starts with red only. The objective panel
+  ([`ui.objectives.tsx`](../../src/client/ui/layouts/ui.objectives.tsx)) asks them to
+  launch `TANKS_PER_STAGE` tanks of their newest colour; then standing on the next,
+  locked tank pays backpack pops of any colour into its unlock (250, then doubling),
+  through the same `REQUEST_BUBBLES_BANK`. `PlayerBubbleStats` holds `unlockedColors`,
+  `unlockPaid` and `launchesByColor`, saved with the rest of the progress. The pop's
+  colour is packed into its position (`packPosition`), and each colour rains from its own
+  cloud. The server rains every colour that a present player has unlocked, at a total
+  rate that grows by half the base per extra colour; a new colour waits
+  `CLOUD_EMERGE_MS` while its cloud drops out of the ceiling vent. Each client shows,
+  and each player may collect (pickups, Zoop, pulse, Roombas), only their own unlocked
+  colours.
 - Mortar and Roombas ([`src/shared/gadgets.ts`](../../src/shared/gadgets.ts)). Mortar,
   called "Zoop" in everything players see
   ([`mortar.ts`](../../src/client/bubbles/mortar.ts)): F aims a blast circle where the
@@ -275,6 +290,14 @@ The game for this scene. Rules and tuning live in
   radial cooldown (`ProgressBarRadial`), stats line, and level progress meter.
 - Debug menu: spawn rate, bubble cap, clear, the local player's reach bonus, and a
   bottom-right stress readout (FPS, slowest frame, server and client counts).
+- Factory set ([`assets/gltf/factory/`](../../assets/gltf/factory)): static models placed in
+  `main.composite`, built in `assets/blends/popop-scene.blend` from linked parts in
+  `assets/blends/quaternius-scifi.blend` (Quaternius Ultimate Modular Sci-fi, CC0, at 2x
+  scale). The arena keeps its 0-64 m play area under a glass ceiling at 17.7 m, with the
+  cloud vent hanging from its centre. The side room (x 63-95, z 8-56) fills the fifth and
+  sixth parcel columns and holds the stair tower, and the observation gantry rings the
+  arena at 13.3 m, above the clouds, so pops never fall through it. Walking collision comes from
+  `factory-colliders.gltf` (simple boxes and ramps); the visual models have no colliders.
 
 ## Included template systems
 

@@ -239,6 +239,9 @@ export const registry: ComponentRegistration[] = [
 			carried           : [],
 			tankFill          : [],
 			tanksLaunched     : 0,
+			unlockedColors    : 1,
+			unlockPaid        : 0,
+			launchesByColor   : [],
 		}),
 	},
 	{

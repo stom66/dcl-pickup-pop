@@ -1,12 +1,13 @@
 import { engine } from "@dcl/sdk/ecs"
 
-import { BubbleSettings as BS, clampToPlayArea, getCloudPosition, getExtraCloudPosition, getLevelInfo, getPopColorIndex, getSpawnStaggerMs, packPosition, POP_COLORS, unpackX, unpackZ } from "src/shared/bubbles"
+import { BubbleSettings as BS, clampToPlayArea, getCloudPosition, getExtraCloudPosition, getLevelInfo, getSpawnStaggerMs, packPosition, POP_COLORS, unpackColor, unpackX, unpackZ } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
 import { getMortarCooldownMs, getMortarUpgradeCost, MortarSettings } from "src/shared/gadgets"
 import { MessageType, net, stampSentAt } from "src/shared/net"
+import { clampUnlocked, getColorSpawnRate, getObjective, ProgressionSettings } from "src/shared/progression"
 import { avoidTanks, getTankPosition, isNearTank, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getPlayerStats, getUnspentPoints, getUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { normalizeUserId } from "src/shared/utils/userId"
@@ -20,6 +21,13 @@ import { findPlayerPosition } from "src/server/utils/playerPosition"
 type Bubble = {
 	packed: number
 	landAt: number
+}
+
+
+type PendingCollect = {
+	userId: string
+	ids   : number[]
+	colors: number[]
 }
 
 
@@ -37,7 +45,7 @@ export namespace BubbleManager {
 
 	const bubbles          = new Map<number, Bubble>()
 	const pendingSpawn     : number[] = []
-	const pendingCollect   = new Map<string, { userId: string, ids: number[] }>()
+	const pendingCollect   = new Map<string, PendingCollect>()
 	const missingTransform = new Set<string>()
 	const lastPulseAt      = new Map<string, number>()
 	const lastMortarAt     = new Map<string, number>()
@@ -51,6 +59,9 @@ export namespace BubbleManager {
 	const GRID_CELL        = 4
 	const GRID_COLS        = Math.ceil(BS.SCENE_SIZE / GRID_CELL)
 	const grid             : Set<number>[] = []
+	// When each active colour's cloud started dropping out of the vent
+	const colorSince       : number[] = [0]
+	const ACTIVE_CHECK_MS  = 1000
 
 	let epoch           = 0
 	let nextId          = 1
@@ -61,6 +72,8 @@ export namespace BubbleManager {
 	let totalCollected  = 0
 	let spawnRate       : number = BS.DEFAULT_SPAWN_RATE
 	let maxBubbles      : number = BS.DEFAULT_MAX_BUBBLES
+	let activeColors    = 1
+	let activeCheckMs   = 0
 	let didInit         = false
 
 
@@ -92,6 +105,12 @@ export namespace BubbleManager {
 	function tick(dt: number): void {
 		const dtMs = dt * 1000
 
+		activeCheckMs += dtMs
+		if (activeCheckMs >= ACTIVE_CHECK_MS) {
+			activeCheckMs = 0
+			refreshActiveColors()
+		}
+
 		accumulateSpawns(dt)
 
 		batchElapsedMs += dtMs
@@ -109,16 +128,53 @@ export namespace BubbleManager {
 	}
 
 
+	// MARK: refreshActiveColors
+	/**
+	 * The rain covers every colour that a present player has unlocked. A
+	 * newly active colour waits while its cloud drops out of the vent.
+	 * Reads every player's stats straight from the engine, since the store
+	 * has no way to list a keyed group.
+	 */
+	function refreshActiveColors(): void {
+		let most = 1
+		for (const [, stats] of engine.getEntitiesWith(PlayerBubbleStats)) {
+			most = Math.max(most, clampUnlocked(stats.unlockedColors))
+		}
+		if (most === activeColors) return
+
+		const now = Date.now()
+		for (let c = activeColors; c < most; c++) colorSince[c] = now
+		colorSince.length = most
+		console.log('BubbleManager: refreshActiveColors:', activeColors, '->', most)
+		activeColors = most
+	}
+
+
+	// MARK: pickRainColor
+	/**
+	 * A random active colour whose cloud has finished emerging.
+	 */
+	function pickRainColor(now: number): number {
+		const ready: number[] = []
+		for (let c = 0; c < activeColors; c++) {
+			if (c === 0 || now - colorSince[c] >= ProgressionSettings.CLOUD_EMERGE_MS) ready.push(c)
+		}
+		return ready[Math.floor(Math.random() * ready.length)]
+	}
+
+
 	// MARK: accumulateSpawns
 	/**
-	 * Picks drop points under the clouds at the current spawn rate, up to the cap.
+	 * Picks drop points and colours under the clouds at the current spawn
+	 * rate, up to the cap. Each active colour has its own cloud; the total
+	 * rate grows with the number of colours.
 	 */
 	function accumulateSpawns(dt: number): void {
 		const now     = Date.now()
 		const weather = ComponentStore.getOrNull(SharedWeather)
 		const extras  = activeExtraUntil(weather?.extraUntil, now)
 		const boosted = (weather?.boostUntil ?? 0) > now
-		const rate    = getEffectiveSpawnRate(spawnRate, extras.length, boosted)
+		const rate    = getEffectiveSpawnRate(getColorSpawnRate(spawnRate, activeColors), extras.length, boosted)
 
 		if (rate <= 0) {
 			spawnAccum = 0
@@ -132,14 +188,15 @@ export namespace BubbleManager {
 		if (count <= 0) return
 
 		for (let i = 0; i < count; i++) {
-			const cloud  = pickCloudPosition(extras, now)
+			const color  = pickRainColor(now)
+			const cloud  = pickCloudPosition(color, extras, now)
 			const angle  = Math.random() * Math.PI * 2
 			const radius = Math.sqrt(Math.random()) * BS.CLOUD_DROP_RADIUS
 			const point  = avoidTanks(
 				clampToPlayArea(cloud.x + Math.cos(angle) * radius),
 				clampToPlayArea(cloud.z + Math.sin(angle) * radius)
 			)
-			pendingSpawn.push(packPosition(point.x, point.z))
+			pendingSpawn.push(packPosition(point.x, point.z, color))
 		}
 	}
 
@@ -147,9 +204,10 @@ export namespace BubbleManager {
 	// MARK: pickCloudPosition
 	/**
 	 * A drop point's cloud. Extra clouds take their share of the spawns;
-	 * the rest stay under the original clouds.
+	 * the rest fall from the cloud of the pop's colour.
 	 */
 	function pickCloudPosition(
+		color : number,
 		extras: number[],
 		now   : number
 	): { x: number, z: number } {
@@ -159,7 +217,7 @@ export namespace BubbleManager {
 			const seed = extras[Math.floor(Math.random() * extras.length)]
 			return getExtraCloudPosition(seed, now)
 		}
-		return getCloudPosition(Math.floor(Math.random() * BS.CLOUD_COUNT), now)
+		return getCloudPosition(color, now)
 	}
 
 
@@ -201,9 +259,9 @@ export namespace BubbleManager {
 	function flushCollects(): void {
 		if (pendingCollect.size === 0) return
 
-		for (const { userId, ids } of pendingCollect.values()) {
+		for (const { userId, ids, colors } of pendingCollect.values()) {
 			ScoreBoard.applyDelta(userId, ids.length)
-			countColors(userId, ids)
+			countColors(userId, colors)
 			for (let start = 0; start < ids.length; start += BS.COLLECT_CHUNK_SIZE) {
 				const chunk = ids.slice(start, start + BS.COLLECT_CHUNK_SIZE)
 				void net.send(MessageType.NOTIFY_BUBBLES_COLLECT, stampSentAt({ epoch, userId, ids: chunk }))
@@ -215,18 +273,17 @@ export namespace BubbleManager {
 
 
 	// MARK: countColors
-	/** Adds collected pops to the player's backpack and per-colour tally. */
+	/** Adds collected pops, given by colour, to the player's backpack and per-colour tally. */
 	function countColors(
 		userId: string,
-		ids   : number[]
+		colors: number[]
 	): void {
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return
 
 		const counts  = readCounts(stats.popsByColor)
 		const carried = readCounts(stats.carried)
-		for (const id of ids) {
-			const color = getPopColorIndex(id)
+		for (const color of colors) {
 			counts[color]  += 1
 			carried[color] += 1
 		}
@@ -272,6 +329,8 @@ export namespace BubbleManager {
 	 * if the server has no transform for them). Every
 	 * `CAPACITY` banked launches the tank: bonus XP, and a broadcast so every
 	 * client plays the launch. Extra pops roll over into the next tankful.
+	 * At the next locked colour's tank it pays toward that unlock instead
+	 * (`payUnlock`); tanks further along are refused.
 	 */
 	export function bank(
 		userId: string,
@@ -282,6 +341,12 @@ export namespace BubbleManager {
 			return
 		}
 		if (!progressReady(userId)) return
+
+		const unlocked = getUnlocked(userId)
+		if (color > unlocked) {
+			console.log('BubbleManager: bank: rejected, colour locked', userId, color)
+			return
+		}
 
 		const position = findPlayerPosition(userId)
 		const range    = getStatsFor(userId).depositRange
@@ -307,6 +372,11 @@ export namespace BubbleManager {
 			return
 		}
 
+		if (color === unlocked) {
+			payUnlock(userId, stats, color)
+			return
+		}
+
 		const carried = readCounts(stats.carried)
 		const amount  = carried[color]
 		if (amount <= 0) {
@@ -329,7 +399,7 @@ export namespace BubbleManager {
 	 */
 	function depositToTank(
 		userId: string,
-		stats : { tankFill: number[], tanksLaunched: number },
+		stats : { tankFill: number[], tanksLaunched: number, launchesByColor: number[] },
 		color : number,
 		amount: number
 	): void {
@@ -344,11 +414,58 @@ export namespace BubbleManager {
 		stats.tankFill = fill
 
 		if (launches === 0) return
-		stats.tanksLaunched += launches
+		const byColor = readCounts(stats.launchesByColor)
+		byColor[color]       += launches
+		stats.launchesByColor = byColor
+		stats.tanksLaunched  += launches
 		const xp = launches * TankSettings.LAUNCH_XP
 		ScoreBoard.applyDelta(userId, xp)
 		void net.send(MessageType.NOTIFY_BUBBLES_TANK_LAUNCH, stampSentAt({ userId, color, xp }))
 		console.log('BubbleManager: depositToTank: tank launched', userId, 'colour', color, 'xp', xp)
+	}
+
+
+	// MARK: payUnlock
+	/**
+	 * Pays backpack pops, of any colour, into the next locked colour's tank.
+	 * Only once the current objective is done. When the price is met the
+	 * colour unlocks and its cloud starts dropping out of the vent.
+	 */
+	function payUnlock(
+		userId: string,
+		stats : { carried: number[], unlockedColors: number, unlockPaid: number, launchesByColor: number[] },
+		color : number
+	): void {
+		const objective = getObjective(stats)
+		if (objective.kind !== 'unlock' || objective.color !== color) {
+			console.log('BubbleManager: payUnlock: rejected, objective not done', userId, color)
+			return
+		}
+
+		const owed   = objective.cost - objective.paid
+		const amount = Math.min(owed, sumCounts(stats.carried))
+		if (amount <= 0 || !spendCarried(userId, amount)) {
+			console.log('BubbleManager: payUnlock: nothing to pay', userId, color)
+			return
+		}
+
+		if (objective.paid + amount < objective.cost) {
+			stats.unlockPaid = objective.paid + amount
+			console.log('BubbleManager: payUnlock:', userId, 'colour', color, 'paid', stats.unlockPaid, 'of', objective.cost)
+			return
+		}
+
+		stats.unlockPaid     = 0
+		stats.unlockedColors = color + 1
+		refreshActiveColors()
+		console.log('BubbleManager: payUnlock:', userId, 'unlocked colour', color)
+	}
+
+
+	// MARK: getUnlocked
+	/** How many colours a player has unlocked; one before their stats exist. */
+	function getUnlocked(userId: string): number {
+		return clampUnlocked(ComponentStore.getOrNull(PlayerBubbleStats, userId)?.unlockedColors)
 	}
 
 
@@ -438,7 +555,9 @@ export namespace BubbleManager {
 			? MortarSettings.BLAST_RADIUS + MortarSettings.BLAST_TOLERANCE
 			: (kind === 'pulse' ? stats.pulseRadius : stats.pickupDiameter / 2) + BS.COLLECT_TOLERANCE
 		const reachSq  = reach * reach
+		const unlocked = getUnlocked(userId)
 		const accepted : number[] = []
+		const colors   : number[] = []
 
 		const limit = Math.min(ids.length, BS.COLLECT_CHUNK_SIZE)
 		for (let i = 0; i < limit && room > 0; i++) {
@@ -446,6 +565,8 @@ export namespace BubbleManager {
 			const bubble = bubbles.get(id)
 			if (!bubble) continue
 			if (now < bubble.landAt - BS.LAND_TOLERANCE_MS) continue
+			const color = unpackColor(bubble.packed)
+			if (color >= unlocked) continue
 
 			if (origin !== null) {
 				const dx = unpackX(bubble.packed) - origin.x
@@ -455,6 +576,7 @@ export namespace BubbleManager {
 
 			removeBubble(id)
 			accepted.push(id)
+			colors.push(color)
 			room -= 1
 		}
 
@@ -464,8 +586,9 @@ export namespace BubbleManager {
 		const entry = pendingCollect.get(key)
 		if (entry) {
 			entry.ids.push(...accepted)
+			entry.colors.push(...colors)
 		} else {
-			pendingCollect.set(key, { userId, ids: accepted })
+			pendingCollect.set(key, { userId, ids: accepted, colors })
 		}
 	}
 
@@ -515,13 +638,14 @@ export namespace BubbleManager {
 
 	// MARK: forEachLandedNear
 	/**
-	 * Calls `visit` for every landed bubble within `radius` of (x, z) until it
-	 * returns false.
+	 * Calls `visit` for every landed bubble within `radius` of (x, z) whose
+	 * colour is below `colors`, until it returns false.
 	 */
 	function forEachLandedNear(
 		x     : number,
 		z     : number,
 		radius: number,
+		colors: number,
 		visit : (id: number, bx: number, bz: number, distSq: number) => boolean
 	): void {
 		const now  = Date.now()
@@ -536,6 +660,7 @@ export namespace BubbleManager {
 				for (const id of grid[cx + cz * GRID_COLS]) {
 					const bubble = bubbles.get(id)
 					if (!bubble || now < bubble.landAt) continue
+					if (unpackColor(bubble.packed) >= colors) continue
 					const bx = unpackX(bubble.packed)
 					const bz = unpackZ(bubble.packed)
 					const dx = bx - x
@@ -551,16 +676,18 @@ export namespace BubbleManager {
 
 	// MARK: findNearestLanded
 	/**
-	 * The nearest landed bubble within `radius` of (x, z), or null.
+	 * The nearest landed bubble within `radius` of (x, z) that `owner` has
+	 * unlocked, or null.
 	 */
 	export function findNearestLanded(
+		owner : string,
 		x     : number,
 		z     : number,
 		radius: number
 	): { x: number, z: number } | null {
 		let best  : { x: number, z: number } | null = null
 		let bestD2 = Infinity
-		forEachLandedNear(x, z, radius, (_id, bx, bz, d2) => {
+		forEachLandedNear(x, z, radius, getUnlocked(owner), (_id, bx, bz, d2) => {
 			if (d2 < bestD2) {
 				bestD2 = d2
 				best   = { x: bx, z: bz }
@@ -573,7 +700,8 @@ export namespace BubbleManager {
 
 	// MARK: collectForRoomba
 	/**
-	 * Takes every landed bubble within `radius` of a Roomba for its owner:
+	 * Takes every landed bubble of a colour its owner has unlocked within
+	 * `radius` of a Roomba for its owner:
 	 * score, colour tally, and straight into their tanks (which may launch).
 	 * Broadcasts the pickups so clients fly them into the Roomba.
 	 */
@@ -584,22 +712,24 @@ export namespace BubbleManager {
 		z       : number,
 		radius  : number
 	): void {
-		const ids: number[] = []
-		forEachLandedNear(x, z, radius, (id) => {
+		const ids      : number[] = []
+		const perColor = new Array<number>(POP_COLORS.length).fill(0)
+		forEachLandedNear(x, z, radius, getUnlocked(owner), (id) => {
 			ids.push(id)
 			return ids.length < BS.COLLECT_CHUNK_SIZE
 		})
 		if (ids.length === 0) return
 
-		for (const id of ids) removeBubble(id)
+		for (const id of ids) {
+			perColor[unpackColor(bubbles.get(id)!.packed)] += 1
+			removeBubble(id)
+		}
 		totalCollected += ids.length
 
 		ScoreBoard.applyDelta(owner, ids.length)
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, owner)
 		if (stats !== null) {
-			const counts   = readCounts(stats.popsByColor)
-			const perColor = new Array<number>(POP_COLORS.length).fill(0)
-			for (const id of ids) perColor[getPopColorIndex(id)] += 1
+			const counts = readCounts(stats.popsByColor)
 			for (let c = 0; c < perColor.length; c++) counts[c] += perColor[c]
 			stats.popsByColor = counts
 			for (let c = 0; c < perColor.length; c++) {
@@ -827,7 +957,7 @@ export namespace BubbleManager {
 		if (entry) {
 			pendingCollect.delete(key)
 			ScoreBoard.applyDelta(entry.userId, entry.ids.length)
-			countColors(entry.userId, entry.ids)
+			countColors(entry.userId, entry.colors)
 		}
 
 		departed.add(key)

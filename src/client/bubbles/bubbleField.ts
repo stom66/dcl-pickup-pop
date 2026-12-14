@@ -2,12 +2,13 @@ import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { BubbleSettings as BS, getLevelInfo, getPopColorIndex, getSpawnStaggerMs, POP_COLORS, unpackX, unpackZ } from 'src/shared/bubbles'
+import { BubbleSettings as BS, getLevelInfo, getSpawnStaggerMs, POP_COLORS, unpackColor, unpackX, unpackZ } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
 import { MortarSettings } from 'src/shared/gadgets'
+import { clampUnlocked } from 'src/shared/progression'
 import { sumCounts } from 'src/shared/tanks'
 import { getPlayerStats, getUnspentPoints, PlayerStats, readRanks, UpgradeRanks } from 'src/shared/upgrades'
 import type { NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
@@ -19,6 +20,7 @@ import { ClientMessaging } from 'src/client/clientMessaging'
 
 type BubbleView = {
 	id         : number
+	color      : number
 	x          : number
 	z          : number
 	entity     : Entity | null
@@ -46,6 +48,7 @@ type Zoomer = {
 }
 
 type Pending = {
+	color : number
 	x     : number
 	z     : number
 	sentAt: number
@@ -129,6 +132,7 @@ export namespace BubbleField {
 	let lastFlushAt    = 0
 	let lastPendingAt  = 0
 	let didInit        = false
+	let shownColors    = 0
 	let lastCullAt     = 0
 	let lastCullCell   = -1
 	let poolBuilt      = 0
@@ -166,6 +170,26 @@ export namespace BubbleField {
 		})
 
 		engine.addSystem(update, undefined, 'BubbleField.update')
+	}
+
+
+	// MARK: getLocalUnlocked
+	/**
+	 * Colours the local player has unlocked. Pops of other colours are not
+	 * shown to them and cannot be collected.
+	 */
+	export function getLocalUnlocked(): number {
+		const userId = getPlayer()?.userId
+		return clampUnlocked(userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.unlockedColors : 1)
+	}
+
+
+	// MARK: getColorOf
+	/**
+	 * The colour of a pop this client holds, or -1.
+	 */
+	export function getColorOf(id: number): number {
+		return views.get(id)?.color ?? -1
 	}
 
 
@@ -358,14 +382,19 @@ export namespace BubbleField {
 	export function handleSpawn(data: NotifyBubblesSpawnPayload): void {
 		if (data.epoch !== epoch) return
 
-		const now   = Date.now()
-		const count = data.positions.length
+		const now      = Date.now()
+		const count    = data.positions.length
+		const unlocked = getLocalUnlocked()
 		for (let i = 0; i < count; i++) {
 			const packed = data.positions[i]
+			const color  = unpackColor(packed)
+			if (color >= unlocked) continue
+
 			const view   : BubbleView = {
-				id    : data.firstId + i,
-				x     : unpackX(packed),
-				z     : unpackZ(packed),
+				id         : data.firstId + i,
+				color,
+				x          : unpackX(packed),
+				z          : unpackZ(packed),
 				entity     : null,
 				landed     : false,
 				fallStartAt: 0,
@@ -383,12 +412,15 @@ export namespace BubbleField {
 	export function handleSnapshot(data: NotifyBubblesSnapshotPayload): void {
 		if (data.epoch !== epoch) return
 
+		const unlocked = getLocalUnlocked()
 		for (let i = 0; i < data.ids.length; i++) {
 			const id = data.ids[i]
 			if (views.has(id) || pending.has(id)) continue
 
 			const packed = data.positions[i]
-			placeLanded(id, unpackX(packed), unpackZ(packed))
+			const color  = unpackColor(packed)
+			if (color >= unlocked) continue
+			placeLanded(id, color, unpackX(packed), unpackZ(packed))
 		}
 	}
 
@@ -431,6 +463,8 @@ export namespace BubbleField {
 	function update(): void {
 		const now = Date.now()
 
+		checkUnlocked()
+
 		if (poolBuilt < POOL_PER_COLOR * POP_COLORS.length) buildPoolBatch()
 
 		startDueFalls(now)
@@ -449,6 +483,20 @@ export namespace BubbleField {
 	}
 
 
+	// MARK: checkUnlocked
+	/**
+	 * When the local player unlocks a colour, asks for a snapshot so that
+	 * colour's pops already on the ground appear.
+	 */
+	function checkUnlocked(): void {
+		const unlocked = getLocalUnlocked()
+		if (unlocked <= shownColors) return
+		const grew  = shownColors > 0
+		shownColors = unlocked
+		if (grew && epoch !== 0) ClientMessaging.requestBubblesSnapshot()
+	}
+
+
 	// MARK: startDueFalls
 	function startDueFalls(now: number): void {
 		while (fallHead < fallQueue.length && fallQueue[fallHead].dueAt <= now) {
@@ -456,7 +504,7 @@ export namespace BubbleField {
 			fallHead += 1
 			if (views.get(view.id) !== view) continue
 
-			const entity     = acquireEntity(getPopColorIndex(view.id))
+			const entity     = acquireEntity(view.color)
 			view.entity      = entity
 			view.fallStartAt = now
 			landQueue.push({ view, landAt: now + BS.FALL_DURATION_MS })
@@ -662,7 +710,7 @@ export namespace BubbleField {
 					if (distSq > r2) continue
 
 					const delay = waveSpeed > 0 ? (Math.sqrt(distSq) / waveSpeed) * 1000 : 0
-					pending.set(view.id, { x: view.x, z: view.z, sentAt: now })
+					pending.set(view.id, { color: view.color, x: view.x, z: view.z, sentAt: now })
 					out.push(view.id)
 					startZoom(view, engine.PlayerEntity, true, now + delay, duration)
 					left -= 1
@@ -690,7 +738,7 @@ export namespace BubbleField {
 		for (const [id, entry] of pending) {
 			if (now - entry.sentAt < BS.COLLECT_PENDING_MS) continue
 			pending.delete(id)
-			placeLanded(id, entry.x, entry.z)
+			placeLanded(id, entry.color, entry.x, entry.z)
 		}
 	}
 
@@ -712,7 +760,7 @@ export namespace BubbleField {
 		duration: number
 	): void {
 		const startY = getCurrentHeight(view, Date.now())
-		const entity = view.entity ?? acquireEntity(getPopColorIndex(view.id))
+		const entity = view.entity ?? acquireEntity(view.color)
 		removeView(view, false)
 
 		// Pool exhausted: nothing to fly, so the pop only sounds
@@ -843,11 +891,12 @@ export namespace BubbleField {
 
 	// MARK: placeLanded
 	function placeLanded(
-		id: number,
-		x : number,
-		z : number
+		id   : number,
+		color: number,
+		x    : number,
+		z    : number
 	): void {
-		const view: BubbleView = { id, x, z, entity: null, landed: true, fallStartAt: 0 }
+		const view: BubbleView = { id, color, x, z, entity: null, landed: true, fallStartAt: 0 }
 		views.set(id, view)
 		gridAdd(view)
 		if (cellShown[gridIndex(view)]) showView(view)
@@ -858,7 +907,7 @@ export namespace BubbleField {
 	/** Gives a landed pop an entity on the ground. */
 	function showView(view: BubbleView): void {
 		if (view.entity !== null) return
-		const entity    = acquireEntity(getPopColorIndex(view.id))
+		const entity    = acquireEntity(view.color)
 		if (entity === null) return
 		const transform = Transform.getMutable(entity)
 		transform.position = Vector3.create(view.x, BUBBLE_Y, view.z)

@@ -1,11 +1,13 @@
 import { POP_COLORS } from "src/shared/bubbles"
 import { MortarSettings, RoombaSettings } from "src/shared/gadgets"
+import { clampUnlocked } from "src/shared/progression"
 import { RANK_FIELDS, UPGRADES, UpgradeId } from "src/shared/upgrades"
 
 
 /**
  * Per-player progress saved across visits: score (XP and level), upgrade
- * ranks, backpack, tank fill, colour tallies, and how many Roombas they own.
+ * ranks, backpack, tank fill, colour tallies, unlocked colours, and how
+ * many Roombas they own.
  * The debug reach bonus is not part of it.
  */
 export type PlayerProgressState = {
@@ -22,6 +24,9 @@ export type PlayerProgressState = {
 	tankFill          : number[]
 	tanksLaunched     : number
 	popsByColor       : number[]
+	unlockedColors    : number
+	unlockPaid        : number
+	launchesByColor   : number[]
 }
 
 
@@ -44,6 +49,9 @@ export function createDefaultPlayerProgress(): PlayerProgressState {
 		tankFill          : emptyCounts(),
 		tanksLaunched     : 0,
 		popsByColor       : emptyCounts(),
+		unlockedColors    : 1,
+		unlockPaid        : 0,
+		launchesByColor   : emptyCounts(),
 	}
 }
 
@@ -52,6 +60,8 @@ export function createDefaultPlayerProgress(): PlayerProgressState {
 /**
  * Defensively maps untrusted storage JSON onto the current progress shape.
  * Ranks are clamped to their caps. Counts are non-negative integers.
+ * A save from before colour unlocks starts on the first colour, with any
+ * carried pops of locked colours moved to it so none are stranded.
  */
 export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 	const defaults = createDefaultPlayerProgress()
@@ -61,6 +71,13 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 	const ranks  = {} as Record<UpgradeId, number>
 	for (const upgrade of UPGRADES) {
 		ranks[upgrade.id] = readInt(record[RANK_FIELDS[upgrade.id]], 0, upgrade.maxRank)
+	}
+
+	const unlockedColors = clampUnlocked(readInt(record.unlockedColors, 1, POP_COLORS.length))
+	const carried        = readCounts(record.carried)
+	for (let c = unlockedColors; c < carried.length; c++) {
+		carried[0] += carried[c]
+		carried[c]  = 0
 	}
 
 	return {
@@ -73,10 +90,13 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		backpackRank      : ranks[UpgradeId.BACKPACK],
 		depositRangeRank  : ranks[UpgradeId.DEPOSIT_RANGE],
 		mortarCooldownRank: readInt(record.mortarCooldownRank, 0, MortarSettings.MAX_COOLDOWN_RANK),
-		carried           : readCounts(record.carried),
+		carried           : carried,
 		tankFill          : readCounts(record.tankFill),
 		tanksLaunched     : readInt(record.tanksLaunched, 0, Number.MAX_SAFE_INTEGER),
 		popsByColor       : readCounts(record.popsByColor),
+		unlockedColors    : unlockedColors,
+		unlockPaid        : readInt(record.unlockPaid, 0, Number.MAX_SAFE_INTEGER),
+		launchesByColor   : readCounts(record.launchesByColor),
 	}
 }
 
@@ -94,6 +114,8 @@ export function samePlayerProgress(
 	if (a.pulseRadiusRank !== b.pulseRadiusRank || a.pulseCooldownRank !== b.pulseCooldownRank) return false
 	if (a.backpackRank !== b.backpackRank || a.depositRangeRank !== b.depositRangeRank) return false
 	if (a.mortarCooldownRank !== b.mortarCooldownRank || a.tanksLaunched !== b.tanksLaunched) return false
+	if (a.unlockedColors !== b.unlockedColors || a.unlockPaid !== b.unlockPaid) return false
+	if (!sameCounts(a.launchesByColor, b.launchesByColor)) return false
 	return sameCounts(a.carried, b.carried) && sameCounts(a.tankFill, b.tankFill) && sameCounts(a.popsByColor, b.popsByColor)
 }
 

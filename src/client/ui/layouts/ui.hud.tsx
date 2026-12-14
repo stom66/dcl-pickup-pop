@@ -2,7 +2,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, getTheme } from '@stom66/dcl-ui-component-kit'
+import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, getTheme, resolveTypographySize, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
 import { getLevelInfo, POP_COLORS } from 'src/shared/bubbles'
 import { sumCounts } from 'src/shared/tanks'
@@ -39,6 +39,20 @@ const CANVAS_HEIGHT  = { desktop: 1080, mobile: 720 }
 const SEGMENT_COLORS = POP_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
 
 
+// MARK: fitFontSize
+/**
+ * Base size for kit text inside the HUD's fixed-size boxes. Kit text adds a
+ * share of the screen width to every size, which pushes short labels out of
+ * their tiles on wide screens; this takes that share back off, so the text
+ * renders at `px` with only the theme's platform scale applied.
+ */
+function fitFontSize(px: number): number {
+	const platform = resolveTypographySize(1)
+	const bonus    = scaleThemeFontSize(px) - resolveTypographySize(px)
+	return Math.max(px * 0.5, px - bonus / platform)
+}
+
+
 // MARK: keyBadge
 /** Small keycap showing which key triggers something. */
 function keyBadge(
@@ -65,7 +79,7 @@ function keyBadge(
 			}}
 			uiBackground = {{ color: theme.colors.dark }}
 			value        = {label}
-			fontSize     = {12}
+			fontSize     = {fitFontSize(12)}
 			fontColor    = {theme.colors.light}
 			textAlign    = "middle-center"
 		/>
@@ -122,7 +136,7 @@ export class HudLayer extends Layer {
 					key         = {`hud-card-${id}-label`}
 					uiTransform = {{ width: '100%', height: 22, margin: { top: 4 }, minHeight: 0, alignSelf: 'center' }}
 					value       = {option.upgrade.label}
-					fontSize    = {14}
+					fontSize    = {fitFontSize(14)}
 					fontColor   = {theme.colors.light}
 					textAlign   = "middle-center"
 				/>
@@ -130,7 +144,7 @@ export class HudLayer extends Layer {
 					key         = {`hud-card-${id}-change`}
 					uiTransform = {{ width: '100%', height: 20, minHeight: 0, alignSelf: 'center' }}
 					value       = {`${option.before}  >  ${option.after}`}
-					fontSize    = {13}
+					fontSize    = {fitFontSize(13)}
 					fontColor   = {theme.colors.success}
 					textAlign   = "middle-center"
 				/>
@@ -138,7 +152,7 @@ export class HudLayer extends Layer {
 					key         = {`hud-card-${id}-rank`}
 					uiTransform = {{ width: '100%', height: 16, minHeight: 0, alignSelf: 'center' }}
 					value       = {`Rank ${option.rank} / ${option.upgrade.maxRank}`}
-					fontSize    = {11}
+					fontSize    = {fitFontSize(11)}
 					fontColor   = {theme.colors.tertiary}
 					textAlign   = "middle-center"
 				/>
@@ -163,7 +177,7 @@ export class HudLayer extends Layer {
 					uiTransform  = {{ width: 'auto', height: 30, padding: { left: 16, right: 16 }, borderRadius: 15, margin: { bottom: 8 }, minHeight: 0, alignSelf: 'center' }}
 					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA) }}
 					value        = {`LEVEL UP!  Choose an upgrade${extra}`}
-					fontSize     = {15}
+					fontSize     = {fitFontSize(15)}
 					fontColor    = {GOLD}
 					textAlign    = "middle-center"
 				/>
@@ -208,7 +222,7 @@ export class HudLayer extends Layer {
 							key         = {`hud-slot-${slot.id}-timer`}
 							uiTransform = {{ positionType: 'absolute', position: { top: 0, left: 0, right: 0, bottom: 0 }, minHeight: 0, alignSelf: 'center' }}
 							value       = {`${slot.secondsLeft}`}
-							fontSize    = {22}
+							fontSize    = {fitFontSize(22)}
 							fontColor   = {theme.colors.light}
 							textAlign   = "middle-center"
 						/>
@@ -219,7 +233,7 @@ export class HudLayer extends Layer {
 					key         = {`hud-slot-${slot.id}-label`}
 					uiTransform = {{ width: '100%', height: 18, margin: { top: 2 }, minHeight: 0, alignSelf: 'center' }}
 					value       = {slot.label.toUpperCase()}
-					fontSize    = {11}
+					fontSize    = {fitFontSize(11)}
 					fontColor   = {theme.colors.light}
 					textAlign   = "middle-center"
 				/>
@@ -239,7 +253,7 @@ export class HudLayer extends Layer {
 				uiTransform  = {{ width: 'auto', height: 52, padding: { left: 28, right: 28 }, margin: { bottom: 16 }, borderRadius: 26, borderWidth: 3, borderColor: banner.color, minHeight: 0, alignSelf: 'center' }}
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
 				value        = {banner.text}
-				fontSize     = {24}
+				fontSize     = {fitFontSize(24)}
 				fontColor    = {banner.color}
 				textAlign    = "middle-center"
 			/>
@@ -261,7 +275,7 @@ export class HudLayer extends Layer {
 				uiTransform  = {{ width: 'auto', height: FULL_HEIGHT, padding: { left: 28, right: 28 }, margin: { bottom: FULL_GAP }, borderRadius: FULL_HEIGHT / 2, borderWidth: 3, borderColor: FULL_RED, minHeight: 0, alignSelf: 'center' }}
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
 				value        = "BACKPACK FULL"
-				fontSize     = {24}
+				fontSize     = {fitFontSize(24)}
 				fontColor    = {FULL_RED}
 				textAlign    = "middle-center"
 			/>
@@ -316,7 +330,7 @@ export class HudLayer extends Layer {
 							key         = "hud-pack-title"
 							uiTransform = {{ width: '60%', height: '100%', minHeight: 0, alignSelf: 'center' }}
 							value       = {full ? 'PACK FULL - bank at the tanks' : 'BACKPACK'}
-							fontSize    = {11}
+							fontSize    = {fitFontSize(11)}
 							fontColor   = {full ? FULL_RED : theme.colors.tertiary}
 							textAlign   = "middle-left"
 						/>
@@ -324,7 +338,7 @@ export class HudLayer extends Layer {
 							key         = "hud-pack-count"
 							uiTransform = {{ width: '40%', height: '100%', minHeight: 0, alignSelf: 'center' }}
 							value       = {`${held} / ${capacity}`}
-							fontSize    = {11}
+							fontSize    = {fitFontSize(11)}
 							fontColor   = {theme.colors.light}
 							textAlign   = "middle-right"
 						/>
@@ -389,7 +403,7 @@ export class HudLayer extends Layer {
 							key         = "hud-progress-total"
 							uiTransform = {{ width: '50%', height: '100%', minHeight: 0, alignSelf: 'center' }}
 							value       = {`${total} XP`}
-							fontSize    = {12}
+							fontSize    = {fitFontSize(12)}
 							fontColor   = {theme.colors.light}
 							textAlign   = "middle-left"
 						/>
@@ -397,7 +411,7 @@ export class HudLayer extends Layer {
 							key         = "hud-progress-next"
 							uiTransform = {{ width: '50%', height: '100%', minHeight: 0, alignSelf: 'center' }}
 							value       = {`${left} to level ${info.level + 1}`}
-							fontSize    = {12}
+							fontSize    = {fitFontSize(12)}
 							fontColor   = {theme.colors.tertiary}
 							textAlign   = "middle-right"
 						/>
@@ -432,7 +446,7 @@ export class HudLayer extends Layer {
 						key         = "hud-progress-badge-caption"
 						uiTransform = {{ width: '100%', height: 12, minHeight: 0, alignSelf: 'center' }}
 						value       = "LV"
-						fontSize    = {9}
+						fontSize    = {fitFontSize(9)}
 						fontColor   = {ACCENT}
 						textAlign   = "middle-center"
 					/>
@@ -440,7 +454,7 @@ export class HudLayer extends Layer {
 						key         = "hud-progress-badge-level"
 						uiTransform = {{ width: '100%', height: 22, minHeight: 0, alignSelf: 'center' }}
 						value       = {`${info.level}`}
-						fontSize    = {20}
+						fontSize    = {fitFontSize(20)}
 						fontColor   = {theme.colors.light}
 						textAlign   = "middle-center"
 					/>

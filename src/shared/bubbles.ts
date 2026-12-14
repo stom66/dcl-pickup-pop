@@ -56,9 +56,13 @@ export const BubbleSettings = {
 } as const
 
 
-/** Packed positions use centimetres; 64 m fits in 13 bits per axis. */
+/**
+ * Packed positions use centimetres; 64 m fits in 13 bits per axis. The pop
+ * colour sits above both, so a packed value stays under 2^31.
+ */
 const PACK_SCALE = 100
 const PACK_SHIFT = 8192
+const PACK_COLOR = 67108864
 
 
 export type PopColor = {
@@ -160,15 +164,18 @@ export function clampToPlayArea(value: number): number {
 
 // MARK: packPosition
 /**
- * Packs a ground position into one integer for compact messages.
+ * Packs a pop's ground position and its `POP_COLORS` index into one
+ * integer for compact messages.
  */
 export function packPosition(
-	x: number,
-	z: number
+	x    : number,
+	z    : number,
+	color: number
 ): number {
 	const xq = Math.round(clampToPlayArea(x) * PACK_SCALE)
 	const zq = Math.round(clampToPlayArea(z) * PACK_SCALE)
-	return xq * PACK_SHIFT + zq
+	const c  = Math.max(0, Math.min(POP_COLORS.length - 1, Math.floor(color)))
+	return c * PACK_COLOR + xq * PACK_SHIFT + zq
 }
 
 
@@ -177,7 +184,7 @@ export function packPosition(
  * Reads the x coordinate from a packed position.
  */
 export function unpackX(packed: number): number {
-	return Math.floor(packed / PACK_SHIFT) / PACK_SCALE
+	return Math.floor((packed % PACK_COLOR) / PACK_SHIFT) / PACK_SCALE
 }
 
 
@@ -187,6 +194,15 @@ export function unpackX(packed: number): number {
  */
 export function unpackZ(packed: number): number {
 	return (packed % PACK_SHIFT) / PACK_SCALE
+}
+
+
+// MARK: unpackColor
+/**
+ * Reads the pop's `POP_COLORS` index from a packed position.
+ */
+export function unpackColor(packed: number): number {
+	return Math.floor(packed / PACK_COLOR)
 }
 
 
@@ -208,17 +224,6 @@ export function getLevelInfo(total: number): LevelInfo {
 	}
 
 	return { level, intoLevel: remaining, levelTarget: target }
-}
-
-
-// MARK: getPopColorIndex
-/**
- * Index into `POP_COLORS` for a pop id. Both runtimes agree on it, so the
- * server can count collected pops by colour. The hash spreads colours evenly
- * without patterns from sequential ids.
- */
-export function getPopColorIndex(id: number): number {
-	return ((Math.imul(id, 2654435761) >>> 0) % POP_COLORS.length)
 }
 
 

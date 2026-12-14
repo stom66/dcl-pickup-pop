@@ -1,5 +1,5 @@
 import ReactEcs from '@dcl/sdk/react-ecs'
-import { atlasIconsFontAwesome, Background, Column, Icon, Label, Layer, PropsController, Spinner, ZoneType, getTheme } from '@stom66/dcl-ui-component-kit'
+import { Background, Column, FontAwesome, Label, Layer, PropsController, Spinner, ZoneType, getTheme } from '@stom66/dcl-ui-component-kit'
 
 import { GameSettings } from 'src/shared/settings'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
@@ -94,10 +94,9 @@ export class LoadingLayer extends Layer {
 					width         = {SPINNER_SIZE}
 					height        = {SPINNER_SIZE}
 				>
-					<Icon
-						uvs    = {atlasIconsFontAwesome.uv.dots}
-						width  = {SPINNER_SIZE}
-						height = {SPINNER_SIZE}
+					<FontAwesome
+						icon     = "ellipsis"
+						fontSize = {SPINNER_SIZE}
 					/>
 				</Spinner>
 				<Label

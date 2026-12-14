@@ -2,7 +2,7 @@ import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, InputAct
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { BubbleSettings as BS, getPopColorIndex } from 'src/shared/bubbles'
+import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedRoombas } from 'src/shared/components/definitions/shared.roombas'
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
@@ -109,16 +109,15 @@ export namespace Roombas {
 	 * Roomba a few fly on to the matching tanks.
 	 */
 	export function handleCollect(data: NotifyRoombasCollectPayload): void {
-		const view = views.get(data.roombaId)
-		BubbleField.handleRoombaCollect(data, view?.intake ?? null)
-
-		if (!view || !isSameUserId(view.owner, getPlayer()?.userId)) return
-
+		const view     = views.get(data.roombaId)
 		const perColor = new Map<number, number>()
 		for (const id of data.ids) {
-			const color = getPopColorIndex(id)
-			perColor.set(color, (perColor.get(color) ?? 0) + 1)
+			const color = BubbleField.getColorOf(id)
+			if (color >= 0) perColor.set(color, (perColor.get(color) ?? 0) + 1)
 		}
+
+		BubbleField.handleRoombaCollect(data, view?.intake ?? null)
+		if (!view || !isSameUserId(view.owner, getPlayer()?.userId)) return
 
 		timers.setTimeout(() => {
 			for (const [color, count] of perColor) {

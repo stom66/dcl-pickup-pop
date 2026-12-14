@@ -1,0 +1,19 @@
+# This is an Asset Catalog Definition file for Blender.
+VERSION 1
+
+5b7257c9-7955-51ff-a9b7-c772d42692b6:Quaternius Sci-fi:Quaternius Sci-fi
+d9656a1a-1b32-5465-ac6b-4f1b3c1dddc1:Quaternius Sci-fi/Columns:Quaternius Sci-fi-Columns
+83e48932-baee-57b7-bfb2-e8b572c8bd28:Quaternius Sci-fi/Details:Quaternius Sci-fi-Details
+8bc8a1aa-433b-5414-a99b-0ccfa3ee70b5:Quaternius Sci-fi/Doors:Quaternius Sci-fi-Doors
+57f39f73-5301-5ea7-8c11-b085875302c7:Quaternius Sci-fi/Floors:Quaternius Sci-fi-Floors
+5c4056cf-483c-5c41-a144-44c91a7efa62:Quaternius Sci-fi/Props:Quaternius Sci-fi-Props
+39cc8e8c-00c7-518d-9e90-e8a3944d7898:Quaternius Sci-fi/Roofs:Quaternius Sci-fi-Roofs
+1fac0e6f-2b41-5ae4-bf3c-6fd24739c1cf:Quaternius Sci-fi/Stairs:Quaternius Sci-fi-Stairs
+1cd21705-8a59-5026-857a-01148ee2e7f7:Quaternius Sci-fi/Walls:Quaternius Sci-fi-Walls
+374f6e0b-9593-5d27-abb8-487cdca22ca4:Quaternius MegaKit:Quaternius MegaKit
+e97ee1cf-8091-55ef-99f4-74088579b0d7:Quaternius MegaKit/Aliens:Quaternius MegaKit-Aliens
+e62f9efa-6f56-5d9a-88ef-b64533fc0fbf:Quaternius MegaKit/Columns:Quaternius MegaKit-Columns
+c09096c4-06d7-5aae-a8a0-4951810437b7:Quaternius MegaKit/Decals:Quaternius MegaKit-Decals
+8ae3c85a-5a6d-54d6-9a8f-aabf0f443fa3:Quaternius MegaKit/Platforms:Quaternius MegaKit-Platforms
+d5c36cd8-76f7-58a4-bb75-a3bfe4d4d96e:Quaternius MegaKit/Props:Quaternius MegaKit-Props
+a5c9c78a-4b33-538a-aa66-7149d438a3e7:Quaternius MegaKit/Walls:Quaternius MegaKit-Walls

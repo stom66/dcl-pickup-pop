@@ -5,6 +5,7 @@ import { DYNAPUFF_FONT } from 'src/shared/fonts'
 import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsLayer } from 'src/client/ui/layouts/ui.debug'
 import { HudLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
+import { ObjectivesLayer } from 'src/client/ui/layouts/ui.objectives'
 import { PlayerSettingsLayer, PlayerSettingsPanelLayer } from 'src/client/ui/layouts/ui.playerSettings'
 import { PlayerStatsLayer, PlayerStatsPanelLayer } from 'src/client/ui/layouts/ui.playerStats'
 import { VersionLayer } from 'src/client/ui/layouts/ui.version'
@@ -22,6 +23,7 @@ export function SetupUI() {
 		new WeatherLayer(),
 		new VersionLayer(),
 		new HudLayer(),
+		new ObjectivesLayer(),
 		new PlayerSettingsLayer(),
 		new PlayerSettingsPanelLayer(),
 		new PlayerStatsLayer(),

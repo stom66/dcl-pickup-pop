@@ -91,6 +91,9 @@ export namespace PlayerProgressManager {
 			tankFill          : state.tankFill,
 			tanksLaunched     : state.tanksLaunched,
 			popsByColor       : state.popsByColor,
+			unlockedColors    : state.unlockedColors,
+			unlockPaid        : state.unlockPaid,
+			launchesByColor   : state.launchesByColor,
 		}, userId)
 		ScoreBoard.setScore(userId, state.score)
 	}
@@ -122,6 +125,9 @@ export namespace PlayerProgressManager {
 			tankFill          : stats.tankFill,
 			tanksLaunched     : stats.tanksLaunched,
 			popsByColor       : stats.popsByColor,
+			unlockedColors    : stats.unlockedColors,
+			unlockPaid        : stats.unlockPaid,
+			launchesByColor   : stats.launchesByColor,
 		})
 	}
 

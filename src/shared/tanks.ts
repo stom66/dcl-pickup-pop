@@ -4,17 +4,19 @@ import { WeatherSettings, WEATHER_STANDS } from 'src/shared/weather'
 
 
 /**
- * Colour tanks: one giant cylinder per pop colour in a row along the north
- * edge. Players carry pops in a backpack and bank them by running onto the
- * pad of the matching colour. Filling a tank launches it:
- * the tank empties, and the player gets bonus XP. Fill levels are per player.
+ * Colour tanks: one giant canister per pop colour, spaced around the west,
+ * north and east edges of the arena (the south edge has the weather stands).
+ * Players carry pops in a backpack and bank them by running onto the pad of
+ * the matching colour. Filling a tank launches it up its pipe: the tank
+ * empties, and the player gets bonus XP. Fill levels are per player.
  */
 export const TankSettings = {
 	RADIUS         : 2.2,
+	/** Radius of the canister's base plinth; no pop lands inside it. */
+	BASE_RADIUS    : 2.85,
 	HEIGHT         : 10,
-	ROW_Z          : 58,
-	ROW_START_X    : 12,
-	SPACING        : 8,
+	/** Height of the ceiling the tank's pipe runs up to. */
+	PIPE_TOP       : 17.7,
 	/** Metres from the tank's surface within which walking onto the pad banks. */
 	/** Extra metres the server allows for latency when checking a bank request. */
 	BANK_TOLERANCE : 3,
@@ -31,15 +33,27 @@ export type TankPosition = {
 }
 
 
+/**
+ * Tank centres by `POP_COLORS` index, clockwise from the north-west. They sit
+ * 7.5 m in from the walls, so each pipe clears the gantry railing above.
+ */
+const TANK_POSITIONS: TankPosition[] = [
+	{ x: 22,   z: 56.5 },
+	{ x: 42,   z: 56.5 },
+	{ x: 56.5, z: 46   },
+	{ x: 56.5, z: 18   },
+	{ x: 7.5,  z: 18   },
+	{ x: 7.5,  z: 46   },
+]
+
+
 // MARK: getTankPosition
 /**
  * Centre of the tank for a `POP_COLORS` index, on the ground.
  */
 export function getTankPosition(colorIndex: number): TankPosition {
-	return {
-		x: TankSettings.ROW_START_X + colorIndex * TankSettings.SPACING,
-		z: TankSettings.ROW_Z,
-	}
+	const position = TANK_POSITIONS[colorIndex] ?? TANK_POSITIONS[0]
+	return { x: position.x, z: position.z }
 }
 
 
@@ -95,7 +109,7 @@ export function avoidTanks(
 	x: number,
 	z: number
 ): TankPosition {
-	const clear = TankSettings.RADIUS + BubbleSettings.BUBBLE_DIAMETER + 0.2
+	const clear = TankSettings.BASE_RADIUS + BubbleSettings.BUBBLE_DIAMETER + 0.2
 	for (let i = 0; i < POP_COLORS.length; i++) {
 		const tank = getTankPosition(i)
 		const dx   = x - tank.x

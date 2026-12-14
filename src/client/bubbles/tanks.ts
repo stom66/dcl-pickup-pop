@@ -1,10 +1,13 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, GltfContainer, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
+import { ComponentStore } from 'src/shared/components/componentStore'
+import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
-import { getTankPosition, isNearTank, TankSettings as TS } from 'src/shared/tanks'
+import { getObjective, Objective } from 'src/shared/progression'
+import { getTankPosition, isNearTank, sumCounts, TankSettings as TS } from 'src/shared/tanks'
 import type { NotifyBubblesTankLaunchPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
@@ -27,6 +30,9 @@ type Tank = {
 	labelText  : string
 	flashUntil : number
 	flashing   : boolean
+	locked     : boolean
+	drainStart : number
+	drainFrom  : number
 }
 
 
@@ -41,8 +47,14 @@ export type TankBanner = {
 const FILL_INSET        = 0.86
 const FILL_LERP         = 5
 const LABEL_HEIGHT      = 1.6
-const SKY_HEIGHT        = 60
+const FRAME_SRC         = 'assets/gltf/factory/tank-frame.gltf'
 const GLASS_ALPHA       = 0.22
+const LOCKED_COLOR      = Color4.create(0.35, 0.37, 0.4, 1)
+const LOCKED_GLOW       = 0.05
+const DRAIN_MS          = 1200
+const UNLOCK_BANNER_MS  = 5000
+const INTRO_HINT_MS     = 7000
+const SETTLE_MS         = 4000
 const GLASS_GLOW        = 0.25
 const FLASH_GLOW        = 3
 const FLASH_MS          = 1400
@@ -72,6 +84,9 @@ export namespace Tanks {
 	let lastCarried  : number[] | null = null
 	let banner       : TankBanner | null = null
 	let appliedRange = -1
+	let seenUnlocked = 0
+	let statsSeenAt  = 0
+	let introShown   = false
 	let didInit      = false
 
 
@@ -99,13 +114,14 @@ export namespace Tanks {
 
 	// MARK: showHint
 	/**
-	 * Shows a short message in the banner slot.
+	 * Shows a message in the banner slot, for `ms` (a short hint by default).
 	 */
 	export function showHint(
 		text : string,
-		color: Color4
+		color: Color4,
+		ms   : number = HINT_MS
 	): void {
-		banner = { text, color, until: Date.now() + HINT_MS }
+		banner = { text, color, until: Date.now() + ms }
 	}
 
 
@@ -135,8 +151,11 @@ export namespace Tanks {
 		BubbleField.launchFlights(data.color, position.x, TS.HEIGHT, position.z, tank.sky, LAUNCH_POPS, LAUNCH_SPREAD_MS, LAUNCH_FLIGHT_MS, isLocal, TS.RADIUS * 2)
 
 		if (isLocal) {
+			// The full column rises up the pipe and away; the fill then starts over
+			tank.drainStart = Date.now()
+			tank.drainFrom  = Math.max(tank.shown, 1)
 			banner = {
-				text : `${POP_COLORS[data.color].name.toUpperCase()} TANK LAUNCHED!   +${data.xp} XP`,
+				text : `${POP_COLORS[data.color].name.toUpperCase()} TANK SENT!   +${data.xp} XP`,
 				color: tank.color,
 				until: Date.now() + BANNER_MS,
 			}
@@ -147,40 +166,97 @@ export namespace Tanks {
 
 	// MARK: update
 	function update(dt: number): void {
-		const userId = getPlayer()?.userId
-		const fill   = BubbleField.getTankFill(userId)
-		const now    = Date.now()
+		const userId    = getPlayer()?.userId
+		const fill      = BubbleField.getTankFill(userId)
+		const now       = Date.now()
+		const unlocked  = BubbleField.getLocalUnlocked()
+		const objective = getLocalObjective(userId)
 
 		const range = BubbleField.getLocalStats().depositRange
 		if (range !== appliedRange) applyRange(range)
 
 		tanks.forEach((tank, index) => {
-			updateFill(tank, fill[index] / TS.CAPACITY, dt)
-			updateLabel(tank, index, fill[index])
+			updateLock(tank, index >= unlocked, index === unlocked && objective.kind === 'unlock')
+			updateFill(tank, tank.locked ? 0 : fill[index] / TS.CAPACITY, dt, now)
+			updateLabel(tank, index, fill[index], objective)
 			updateFlash(tank, now)
 		})
 
-		detectDeposits(userId, now)
-		tryAutoBank(userId, range, now)
+		announceUnlocks(userId, unlocked, objective)
+		detectDeposits(userId, unlocked, now)
+		tryAutoBank(userId, unlocked, objective, range, now)
+	}
+
+
+	// MARK: getLocalObjective
+	/** The local player's current objective. */
+	function getLocalObjective(userId: string | undefined): Objective {
+		const stats = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
+		return getObjective({
+			unlockedColors : BubbleField.getLocalUnlocked(),
+			unlockPaid     : stats?.unlockPaid ?? 0,
+			launchesByColor: stats?.launchesByColor ?? [],
+		})
+	}
+
+
+	// MARK: announceUnlocks
+	/**
+	 * Banners for the local player: a first-visit hint, and each new colour
+	 * unlocked (its tank flashes).
+	 */
+	function announceUnlocks(
+		userId   : string | undefined,
+		unlocked : number,
+		objective: Objective
+	): void {
+		// Saved progress lands shortly after the stats appear; wait for it
+		if (!userId || ComponentStore.getOrNull(PlayerBubbleStats, userId) === null) return
+		const now = Date.now()
+		if (statsSeenAt === 0) statsSeenAt = now
+		if (now - statsSeenAt < SETTLE_MS) return
+
+		if (seenUnlocked === 0) {
+			seenUnlocked = unlocked
+			if (!introShown && objective.kind === 'launch' && objective.color === 0 && objective.launched === 0) {
+				introShown = true
+				showHint('COLLECT RED POPS, THEN RUN ONTO THE RED TANK', tanks[0].color, INTRO_HINT_MS)
+			}
+			return
+		}
+		if (unlocked <= seenUnlocked) return
+
+		const color  = unlocked - 1
+		seenUnlocked = unlocked
+		tanks[color].flashUntil = Date.now() + FLASH_MS
+		showHint(`${POP_COLORS[color].name.toUpperCase()} UNLOCKED!   WATCH THE VENT`, tanks[color].color, UNLOCK_BANNER_MS)
+		PopAudio.playDeposit()
 	}
 
 
 	// MARK: tryAutoBank
 	/**
-	 * Walking onto a tank's pad banks that colour. One request per colour
-	 * until the server answers, so standing on the pad does not spam it.
+	 * Walking onto an unlocked tank's pad banks that colour. Walking onto the
+	 * next locked tank, once the objective is done, pays backpack pops of any
+	 * colour toward unlocking it. One request per tank until the server
+	 * answers, so standing on the pad does not spam it.
 	 */
 	function tryAutoBank(
-		userId: string | undefined,
-		range : number,
-		now   : number
+		userId   : string | undefined,
+		unlocked : number,
+		objective: Objective,
+		range    : number,
+		now      : number
 	): void {
 		const player = Transform.getOrNull(engine.PlayerEntity)
 		if (!player || !userId) return
 
 		const carried = BubbleField.getCarried(userId)
+		const total   = sumCounts(carried)
 		for (let color = 0; color < POP_COLORS.length; color++) {
-			if ((carried[color] ?? 0) <= 0) continue
+			const paying = color === unlocked && objective.kind === 'unlock'
+			if (color >= unlocked && !paying) continue
+			if ((paying ? total : carried[color] ?? 0) <= 0) continue
 			if (now - bankAskedAt[color] < BANK_WAIT_MS) continue
 			if (!isNearTank(color, player.position.x, player.position.z, range)) continue
 
@@ -191,12 +267,31 @@ export namespace Tanks {
 
 
 	// MARK: updateFill
-	/** Eases the fill column toward the banked fraction. */
+	/**
+	 * Eases the fill column toward the banked fraction. After a launch the
+	 * column first drains up into the pipe, its bottom rising to the top.
+	 */
 	function updateFill(
 		tank  : Tank,
 		target: number,
-		dt    : number
+		dt    : number,
+		now   : number
 	): void {
+		if (tank.drainStart > 0) {
+			const t = (now - tank.drainStart) / DRAIN_MS
+			if (t < 1) {
+				const top       = tank.drainFrom * TS.HEIGHT
+				const bottom    = top * t * t
+				const width     = TS.RADIUS * 2 * FILL_INSET
+				const transform = Transform.getMutable(tank.fill)
+				transform.position = Vector3.create(0, (top + bottom) / 2, 0)
+				transform.scale    = Vector3.create(width, Math.max(0.01, top - bottom), width)
+				return
+			}
+			tank.drainStart = 0
+			tank.shown      = 0
+		}
+
 		const next = tank.shown + (target - tank.shown) * Math.min(1, dt * FILL_LERP)
 		if (Math.abs(next - tank.shown) < 0.0005 && Math.abs(target - next) < 0.0005) return
 		tank.shown = Math.abs(target - next) < 0.0005 ? target : next
@@ -211,14 +306,38 @@ export namespace Tanks {
 
 	// MARK: updateLabel
 	function updateLabel(
-		tank : Tank,
-		index: number,
-		fill : number
+		tank     : Tank,
+		index    : number,
+		fill     : number,
+		objective: Objective
 	): void {
-		const text = `${POP_COLORS[index].name.toUpperCase()}\n${fill} / ${TS.CAPACITY}`
+		const name = POP_COLORS[index].name.toUpperCase()
+		let text   = `${name}\n${fill} / ${TS.CAPACITY}`
+		if (objective.kind === 'unlock' && objective.color === index) text = `${name}\nUNLOCK ${objective.paid} / ${objective.cost}`
+		else if (tank.locked) text = `${name}\nLOCKED`
 		if (text === tank.labelText) return
 		tank.labelText = text
 		TextShape.getMutable(tank.label).text = text
+	}
+
+
+	// MARK: updateLock
+	/**
+	 * Greys out a locked tank and hides its pad, except the next tank while
+	 * it can be paid for. Writes only on change.
+	 */
+	function updateLock(
+		tank    : Tank,
+		locked  : boolean,
+		payable : boolean
+	): void {
+		const padOn = !locked || payable
+		if (locked === tank.locked && (Transform.get(tank.pad).scale.z === 0) === !padOn) return
+		tank.locked = locked
+		applyGlass(tank.glass, locked ? LOCKED_COLOR : tank.color, locked ? LOCKED_GLOW : GLASS_GLOW)
+		const pad = Transform.getMutable(tank.pad)
+		const d   = (TS.RADIUS + Math.max(0, appliedRange)) * 2
+		pad.scale = padOn ? Vector3.create(d, d, 1) : Vector3.Zero()
 	}
 
 
@@ -231,18 +350,21 @@ export namespace Tanks {
 		const flashing = now < tank.flashUntil
 		if (flashing === tank.flashing) return
 		tank.flashing = flashing
-		applyGlass(tank.glass, tank.color, flashing ? FLASH_GLOW : GLASS_GLOW)
+		if (tank.locked && !flashing) applyGlass(tank.glass, LOCKED_COLOR, LOCKED_GLOW)
+		else applyGlass(tank.glass, tank.color, flashing ? FLASH_GLOW : GLASS_GLOW)
 	}
 
 
 	// MARK: detectDeposits
 	/**
 	 * When the local backpack count of a colour drops soon after the player
-	 * walked onto that tank, the server banked it: fly those pops in.
+	 * walked onto that tank, the server banked it: fly those pops in. A drop
+	 * while paying for the next tank flies every colour spent into it.
 	 */
 	function detectDeposits(
-		userId: string | undefined,
-		now   : number
+		userId  : string | undefined,
+		unlocked: number,
+		now     : number
 	): void {
 		const carried = BubbleField.getCarried(userId)
 		const before  = lastCarried
@@ -252,12 +374,19 @@ export namespace Tanks {
 		const player = Transform.getOrNull(engine.PlayerEntity)
 		if (!player) return
 
+		const paying = unlocked < tanks.length && now - bankAskedAt[unlocked] <= BANK_WAIT_MS
 		for (let at = 0; at < carried.length; at++) {
 			const banked = before[at] - carried[at]
-			if (banked <= 0 || now - bankAskedAt[at] > BANK_WAIT_MS) continue
+			if (banked <= 0) continue
+			if (paying) {
+				flyDeposit(at, unlocked, banked, player.position)
+				continue
+			}
+			if (now - bankAskedAt[at] > BANK_WAIT_MS) continue
 			bankAskedAt[at] = 0
-			flyDeposit(at, banked, player.position)
+			flyDeposit(at, at, banked, player.position)
 		}
+		if (paying && sumCounts(before) > sumCounts(carried)) bankAskedAt[unlocked] = 0
 	}
 
 
@@ -270,24 +399,26 @@ export namespace Tanks {
 		const diameter = (TS.RADIUS + range) * 2
 
 		for (const tank of tanks) {
-			Transform.getMutable(tank.pad).scale = Vector3.create(diameter, diameter, 1)
+			const pad = Transform.getMutable(tank.pad)
+			if (pad.scale.z !== 0) pad.scale = Vector3.create(diameter, diameter, 1)
 		}
 	}
 
 
 	// MARK: flyDeposit
 	/**
-	 * Flies banked pops from the player into a tank's mouth, with underwater
-	 * bubbles (not pops) as they land: once as the first arrive and again
-	 * as the last do.
+	 * Flies banked pops of colour `color` from the player into tank `at`'s
+	 * mouth, with underwater bubbles (not pops) as they land: once as the
+	 * first arrive and again as the last do.
 	 */
 	function flyDeposit(
+		color   : number,
 		at      : number,
 		banked  : number,
 		position: Vector3
 	): void {
 		BubbleField.launchFlights(
-			at,
+			color,
 			position.x,
 			position.y + 1,
 			position.z,
@@ -311,6 +442,11 @@ export namespace Tanks {
 		const position = getTankPosition(index)
 		const root     = engine.addEntity()
 		Transform.create(root, { position: Vector3.create(position.x, 0, position.z) })
+
+		// Canister frame: plinth, struts, collars and the pipe up to the ceiling
+		const frame = engine.addEntity()
+		Transform.create(frame, { parent: root })
+		GltfContainer.create(frame, { src: FRAME_SRC, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
 
 		// Glass shell, solid to walk into. The pad around it banks on its own.
 		const glass = engine.addEntity()
@@ -366,9 +502,9 @@ export namespace Tanks {
 		const mouth = engine.addEntity()
 		Transform.create(mouth, { position: Vector3.create(position.x, TS.HEIGHT + 0.3 - BS.ZOOM_TARGET_LIFT, position.z) })
 		const sky = engine.addEntity()
-		Transform.create(sky, { position: Vector3.create(position.x, SKY_HEIGHT - BS.ZOOM_TARGET_LIFT, position.z) })
+		Transform.create(sky, { position: Vector3.create(position.x, TS.PIPE_TOP - BS.ZOOM_TARGET_LIFT, position.z) })
 
-		return { glass, pad, fill, label, mouth, sky, color, shown: 0, labelText: '', flashUntil: 0, flashing: false }
+		return { glass, pad, fill, label, mouth, sky, color, shown: 0, labelText: '', flashUntil: 0, flashing: false, locked: false, drainStart: 0, drainFrom: 0 }
 	}
 
 
