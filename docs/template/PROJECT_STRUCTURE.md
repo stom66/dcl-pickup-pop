@@ -205,7 +205,7 @@ The game for this scene. Rules and tuning live in
   a bubble leaves the field, apart from Clear).
 - Upgrades ([`src/shared/upgrades.ts`](../../src/shared/upgrades.ts)): each level
   gives one point, spent on reach, speed, pulse radius, pulse cooldown, backpack or
-  deposit range (how far from a tank E banks; the server checks the same). Ranks live
+  deposit range (how far from a tank walking onto the pad banks; the server checks the same). Ranks live
   in `PlayerBubbleStats` (players group), written only by
   `BubbleManager.chooseUpgrade` after `REQUEST_PLAYER_UPGRADE_CHOOSE`, which checks
   unspent points and the rank cap. Stats (`getPlayerStats`) come from the ranks plus
@@ -215,8 +215,8 @@ The game for this scene. Rules and tuning live in
 - Backpack and tanks ([`src/shared/tanks.ts`](../../src/shared/tanks.ts)): pickups go
   into a backpack (`PlayerBubbleStats.carried`; capacity 50, doubled by each Backpack
   rank).
-  A full pack takes nothing; the server caps each collect at the free space. Pressing
-  E on a colour's tank (one cylinder per colour along the north edge) sends
+  A full pack takes nothing; the server caps each collect at the free space. Walking
+  onto a colour's pad (one cylinder per colour along the north edge) sends
   `REQUEST_BUBBLES_BANK`; `BubbleManager.bank` checks the distance and moves that
   colour into `tankFill`, and every `CAPACITY`
   banked launches the tank for `LAUNCH_XP` bonus score and a

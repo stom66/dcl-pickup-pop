@@ -53,7 +53,7 @@ export type PlayerStats = {
 	pulseCooldownMs: number
 	/** Pops the backpack holds before pickups stop. */
 	backpackCapacity: number
-	/** Metres from a tank's wall within which E banks. */
+	/** Metres from a tank's wall within which walking onto the pad banks. */
 	depositRange   : number
 }
 

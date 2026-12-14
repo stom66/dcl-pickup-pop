@@ -1,10 +1,10 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, InputAction, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
-import { getTankPosition, TankSettings as TS } from 'src/shared/tanks'
+import { getTankPosition, isNearTank, TankSettings as TS } from 'src/shared/tanks'
 import type { NotifyBubblesTankLaunchPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
@@ -55,16 +55,13 @@ const LAUNCH_FLIGHT_MS  = 1300
 const BANNER_MS         = 3500
 const HINT_MS           = 1500
 const BANK_WAIT_MS      = 3000
-/** E reaches the tank from anywhere on its pad (distance to the glass surface). */
-/** Pointer reach past the deposit range: the ray hits the tank's wall. */
-const BANK_REACH_EXTRA  = 1
 
 
 /**
  * The colour tanks in the world. Each shows the local player's own fill,
- * which rises smoothly as they bank. Pressing E on a tank asks the server to
- * bank that colour; when the backpack count for it drops, the client flies
- * those pops from the player into the tank's mouth. A launch
+ * which rises smoothly as they bank. Walking onto a tank's pad asks the
+ * server to bank that colour; when the backpack count for it drops, the
+ * client flies those pops from the player into the tank's mouth. A launch
  * (`NOTIFY_BUBBLES_TANK_LAUNCH`) flashes the tank and fires a fountain of
  * pops into the sky, with a banner for the local player.
  */
@@ -164,27 +161,32 @@ export namespace Tanks {
 		})
 
 		detectDeposits(userId, now)
+		tryAutoBank(userId, range, now)
 	}
 
 
-	// MARK: requestBank
+	// MARK: tryAutoBank
 	/**
-	 * E on a tank: asks the server to bank that colour, or says the pack has
-	 * none of it.
+	 * Walking onto a tank's pad banks that colour. One request per colour
+	 * until the server answers, so standing on the pad does not spam it.
 	 */
-	function requestBank(color: number): void {
-		const carried = BubbleField.getCarried(getPlayer()?.userId)[color]
-		if (carried <= 0) {
-			banner = {
-				text : `No ${POP_COLORS[color].name.toLowerCase()} pops in your pack`,
-				color: tanks[color].color,
-				until: Date.now() + HINT_MS,
-			}
-			return
-		}
+	function tryAutoBank(
+		userId: string | undefined,
+		range : number,
+		now   : number
+	): void {
+		const player = Transform.getOrNull(engine.PlayerEntity)
+		if (!player || !userId) return
 
-		bankAskedAt[color] = Date.now()
-		ClientMessaging.requestBubblesBank(color)
+		const carried = BubbleField.getCarried(userId)
+		for (let color = 0; color < POP_COLORS.length; color++) {
+			if ((carried[color] ?? 0) <= 0) continue
+			if (now - bankAskedAt[color] < BANK_WAIT_MS) continue
+			if (!isNearTank(color, player.position.x, player.position.z, range)) continue
+
+			bankAskedAt[color] = now
+			ClientMessaging.requestBubblesBank(color)
+		}
 	}
 
 
@@ -236,7 +238,7 @@ export namespace Tanks {
 	// MARK: detectDeposits
 	/**
 	 * When the local backpack count of a colour drops soon after the player
-	 * pressed E on that tank, the server banked it: fly those pops in.
+	 * walked onto that tank, the server banked it: fly those pops in.
 	 */
 	function detectDeposits(
 		userId: string | undefined,
@@ -261,28 +263,15 @@ export namespace Tanks {
 
 	// MARK: applyRange
 	/**
-	 * Sets every tank's E reach and pad ring to the local player's deposit
-	 * range. Re-registering the pointer event replaces the old one.
+	 * Sizes every tank's pad ring to the local player's deposit range.
 	 */
 	function applyRange(range: number): void {
 		appliedRange = range
 		const diameter = (TS.RADIUS + range) * 2
 
-		tanks.forEach((tank, index) => {
+		for (const tank of tanks) {
 			Transform.getMutable(tank.pad).scale = Vector3.create(diameter, diameter, 1)
-			pointerEventsSystem.onPointerDown(
-				{
-					entity: tank.glass,
-					opts  : {
-						button      : InputAction.IA_PRIMARY,
-						hoverText   : `Bank ${POP_COLORS[index].name.toLowerCase()} pops`,
-						maxDistance : range + BANK_REACH_EXTRA,
-						showFeedback: true,
-					},
-				},
-				() => requestBank(index)
-			)
-		})
+		}
 	}
 
 
@@ -323,7 +312,7 @@ export namespace Tanks {
 		const root     = engine.addEntity()
 		Transform.create(root, { position: Vector3.create(position.x, 0, position.z) })
 
-		// Glass shell, solid to walk into, and E on it banks this colour
+		// Glass shell, solid to walk into. The pad around it banks on its own.
 		const glass = engine.addEntity()
 		Transform.create(glass, {
 			parent  : root,
@@ -331,7 +320,7 @@ export namespace Tanks {
 			scale   : Vector3.create(TS.RADIUS * 2, TS.HEIGHT, TS.RADIUS * 2),
 		})
 		MeshRenderer.setCylinder(glass, 0.5, 0.5)
-		MeshCollider.setCylinder(glass, 0.5, 0.5, [ColliderLayer.CL_PHYSICS, ColliderLayer.CL_POINTER])
+		MeshCollider.setCylinder(glass, 0.5, 0.5, [ColliderLayer.CL_PHYSICS])
 		applyGlass(glass, color, GLASS_GLOW)
 
 		// Fill column, grows with the banked amount

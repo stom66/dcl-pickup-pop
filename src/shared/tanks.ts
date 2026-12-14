@@ -5,8 +5,8 @@ import { WeatherSettings, WEATHER_STANDS } from 'src/shared/weather'
 
 /**
  * Colour tanks: one giant cylinder per pop colour in a row along the north
- * edge. Players carry pops in a backpack and bank them by walking up to the
- * tank of the same colour and pressing E on it. Filling a tank launches it:
+ * edge. Players carry pops in a backpack and bank them by running onto the
+ * pad of the matching colour. Filling a tank launches it:
  * the tank empties, and the player gets bonus XP. Fill levels are per player.
  */
 export const TankSettings = {
@@ -15,7 +15,7 @@ export const TankSettings = {
 	ROW_Z          : 58,
 	ROW_START_X    : 12,
 	SPACING        : 8,
-	/** Metres from the tank's surface within which E banks (the ground pad). */
+	/** Metres from the tank's surface within which walking onto the pad banks. */
 	/** Extra metres the server allows for latency when checking a bank request. */
 	BANK_TOLERANCE : 3,
 	/** Pops a tank holds before it launches. */

@@ -239,8 +239,8 @@ export namespace BubbleManager {
 	// MARK: bank
 	/**
 	 * Empties a player's pops of one colour into that colour's tank, when they
-	 * pressed E on it and stand close enough (with a latency tolerance; the
-	 * range check is skipped if the server has no transform for them). Every
+	 * stand on its pad (with a latency tolerance; the range check is skipped
+	 * if the server has no transform for them). Every
 	 * `CAPACITY` banked launches the tank: bonus XP, and a broadcast so every
 	 * client plays the launch. Extra pops roll over into the next tankful.
 	 */
