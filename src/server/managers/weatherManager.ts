@@ -1,11 +1,11 @@
-import { engine, PlayerIdentityData, Transform } from "@dcl/sdk/ecs"
+import { engine } from "@dcl/sdk/ecs"
 
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
-import { isSameUserId } from "src/shared/utils/userId"
 import { getExtraCloudCost, isNearStand, WeatherSettings as WS } from "src/shared/weather"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
+import { findPlayerPosition } from "src/server/utils/playerPosition"
 
 
 type WeatherState = {
@@ -16,9 +16,10 @@ type WeatherState = {
 
 
 /**
- * Server owner of `SharedWeather`. The south-edge stands pay with pops
- * from the backpack: a shared rain boost, a shared extra cloud, and a
- * per-player mortar cooldown rank.
+ * Server owner of `SharedWeather`. Two of the south-edge stands pay with
+ * pops from the backpack for a shared rain boost and a shared extra cloud.
+ * The third, the Zoop stand, belongs to `BubbleManager.upgradeMortar`,
+ * which owns the player's cooldown rank.
  */
 export namespace WeatherManager {
 
@@ -96,18 +97,6 @@ export namespace WeatherManager {
 	}
 
 
-	// MARK: upgradeMortar
-	/**
-	 * Buys the sender's next mortar cooldown rank, if they are at the stand.
-	 */
-	export function upgradeMortar(userId: string): void {
-		if (!near(userId, 'mortar')) return
-		if (!BubbleManager.upgradeMortar(userId)) {
-			console.log('WeatherManager: upgradeMortar: rejected', userId)
-		}
-	}
-
-
 	// MARK: tick
 	function tick(dt: number): void {
 		elapsed += dt
@@ -127,7 +116,7 @@ export namespace WeatherManager {
 	/** True when the player is at the stand, or the server has no transform. */
 	function near(
 		userId: string,
-		id    : 'boost' | 'cloud' | 'mortar'
+		id    : 'boost' | 'cloud'
 	): boolean {
 		const position = findPlayerPosition(userId)
 		if (position !== null && !isNearStand(id, position.x, position.z, WS.STAND_TOLERANCE)) {
@@ -152,16 +141,5 @@ export namespace WeatherManager {
 	// MARK: write
 	function write(state: WeatherState): void {
 		ComponentStore.createOrReplace(SharedWeather, state)
-	}
-
-
-	// MARK: findPlayerPosition
-	function findPlayerPosition(userId: string): { x: number, z: number } | null {
-		for (const [entity, identity] of engine.getEntitiesWith(PlayerIdentityData)) {
-			if (!isSameUserId(identity.address, userId)) continue
-			const transform = Transform.getOrNull(entity)
-			return transform ? { x: transform.position.x, z: transform.position.z } : null
-		}
-		return null
 	}
 }

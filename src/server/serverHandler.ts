@@ -194,7 +194,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestMortarUpgrade: missing sender')
 			return
 		}
-		WeatherManager.upgradeMortar(userId)
+		BubbleManager.upgradeMortar(userId)
 	}
 
 

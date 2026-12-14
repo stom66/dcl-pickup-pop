@@ -1,4 +1,4 @@
-import { engine, PlayerIdentityData, Transform } from "@dcl/sdk/ecs"
+import { engine } from "@dcl/sdk/ecs"
 
 import { BubbleSettings as BS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
@@ -9,6 +9,7 @@ import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
+import { findPlayerPosition } from "src/server/utils/playerPosition"
 
 
 type Roomba = {
@@ -232,16 +233,5 @@ export namespace RoombaManager {
 				heading: Math.round(roomba.heading * 100) / 100,
 			})),
 		})
-	}
-
-
-	// MARK: findPlayerPosition
-	function findPlayerPosition(userId: string): { x: number, z: number } | null {
-		for (const [entity, identity] of engine.getEntitiesWith(PlayerIdentityData)) {
-			if (!isSameUserId(identity.address, userId)) continue
-			const transform = Transform.getOrNull(entity)
-			return transform ? { x: transform.position.x, z: transform.position.z } : null
-		}
-		return null
 	}
 }

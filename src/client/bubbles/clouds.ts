@@ -17,8 +17,8 @@ const PUFFS: { offset: Vector3, scale: Vector3 }[] = [
 	{ offset: Vector3.create(-0.8, 0.3,  2.4), scale: Vector3.create(4.8, 2.6, 4.0) },
 ]
 
-const CLOUD_Y    = BS.CLOUD_HEIGHT + 1.2
-const BASE_COLOR = Color4.create(1, 1, 1, 1)
+const CLOUD_Y     = BS.CLOUD_HEIGHT + 1.2
+const BASE_COLOR  = Color4.create(1, 1, 1, 1)
 const EXTRA_COLOR = Color4.create(0.82, 0.86, 0.95, 1)
 
 
@@ -35,7 +35,7 @@ type CloudView = {
  */
 export namespace Clouds {
 
-	const bases : CloudView[] = []
+	const bases  : CloudView[] = []
 	const extras = new Map<number, CloudView>()
 
 
@@ -90,7 +90,7 @@ export namespace Clouds {
 		const parent = engine.addEntity()
 		Transform.create(parent, { position: Vector3.create(0, CLOUD_Y, 0) })
 
-		const color  = extra ? EXTRA_COLOR : BASE_COLOR
+		const color    = extra ? EXTRA_COLOR : BASE_COLOR
 		const emissive = extra ? Color3.create(0.55, 0.62, 0.78) : Color3.create(0.9, 0.93, 1)
 		const puffs: Entity[] = []
 

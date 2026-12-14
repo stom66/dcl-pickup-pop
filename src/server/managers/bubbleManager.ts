@@ -1,4 +1,4 @@
-import { engine, PlayerIdentityData, Transform } from "@dcl/sdk/ecs"
+import { engine } from "@dcl/sdk/ecs"
 
 import { BubbleSettings as BS, clampToPlayArea, getCloudPosition, getExtraCloudPosition, getLevelInfo, getPopColorIndex, getSpawnStaggerMs, packPosition, POP_COLORS, unpackX, unpackZ } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
@@ -10,10 +10,11 @@ import { MessageType, net, stampSentAt } from "src/shared/net"
 import { avoidTanks, getTankPosition, isNearTank, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getPlayerStats, getUnspentPoints, getUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { normalizeUserId } from "src/shared/utils/userId"
-import { activeExtraUntil, getEffectiveSpawnRate, perCloudRate } from "src/shared/weather"
+import { activeExtraUntil, getEffectiveSpawnRate, isNearStand, perCloudRate, WeatherSettings } from "src/shared/weather"
 
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
+import { findPlayerPosition } from "src/server/utils/playerPosition"
 
 
 type Bubble = {
@@ -375,23 +376,6 @@ export namespace BubbleManager {
 	}
 
 
-	// MARK: findPlayerPosition
-	/**
-	 * Server-read ground position of a player, or null when the server has no
-	 * transform for them (a known local-preview case; see the server skill).
-	 */
-	function findPlayerPosition(userId: string): { x: number, z: number } | null {
-		const key = normalizeUserId(userId)
-		for (const [entity, identity] of engine.getEntitiesWith(PlayerIdentityData)) {
-			if (normalizeUserId(identity.address) !== key) continue
-			const transform = Transform.getOrNull(entity)
-			if (!transform) return null
-			return { x: transform.position.x, z: transform.position.z }
-		}
-		return null
-	}
-
-
 	// MARK: collect
 	/**
 	 * Validates a player's pickup request and queues the accepted bubbles,
@@ -659,24 +643,35 @@ export namespace BubbleManager {
 
 	// MARK: upgradeMortar
 	/**
-	 * Buys the next mortar cooldown rank with pops from the backpack.
-	 * Returns false when the rank is maxed or the backpack is short.
+	 * Buys the next Zoop (mortar) cooldown rank with pops from the backpack,
+	 * for a player at the Zoop stand. The range check is skipped when the
+	 * server has no transform for them. Rejected when the rank is maxed or the
+	 * backpack is short.
 	 */
-	export function upgradeMortar(userId: string): boolean {
-		if (!progressReady(userId)) return false
+	export function upgradeMortar(userId: string): void {
+		if (!progressReady(userId)) return
+
+		const position = findPlayerPosition(userId)
+		if (position !== null && !isNearStand('mortar', position.x, position.z, WeatherSettings.STAND_TOLERANCE)) {
+			console.log('BubbleManager: upgradeMortar: rejected, too far from the stand', userId)
+			return
+		}
 
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
-		if (stats === null) return false
+		if (stats === null) return
 
 		const rank = stats.mortarCooldownRank ?? 0
-		if (rank >= MortarSettings.MAX_COOLDOWN_RANK) return false
-		if (!spendCarried(userId, getMortarUpgradeCost(rank))) return false
+		if (rank >= MortarSettings.MAX_COOLDOWN_RANK) {
+			console.log('BubbleManager: upgradeMortar: rejected, at max rank', userId)
+			return
+		}
+		if (!spendCarried(userId, getMortarUpgradeCost(rank))) {
+			console.log('BubbleManager: upgradeMortar: rejected, not enough pops', userId)
+			return
+		}
 
-		const next = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
-		if (next === null) return false
-		next.mortarCooldownRank = rank + 1
+		stats.mortarCooldownRank = rank + 1
 		console.log('BubbleManager: upgradeMortar:', userId, 'rank', rank + 1, 'cooldown', getMortarCooldownMs(rank + 1))
-		return true
 	}
 
 

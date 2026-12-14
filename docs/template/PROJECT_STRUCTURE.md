@@ -259,7 +259,9 @@ The game for this scene. Rules and tuning live in
   lasts 5 minutes and costs a quarter of the pops that one cloud emits at the base rate.
   The Zoop stand (`REQUEST_MORTAR_UPGRADE`) buys the next cooldown rank (100 pops,
   doubling). [`weatherManager.ts`](../../src/server/managers/weatherManager.ts) owns
-  `SharedWeather`; the mortar rank lives on `PlayerBubbleStats`.
+  `SharedWeather`. The Zoop stand goes to `BubbleManager.upgradeMortar`, which owns
+  the mortar rank on `PlayerBubbleStats`. Server range checks share
+  [`findPlayerPosition`](../../src/server/utils/playerPosition.ts).
 - The pulse fires itself when off cooldown, with room in the pack and a pop in reach.
   Each level-up offers three upgrades (`getOfferedUpgrades`), picked with keys 1-3. The
   first three offers always include Backpack while it can still rank up.

@@ -2,7 +2,7 @@ import { MapComponentDefinition } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { ButtonText, Column, H5, Header, Layer, PropsController, Row, Text, ZoneType, getTheme, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
+import { ButtonText, Code, Column, H5, Header, Layer, PropsController, Row, Text, ZoneType, getTheme, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings } from 'src/shared/bubbles'
 import { ComponentManager } from 'src/shared/components/componentManager'
@@ -25,7 +25,6 @@ import { BubbleField, DRAW_DISTANCE_PRESETS, POP_MESHES, PopMesh } from 'src/cli
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
-import { uiFont } from 'src/client/ui/font'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
 
 
@@ -884,15 +883,21 @@ export class StressStatsLayer extends Layer {
 
 		return (
 			<UiEntity key={key} uiTransform={{ width: '25%', height: 34, flexDirection: 'column' }}>
-				<UiEntity
+				<Text
 					key         = {`${key}-caption`}
-					uiTransform = {{ width: '100%', height: 13 }}
-					uiText      = {{ ...uiFont, value: caption, fontSize: 10, color: theme.colors.tertiary, textAlign: 'middle-left' }}
+					uiTransform = {{ width: '100%', height: 13, minHeight: 0, alignSelf: 'center' }}
+					value       = {caption}
+					fontSize    = {10}
+					fontColor   = {theme.colors.tertiary}
+					textAlign   = "middle-left"
 				/>
-				<UiEntity
+				<Code
 					key         = {`${key}-value`}
-					uiTransform = {{ width: '100%', height: 20 }}
-					uiText      = {{ ...uiFont, value, fontSize: 15, color: theme.colors.light, textAlign: 'middle-left' }}
+					uiTransform = {{ width: '100%', height: 20, minHeight: 0 }}
+					value       = {value}
+					fontSize    = {15}
+					fontColor   = {theme.colors.light}
+					textAlign   = "middle-left"
 				/>
 			</UiEntity>
 		)
@@ -908,10 +913,13 @@ export class StressStatsLayer extends Layer {
 		const theme = getTheme()
 
 		return (
-			<UiEntity
+			<Text
 				key         = {key}
-				uiTransform = {{ width: '100%', height: 16, margin: { top: 6 } }}
-				uiText      = {{ ...uiFont, value: label, fontSize: 10, color: STRESS_ACCENT, textAlign: 'middle-left' }}
+				uiTransform = {{ width: '100%', height: 16, margin: { top: 6 }, minHeight: 0, alignSelf: 'center' }}
+				value       = {label}
+				fontSize    = {10}
+				fontColor   = {STRESS_ACCENT}
+				textAlign   = "middle-left"
 			/>
 		)
 	}
@@ -945,20 +953,29 @@ export class StressStatsLayer extends Layer {
 				uiBackground = {{ color: Color4.create(0.04, 0.06, 0.1, 0.82) }}
 			>
 				<UiEntity key="debug-stress-fps" uiTransform={{ width: '100%', height: 36, flexDirection: 'row', alignItems: 'flex-end' }}>
-					<UiEntity
+					<Code
 						key         = "debug-stress-fps-value"
-						uiTransform = {{ width: 'auto', height: 36, margin: { right: 6 } }}
-						uiText      = {{ ...uiFont, value: `${frame.fps}`, fontSize: 30, color: fpsColor, textAlign: 'bottom-left' }}
+						uiTransform = {{ width: 'auto', height: 36, margin: { right: 6 }, minHeight: 0, alignSelf: 'flex-end' }}
+						value       = {`${frame.fps}`}
+						fontSize    = {30}
+						fontColor   = {fpsColor}
+						textAlign   = "bottom-left"
 					/>
-					<UiEntity
+					<Text
 						key         = "debug-stress-fps-unit"
-						uiTransform = {{ width: 'auto', height: 22, margin: { right: 12 } }}
-						uiText      = {{ ...uiFont, value: 'FPS', fontSize: 12, color: fpsColor, textAlign: 'bottom-left' }}
+						uiTransform = {{ width: 'auto', height: 22, margin: { right: 12 }, minHeight: 0, alignSelf: 'flex-end' }}
+						value       = "FPS"
+						fontSize    = {12}
+						fontColor   = {fpsColor}
+						textAlign   = "bottom-left"
 					/>
-					<UiEntity
+					<Text
 						key         = "debug-stress-worst"
-						uiTransform = {{ width: 'auto', height: 22 }}
-						uiText      = {{ ...uiFont, value: `slowest ${frame.worstMs} ms`, fontSize: 12, color: theme.colors.tertiary, textAlign: 'bottom-left' }}
+						uiTransform = {{ width: 'auto', height: 22, minHeight: 0, alignSelf: 'flex-end' }}
+						value       = {`slowest ${frame.worstMs} ms`}
+						fontSize    = {12}
+						fontColor   = {theme.colors.tertiary}
+						textAlign   = "bottom-left"
 					/>
 				</UiEntity>
 
@@ -975,10 +992,13 @@ export class StressStatsLayer extends Layer {
 							uiBackground = {{ color: STRESS_ACCENT }}
 						/>
 					</UiEntity>
-					<UiEntity
+					<Code
 						key         = "debug-stress-cap-text"
-						uiTransform = {{ width: '40%', height: '100%' }}
-						uiText      = {{ ...uiFont, value: `${formatCount(settings.liveCount)} / ${formatCount(settings.maxBubbles)}`, fontSize: 12, color: theme.colors.light, textAlign: 'middle-right' }}
+						uiTransform = {{ width: '40%', height: '100%', minHeight: 0, alignSelf: 'center' }}
+						value       = {`${formatCount(settings.liveCount)} / ${formatCount(settings.maxBubbles)}`}
+						fontSize    = {12}
+						fontColor   = {theme.colors.light}
+						textAlign   = "middle-right"
 					/>
 				</UiEntity>
 

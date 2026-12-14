@@ -57,6 +57,44 @@ Do not expose server-only APIs or secrets to client code.
   `src/shared/data/admins.ts`.
 - PostHog uses a hardcoded EU host. The only PostHog env var is `POSTHOG_API_KEY`.
 
+## Use what the template already has
+
+Before writing a helper, a store, a timer, a message surface, or UI, search for the
+template's own mechanism and use it. If it cannot do the job, say so and ask, rather
+than building a second one beside it.
+
+- State: `ComponentStore` and `registry.ts`. Persistence: `ServerBackedState` or
+  `PlayerBackedState`, wired through `PlayerSessionManager`. Delays: `timers`.
+  Server time on the client: `clockSync`. Profiles and avatar images: `userProfileCache`.
+- Do not copy a private helper into another module. If two managers need the same
+  lookup (for example a player's server-side position), move it to one shared server
+  helper and import it from both.
+- A request goes to the manager that owns the state it changes. A stand or kiosk that
+  sells a player upgrade calls the owner of that upgrade; it does not own the upgrade
+  itself.
+
+## Screen UI
+
+Build screen UI with `@stom66/dcl-ui-component-kit`, which `src/client/ui-screen.tsx`
+sets up. Read `node_modules/@stom66/dcl-ui-component-kit/README.md` before writing or
+changing UI, and follow the existing kit-based layouts (`ui.playerSettings.tsx`,
+`ui.playerStats.tsx`).
+
+- Put each screen element in a kit `Layer` with a `ZoneType`. Lay it out with `Row`,
+  `Column` and the other kit layout components.
+- Write text with kit `Text`, `Label`, `H1`-`H6` or `ButtonText`. These apply the theme
+  font and the mobile size scaling. Text in a raw `UiEntity` `uiText` gets neither, so
+  it shows the wrong font and is too small on mobile. Do not add a font constant to
+  spread into `uiText`.
+- Set fonts, colours and sizes in the theme passed to `SetupUiComponentKit`, not per
+  element.
+- Use kit `FontAwesome` or `GameIcon` for icons. Never draw an icon from coloured boxes.
+- Use kit components for progress bars, buttons, toasts, tooltips and animations before
+  writing your own. A raw `UiEntity` is for a box the kit has no component for, such as
+  an absolute positioner or a plain panel background.
+- Show a short message through the surface that already exists (the HUD banner, or kit
+  toasts) instead of adding another message layer.
+
 ## Dependencies and commands
 
 Run scene commands from the repository root:
@@ -113,6 +151,7 @@ Keep human work and agent work in separate files. During feature development, ad
 - Use vertical alignment where appropriate, eg in object properties
 - Files should always have a trailing newline
 - Consecutive rows of variable declarations should use vertical alignment
+- When a new key or name is longer than the others in an aligned block, realign the whole block
 - Functions with multiple input parameters should have each parameter appears on a new line and use vertical spacing for alignments
 - Functions and class methods should have 2 line-breaks above their MARK comment to clearly separate them from the function before them
 

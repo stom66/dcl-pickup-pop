@@ -38,8 +38,8 @@ export function SetupUI() {
 		layers,
 		theme: {
 			typography: {
+				// Monospace stays built-in, so debug code readouts keep fixed widths
 				fontSrc: {
-					default  : DYNAPUFF_FONT,
 					sansSerif: DYNAPUFF_FONT,
 					serif    : DYNAPUFF_FONT,
 				},

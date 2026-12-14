@@ -1,14 +1,12 @@
 import { Color4 } from '@dcl/sdk/math'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { FontAwesome, Layer, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
+import { Column, FontAwesome, Layer, Row, Text, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { clockSync } from 'src/shared/utils/clockSync'
 import { activeExtraUntil, getEffectiveSpawnRate, getWeatherKind, getWeatherLabel, WeatherKind } from 'src/shared/weather'
-
-import { uiFont } from 'src/client/ui/font'
 
 
 // MARK: Vars
@@ -67,7 +65,7 @@ function weatherIcon(kind: WeatherKind): ReactEcs.JSX.Element {
 	return (
 		<UiEntity
 			key         = {`weather-icon-${kind}`}
-			uiTransform = {{ width: ICON_W, height: ICON_H, margin: { right: 10 } }}
+			uiTransform = {{ width: ICON_W, height: ICON_H }}
 		>
 			{parts}
 		</UiEntity>
@@ -113,37 +111,43 @@ export class WeatherLayer extends Layer {
 		else if (extras.length > 1) detail.push(`+${extras.length} clouds`)
 
 		return [
-			<UiEntity
+			<Row
 				key          = "weather-root"
+				spacing      = {10}
 				uiTransform  = {{
-					width          : 'auto',
-					height         : 58,
-					flexDirection  : 'row',
-					alignItems     : 'center',
-					padding        : { left: 14, right: 18, top: 6, bottom: 6 },
-					margin         : { top: 10 },
-					borderRadius   : 29,
-					pointerFilter  : 'none',
+					width        : 'auto',
+					height       : 58,
+					padding      : { left: 14, right: 18, top: 6, bottom: 6 },
+					margin       : { top: 10 },
+					borderRadius : 29,
+					pointerFilter: 'none',
 				}}
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.82) }}
 			>
 				{weatherIcon(kind)}
-				<UiEntity
+				<Column
 					key         = "weather-copy"
-					uiTransform = {{ width: 168, height: 44, flexDirection: 'column', justifyContent: 'center' }}
+					spacing     = {0}
+					uiTransform = {{ width: 168, height: 44, justifyContent: 'center' }}
 				>
-					<UiEntity
+					<Text
 						key         = "weather-name"
-						uiTransform = {{ width: '100%', height: 22 }}
-						uiText      = {{ ...uiFont, value: getWeatherLabel(kind), fontSize: 16, color: theme.colors.light, textAlign: 'middle-left' }}
+						uiTransform = {{ height: 22, minHeight: 0 }}
+						value       = {getWeatherLabel(kind)}
+						fontSize    = {16}
+						fontColor   = {theme.colors.light}
+						textAlign   = "middle-left"
 					/>
-					<UiEntity
+					<Text
 						key         = "weather-rate"
-						uiTransform = {{ width: '100%', height: 18 }}
-						uiText      = {{ ...uiFont, value: detail.join('   '), fontSize: 12, color: theme.colors.tertiary, textAlign: 'middle-left' }}
+						uiTransform = {{ height: 18, minHeight: 0 }}
+						value       = {detail.join('   ')}
+						fontSize    = {12}
+						fontColor   = {theme.colors.tertiary}
+						textAlign   = "middle-left"
 					/>
-				</UiEntity>
-			</UiEntity>,
+				</Column>
+			</Row>,
 		]
 	}
 }

@@ -12,22 +12,22 @@ import { engine, Schemas } from "@dcl/sdk/ecs"
 export const PlayerBubbleStats = engine.defineComponent(
 	'PlayerBubbleStats',
 	{
-		reachBonus       : Schemas.Number,
-		reachRank        : Schemas.Int,
-		speedRank        : Schemas.Int,
-		pulseRadiusRank  : Schemas.Int,
-		pulseCooldownRank: Schemas.Int,
+		reachBonus        : Schemas.Number,
+		reachRank         : Schemas.Int,
+		speedRank         : Schemas.Int,
+		pulseRadiusRank   : Schemas.Int,
+		pulseCooldownRank : Schemas.Int,
 		backpackRank      : Schemas.Int,
 		depositRangeRank  : Schemas.Int,
-		/** Ranks bought at the mortar stand. Each one shortens the cooldown. */
+		/** Ranks bought at the Zoop stand. Each one shortens the Zoop (mortar) cooldown. */
 		mortarCooldownRank: Schemas.Int,
 		/** Pops in the backpack now, per `POP_COLORS` index. */
-		carried          : Schemas.Array(Schemas.Int),
+		carried           : Schemas.Array(Schemas.Int),
 		/** Pops banked in each colour's tank toward its next launch. */
-		tankFill         : Schemas.Array(Schemas.Int),
+		tankFill          : Schemas.Array(Schemas.Int),
 		/** Tanks launched. Saved with the player's progress. */
-		tanksLaunched    : Schemas.Int,
+		tanksLaunched     : Schemas.Int,
 		/** Pops collected, per `POP_COLORS` index. Saved with the player's progress. */
-		popsByColor      : Schemas.Array(Schemas.Int),
+		popsByColor       : Schemas.Array(Schemas.Int),
 	}
 )
