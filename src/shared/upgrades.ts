@@ -213,15 +213,28 @@ export function canUpgrade(
 }
 
 
+// MARK: isPulseUpgrade
+/**
+ * True for the upgrades that improve Auto pulse; they are only offered
+ * once the player has bought it.
+ */
+export function isPulseUpgrade(id: UpgradeId): boolean {
+	return id === UpgradeId.PULSE_RADIUS || id === UpgradeId.PULSE_COOLDOWN
+}
+
+
 // MARK: getOfferedUpgrades
 /**
  * The upgrades offered for the next point: `OFFER_COUNT` of the unmaxed
  * ones, shuffled with the number of points already spent as the seed, so the
  * offer stays the same until the player picks. The first `BACKPACK_OFFERS`
- * offers always include the backpack.
+ * offers always include the backpack. Pulse upgrades need `ownsPulse`.
  */
-export function getOfferedUpgrades(ranks: UpgradeRanks): UpgradeDefinition[] {
-	const open  = UPGRADES.filter((upgrade) => canUpgrade(ranks, upgrade.id))
+export function getOfferedUpgrades(
+	ranks    : UpgradeRanks,
+	ownsPulse: boolean
+): UpgradeDefinition[] {
+	const open  = UPGRADES.filter((upgrade) => canUpgrade(ranks, upgrade.id) && (ownsPulse || !isPulseUpgrade(upgrade.id)))
 	const spent = getSpentPoints(ranks)
 	let seed    = (spent + 1) * 2654435761
 

@@ -28,6 +28,10 @@ export enum MessageType {
 
 	REQUEST_ROOMBAS_BUY = 'requestRoombasBuy',
 
+	REQUEST_TANKS_TRADE = 'requestTanksTrade',
+
+	REQUEST_ABILITIES_BUY = 'requestAbilitiesBuy',
+
 	REQUEST_MORTAR_UPGRADE = 'requestMortarUpgrade',
 	REQUEST_WEATHER_BOOST  = 'requestWeatherBoost',
 	REQUEST_WEATHER_CLOUD  = 'requestWeatherCloud',
@@ -83,10 +87,22 @@ const Messages = {
 		ids  : Schemas.Array(Schemas.Int),
 	}),
 
-	// Buys a Roomba with pops from the sender's backpack
-	[MessageType.REQUEST_ROOMBAS_BUY]: Schemas.Map({}),
+	// Buys a Roomba of one colour with pops from the sender's backpack
+	[MessageType.REQUEST_ROOMBAS_BUY]: Schemas.Map({
+		color: Schemas.Int,
+	}),
 
-	// Next mortar cooldown rank, paid from the backpack at the mortar stand
+	// Trades full tanks of one colour for one tank of the next, at the tank exchange
+	[MessageType.REQUEST_TANKS_TRADE]: Schemas.Map({
+		from: Schemas.Int,
+	}),
+
+	// Buys the Auto pulse or Zoop ability with pops from the backpack, at its stand
+	[MessageType.REQUEST_ABILITIES_BUY]: Schemas.Map({
+		ability: Schemas.String,
+	}),
+
+	// Next mortar cooldown rank, paid from the backpack at the Zoop shop computer
 	[MessageType.REQUEST_MORTAR_UPGRADE]: Schemas.Map({}),
 
 	// Doubles the shared rain for a short time
@@ -95,7 +111,7 @@ const Messages = {
 	// Adds one extra cloud for several minutes
 	[MessageType.REQUEST_WEATHER_CLOUD]: Schemas.Map({}),
 
-	// Pops a Roomba picked up; they bank straight into its owner's tanks
+	// Pops a Roomba picked up; they go into its owner's backpack
 	[MessageType.NOTIFY_ROOMBAS_COLLECT]: notifySchema({
 		epoch   : Schemas.Int,
 		roombaId: Schemas.Int,

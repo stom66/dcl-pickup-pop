@@ -62,8 +62,8 @@ const idxBytes = Buffer.from(idx.buffer)
 const bin      = Buffer.concat([posBytes, nrmBytes, idxBytes])
 fs.writeFileSync(path.join(outDir, 'pop.bin'), bin)
 
-const colors   = ['#ff2626', '#ff8c00', '#ffe000', '#1fd93a', '#1f6bff', '#b02cff']
-const EMISSIVE = 0.3
+const colors   = ['#ff2626', '#ff6a00', '#fff23a', '#1fd93a', '#1f6bff', '#b02cff']
+const EMISSIVE = 0.15
 function hex(h) {
 	const n = parseInt(h.slice(1), 16)
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => toLinear(v / 255))
@@ -84,7 +84,7 @@ colors.forEach((c, i) => {
 		meshes     : [{ name: 'pop', primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
 		materials  : [{
 			name                : `pop_${i}`,
-			pbrMetallicRoughness: { baseColorFactor: [...rgb, 1], metallicFactor: 0, roughnessFactor: 0.3 },
+			pbrMetallicRoughness: { baseColorFactor: [...rgb, 1], metallicFactor: 0, roughnessFactor: 0.6 },
 			emissiveFactor      : rgb.map((v) => v * EMISSIVE),
 		}],
 		buffers    : [{ uri: 'pop.bin', byteLength: bin.length }],

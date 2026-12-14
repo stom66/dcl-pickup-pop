@@ -37,6 +37,9 @@ const FULL_GAP       = 16
 /** Kit virtual canvas heights; the stack below BACKPACK FULL fills a third of the screen. */
 const CANVAS_HEIGHT  = { desktop: 1080, mobile: 720 }
 const SEGMENT_COLORS = POP_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
+const STROKE_COLOR   = Color4.create(0, 0, 0, 1)
+/** Offsets of the black copies behind outlined text; screen UI text has no outline of its own. */
+const STROKE_OFFSETS = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]]
 
 
 // MARK: fitFontSize
@@ -50,6 +53,43 @@ function fitFontSize(px: number): number {
 	const platform = resolveTypographySize(1)
 	const bonus    = scaleThemeFontSize(px) - resolveTypographySize(px)
 	return Math.max(px * 0.5, px - bonus / platform)
+}
+
+
+// MARK: strokedText
+/**
+ * One line of text with a black stroke. The Explorer draws no outline on
+ * screen UI text, so black copies sit behind it at small offsets. Only for
+ * short banner lines: every copy is another text node.
+ */
+function strokedText(
+	key     : string,
+	value   : string,
+	fontSize: number,
+	color   : Color4
+): ReactEcs.JSX.Element {
+	return (
+		<UiEntity key={key} uiTransform={{ width: 'auto', height: '100%', positionType: 'relative' }}>
+			{STROKE_OFFSETS.map(([x, y], index) => (
+				<Text
+					key         = {`${key}-stroke-${index}`}
+					uiTransform = {{ positionType: 'absolute', position: { left: x, top: y }, width: '100%', height: '100%', minHeight: 0 }}
+					value       = {value}
+					fontSize    = {fontSize}
+					fontColor   = {STROKE_COLOR}
+					textAlign   = "middle-center"
+				/>
+			))}
+			<Text
+				key         = {`${key}-face`}
+				uiTransform = {{ width: 'auto', height: '100%', minHeight: 0 }}
+				value       = {value}
+				fontSize    = {fontSize}
+				fontColor   = {color}
+				textAlign   = "middle-center"
+			/>
+		</UiEntity>
+	)
 }
 
 
@@ -248,15 +288,13 @@ export class HudLayer extends Layer {
 		const theme = getTheme()
 
 		return (
-			<Text
+			<UiEntity
 				key          = "hud-banner"
-				uiTransform  = {{ width: 'auto', height: 52, padding: { left: 28, right: 28 }, margin: { bottom: 16 }, borderRadius: 26, borderWidth: 3, borderColor: banner.color, minHeight: 0, alignSelf: 'center' }}
+				uiTransform  = {{ width: 'auto', height: 52, padding: { left: 28, right: 28 }, margin: { bottom: 16 }, borderRadius: 26, borderWidth: 3, borderColor: banner.color, alignSelf: 'center' }}
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
-				value        = {banner.text}
-				fontSize     = {fitFontSize(24)}
-				fontColor    = {banner.color}
-				textAlign    = "middle-center"
-			/>
+			>
+				{strokedText('hud-banner-text', banner.text, fitFontSize(24), banner.color)}
+			</UiEntity>
 		)
 	}
 
@@ -270,15 +308,13 @@ export class HudLayer extends Layer {
 		const theme = getTheme()
 
 		return (
-			<Text
+			<UiEntity
 				key          = "hud-full"
-				uiTransform  = {{ width: 'auto', height: FULL_HEIGHT, padding: { left: 28, right: 28 }, margin: { bottom: FULL_GAP }, borderRadius: FULL_HEIGHT / 2, borderWidth: 3, borderColor: FULL_RED, minHeight: 0, alignSelf: 'center' }}
+				uiTransform  = {{ width: 'auto', height: FULL_HEIGHT, padding: { left: 28, right: 28 }, margin: { bottom: FULL_GAP }, borderRadius: FULL_HEIGHT / 2, borderWidth: 3, borderColor: FULL_RED, alignSelf: 'center' }}
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
-				value        = "BACKPACK FULL"
-				fontSize     = {fitFontSize(24)}
-				fontColor    = {FULL_RED}
-				textAlign    = "middle-center"
-			/>
+			>
+				{strokedText('hud-full-text', 'BACKPACK FULL', fitFontSize(24), FULL_RED)}
+			</UiEntity>
 		)
 	}
 

@@ -1,10 +1,11 @@
 import { engine } from "@dcl/sdk/ecs"
 
-import { BubbleSettings as BS } from "src/shared/bubbles"
+import { BubbleSettings as BS, POP_COLORS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
-import { getRoombaCost, isNearShop, RoombaSettings as RS } from "src/shared/gadgets"
-import { avoidTanks } from "src/shared/tanks"
+import { getRoombaCost, RoombaSettings as RS } from "src/shared/gadgets"
+import { getRoombaSpot, isNearShopSpot, ShopSettings } from "src/shared/shop"
+import { avoidTanks, getTankPosition, TankSettings } from "src/shared/tanks"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
@@ -15,6 +16,7 @@ import { findPlayerPosition } from "src/server/utils/playerPosition"
 type Roomba = {
 	id        : number
 	owner     : string
+	color     : number
 	x         : number
 	z         : number
 	heading   : number
@@ -25,11 +27,12 @@ type Roomba = {
 
 
 /**
- * Server owner of `SharedRoombas`. Players buy Roombas at the shop kiosk
- * with pops from their backpack. Each Roomba drifts toward the nearest pop
- * (or a random spot when none are near), takes every pop it passes over, and
- * banks them straight into its owner's tanks through `BubbleManager`.
- * Positions are written to the synced component a few times a second.
+ * Server owner of `SharedRoombas`. Players buy Roombas of a colour at that
+ * colour's computer in the shop, with pops from their backpack. Each Roomba
+ * drifts toward the nearest pop of its colour (or a random spot when none
+ * are near, or its owner's backpack is full), takes those it passes over,
+ * and sends them to its owner's backpack through `BubbleManager`. Positions
+ * are written to the synced component a few times a second.
  */
 export namespace RoombaManager {
 
@@ -54,20 +57,32 @@ export namespace RoombaManager {
 
 	// MARK: buy
 	/**
-	 * Buys a Roomba for a player standing at the shop: takes its price
-	 * (`getRoombaCost`, doubling with each one owned) from their backpack and
-	 * spawns it beside the kiosk. Rejected when they are too far away, already
-	 * own the maximum, or carry too few pops.
+	 * Buys a Roomba of `color` for a player standing at that colour's shop computer:
+	 * takes its price (`getRoombaCost`, doubling with each one owned, of any
+	 * colour) from their backpack and spawns it in front of that colour's tank. Rejected
+	 * for a bad or locked colour, when they are too far away, already own the
+	 * maximum, or carry too few pops.
 	 */
-	export function buy(userId: string): void {
+	export function buy(
+		userId: string,
+		color : number
+	): void {
 		if (!PlayerProgressManager.isReady(userId)) {
 			console.log('RoombaManager: buy: rejected, progress not loaded', userId)
 			return
 		}
+		if (!Number.isInteger(color) || color < 0 || color >= POP_COLORS.length) {
+			console.error('RoombaManager: buy: bad colour', color)
+			return
+		}
+		if (color >= BubbleManager.getUnlockedColors(userId)) {
+			console.log('RoombaManager: buy: rejected, colour locked', userId, color)
+			return
+		}
 
 		const position = findPlayerPosition(userId)
-		if (position !== null && !isNearShop(position.x, position.z, RS.SHOP_TOLERANCE)) {
-			console.log('RoombaManager: buy: rejected, too far from the shop', userId)
+		if (position !== null && !isNearShopSpot(getRoombaSpot(color), position.x, position.z, ShopSettings.TOLERANCE)) {
+			console.log('RoombaManager: buy: rejected, too far from the shop', userId, color)
 			return
 		}
 
@@ -83,8 +98,8 @@ export namespace RoombaManager {
 			return
 		}
 
-		spawn(userId)
-		console.log('RoombaManager: buy:', userId, 'now owns', owned + 1, 'paid', cost)
+		spawn(userId, color)
+		console.log('RoombaManager: buy:', userId, 'colour', color, 'now owns', owned + 1, 'paid', cost)
 	}
 
 
@@ -99,34 +114,56 @@ export namespace RoombaManager {
 	}
 
 
+	// MARK: ownedByColor
+	/**
+	 * How many Roombas of each colour this player has in the scene, by
+	 * `POP_COLORS` index.
+	 */
+	export function ownedByColor(userId: string): number[] {
+		const counts = new Array<number>(POP_COLORS.length).fill(0)
+		for (const roomba of roombas) {
+			if (isSameUserId(roomba.owner, userId)) counts[roomba.color] += 1
+		}
+		return counts
+	}
+
+
 	// MARK: ensureOwned
 	/**
-	 * Spawns Roombas until the player has `count`, without charging them.
-	 * Used to restore Roombas saved from a previous visit. No-ops when they
-	 * already have that many.
+	 * Spawns Roombas until the player has `counts[c]` of each colour, without
+	 * charging them, up to `MAX_PER_PLAYER` in all. Used to restore Roombas
+	 * saved from a previous visit. No-ops when they already have them.
 	 */
 	export function ensureOwned(
 		userId: string,
-		count : number
+		counts: readonly number[]
 	): void {
-		const target = Math.max(0, Math.min(RS.MAX_PER_PLAYER, Math.floor(count) || 0))
-		let owned    = ownedCount(userId)
-		if (owned >= target) return
-
-		while (owned < target) {
-			spawn(userId)
-			owned += 1
+		const owned = ownedByColor(userId)
+		let total   = ownedCount(userId)
+		let added   = 0
+		for (let color = 0; color < owned.length; color++) {
+			const target = Math.max(0, Math.floor(counts[color] ?? 0) || 0)
+			while (owned[color] < target && total < RS.MAX_PER_PLAYER) {
+				spawn(userId, color)
+				owned[color] += 1
+				total        += 1
+				added        += 1
+			}
 		}
-		console.log('RoombaManager: ensureOwned:', userId, 'restored', target)
+		if (added > 0) console.log('RoombaManager: ensureOwned:', userId, 'restored', owned)
 	}
 
 
 	// MARK: spawn
-	/** Puts one Roomba beside the shop for `userId`. */
-	function spawn(userId: string): void {
-		const x = RS.SHOP_X + RS.SHOP_SIZE + 0.5
-		const z = RS.SHOP_Z + (Math.random() - 0.5) * 2
-		roombas.push({ id: nextId++, owner: userId, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0 })
+	/** Puts one Roomba of `color` in front of that colour's tank for `userId`. */
+	function spawn(
+		userId: string,
+		color : number
+	): void {
+		const tank = getTankPosition(color)
+		const x    = tank.x + (Math.random() - 0.5) * 2
+		const z    = tank.z - TankSettings.BASE_RADIUS - 1.5
+		roombas.push({ id: nextId++, owner: userId, color, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0 })
 		dirty = true
 	}
 
@@ -192,27 +229,32 @@ export namespace RoombaManager {
 			dirty = true
 		}
 
-		BubbleManager.collectForRoomba(roomba.id, roomba.owner, roomba.x, roomba.z, RS.PICKUP_RADIUS)
+		BubbleManager.collectForRoomba(roomba.id, roomba.owner, roomba.color, roomba.x, roomba.z, RS.PICKUP_RADIUS)
 	}
 
 
 	// MARK: pickTarget
-	/** Heads for the nearest pop, or a random spot when none are in reach. */
+	/**
+	 * Heads for the nearest pop of its colour, or a random spot when none
+	 * are in reach or its owner's backpack is full.
+	 */
 	function pickTarget(
 		roomba: Roomba,
 		now   : number
 	): void {
 		roomba.retargetAt = now + RS.RETARGET_MS
 
-		const nearest = BubbleManager.findNearestLanded(roomba.owner, roomba.x, roomba.z, RS.SEEK_RADIUS)
+		const room    = BubbleManager.getBackpackRoom(roomba.owner)
+		const nearest = room > 0 ? BubbleManager.findNearestLanded(roomba.owner, roomba.color, roomba.x, roomba.z, RS.SEEK_RADIUS) : null
 		if (nearest !== null) {
 			roomba.targetX = nearest.x
 			roomba.targetZ = nearest.z
 			return
 		}
 
-		const span  = BS.SCENE_SIZE - RS.EDGE_MARGIN * 2
-		const point = avoidTanks(RS.EDGE_MARGIN + Math.random() * span, RS.EDGE_MARGIN + Math.random() * span)
+		const spanX = BS.ARENA_SIZE_X - RS.EDGE_MARGIN * 2
+		const spanZ = BS.ARENA_SIZE_Z - RS.EDGE_MARGIN * 2
+		const point = avoidTanks(RS.EDGE_MARGIN + Math.random() * spanX, RS.EDGE_MARGIN + Math.random() * spanZ)
 		roomba.targetX = point.x
 		roomba.targetZ = point.z
 	}
@@ -228,6 +270,7 @@ export namespace RoombaManager {
 			roombas: roombas.map((roomba) => ({
 				id     : roomba.id,
 				owner  : roomba.owner,
+				color  : roomba.color,
 				x      : Math.round(roomba.x * 100) / 100,
 				z      : Math.round(roomba.z * 100) / 100,
 				heading: Math.round(roomba.heading * 100) / 100,

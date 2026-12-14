@@ -48,10 +48,10 @@ export namespace PlayerSessionManager {
 	}
 
 
-	// MARK: roombaCount
-	/** Roomba count read when progress is copied, so a buy during the save is kept. */
-	function roombaCount(userId: string): () => number {
-		return () => RoombaManager.ownedCount(userId)
+	// MARK: ownedRoombas
+	/** Roombas per colour, read when progress is copied, so a buy during the save is kept. */
+	function ownedRoombas(userId: string): () => number[] {
+		return () => RoombaManager.ownedByColor(userId)
 	}
 
 
@@ -61,7 +61,7 @@ export namespace PlayerSessionManager {
 			PlayerActivityManager.persist(userId),
 			PlayerPreferencesManager.persist(userId),
 			PlayerStatsTracker.persist(userId),
-			PlayerProgressManager.persist(userId, roombaCount(userId)),
+			PlayerProgressManager.persist(userId, ownedRoombas(userId)),
 		])
 	}
 
@@ -130,7 +130,7 @@ export namespace PlayerSessionManager {
 					PlayerActivityManager.sessionEnd(activeUserId),
 					PlayerPreferencesManager.sessionEnd(activeUserId),
 					PlayerStatsTracker.sessionEnd(activeUserId),
-					PlayerProgressManager.sessionEnd(activeUserId, roombaCount(activeUserId)),
+					PlayerProgressManager.sessionEnd(activeUserId, ownedRoombas(activeUserId)),
 				])
 			} finally {
 				activePlayers.delete(key)

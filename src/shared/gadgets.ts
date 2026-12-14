@@ -5,13 +5,48 @@
  * landed pop in the blast flies back to the shooter, up to the free space in
  * their backpack. The server checks the cooldown, the range and the blast.
  *
- * Roombas: bought at the shop kiosk with pops from the backpack. The first
- * costs `BASE_COST` and each one after costs double the last. Each one
- * drifts around the field, heads for nearby pops, picks them up and sends
- * them straight into its owner's colour tanks. The server simulates them.
+ * Roombas: the shop has a computer per colour that sells Roombas of that
+ * colour, for pops from the backpack, once the colour is unlocked. A new
+ * Roomba starts beside its colour's tank.
+ * The first costs `BASE_COST` and each one after costs double the last,
+ * whatever its colour. Each one drifts around the hall, heads for nearby
+ * pops of its own colour, and sends them to its owner's backpack, while
+ * there is room in it. The server simulates them.
  */
+/**
+ * Abilities bought in the shop (`ABILITY_SPOTS` in `shop.ts`). A new player has neither: Auto pulse pulls in nearby pops by itself
+ * on a cooldown, and Zoop (the mortar, F) fires a blast that sends landed
+ * pops back. Each is bought once, with pops from the backpack.
+ */
+export const AbilitySettings = {
+	PULSE_COST: 800,
+	ZOOP_COST : 3200,
+} as const
+
+
+export type AbilityId = 'pulse' | 'mortar'
+
+
+// MARK: isAbilityId
+/**
+ * True for an id the ability shop sells.
+ */
+export function isAbilityId(value: unknown): value is AbilityId {
+	return value === 'pulse' || value === 'mortar'
+}
+
+
+// MARK: getAbilityCost
+/**
+ * Pops an ability costs at the ability shop.
+ */
+export function getAbilityCost(id: AbilityId): number {
+	return id === 'pulse' ? AbilitySettings.PULSE_COST : AbilitySettings.ZOOP_COST
+}
+
+
 export const MortarSettings = {
-	/** Base cooldown. Each purchase at the mortar stand removes `COOLDOWN_STEP_MS`. */
+	/** Base cooldown. Each rank bought at the Zoop shop computer removes `COOLDOWN_STEP_MS`. */
 	COOLDOWN_MS      : 20000,
 	COOLDOWN_STEP_MS : 3000,
 	MAX_COOLDOWN_RANK: 5,
@@ -45,35 +80,10 @@ export const RoombaSettings = {
 	RETARGET_MS     : 4000,
 	SIM_INTERVAL_MS : 100,
 	SYNC_INTERVAL_MS: 200,
-	/** Keeps Roombas off the scene edge. */
+	/** Keeps Roombas off the hall walls. */
 	EDGE_MARGIN     : 2,
 	SIZE            : 0.8,
-
-	// Shop kiosk on the west edge
-	SHOP_X          : 4,
-	SHOP_Z          : 32,
-	SHOP_SIZE       : 1.6,
-	/** Metres from the kiosk centre within which E buys. */
-	SHOP_RANGE      : 4,
-	SHOP_TOLERANCE  : 3,
 } as const
-
-
-// MARK: isNearShop
-/**
- * True when (x, z) is close enough to the Roomba shop to buy, with `extra`
- * metres of slack.
- */
-export function isNearShop(
-	x    : number,
-	z    : number,
-	extra: number = 0
-): boolean {
-	const dx    = x - RoombaSettings.SHOP_X
-	const dz    = z - RoombaSettings.SHOP_Z
-	const reach = RoombaSettings.SHOP_RANGE + extra
-	return dx * dx + dz * dz <= reach * reach
-}
 
 
 // MARK: getRoombaCost

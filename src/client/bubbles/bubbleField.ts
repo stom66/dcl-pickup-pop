@@ -7,7 +7,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
-import { MortarSettings } from 'src/shared/gadgets'
+import { AbilityId, MortarSettings } from 'src/shared/gadgets'
 import { clampUnlocked } from 'src/shared/progression'
 import { sumCounts } from 'src/shared/tanks'
 import { getPlayerStats, getUnspentPoints, PlayerStats, readRanks, UpgradeRanks } from 'src/shared/upgrades'
@@ -72,8 +72,10 @@ export type PopRenderSettings = {
 
 // MARK: Vars
 const GRID_CELL          = 2
-const GRID_COLS          = Math.ceil(BS.SCENE_SIZE / GRID_CELL)
-const BUBBLE_Y           = BS.BUBBLE_DIAMETER / 2
+const GRID_COLS          = Math.ceil(BS.ARENA_SIZE_X / GRID_CELL)
+const GRID_ROWS          = Math.ceil(BS.ARENA_SIZE_Z / GRID_CELL)
+const BUBBLE_Y           = BS.FLOOR_Y + BS.BUBBLE_DIAMETER / 2
+const FALL_TOP           = BS.FLOOR_Y + BS.CLOUD_HEIGHT - 0.5
 const BUBBLE_SCALE       = Vector3.create(BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER)
 const HIDDEN_SCALE       = Vector3.create(0, 0, 0)
 const ZOOM_FALLBACK_RISE = 3.0
@@ -137,7 +139,7 @@ export namespace BubbleField {
 	let lastCullCell   = -1
 	let poolBuilt      = 0
 	let poolWarned     = false
-	let render         : PopRenderSettings = { mesh: 'billboard', drawDistance: 0 }
+	let render         : PopRenderSettings = { mesh: 'lowpoly', drawDistance: 0 }
 
 
 	// MARK: init
@@ -149,7 +151,7 @@ export namespace BubbleField {
 		if (didInit) return
 		didInit = true
 
-		for (let i = 0; i < GRID_COLS * GRID_COLS; i++) {
+		for (let i = 0; i < GRID_COLS * GRID_ROWS; i++) {
 			grid.push([])
 			cellShown.push(true)
 		}
@@ -316,6 +318,18 @@ export namespace BubbleField {
 	export function getPopsByColor(userId: string | undefined): number[] {
 		const counts = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.popsByColor : undefined
 		return POP_COLORS.map((_, index) => counts?.[index] ?? 0)
+	}
+
+
+	// MARK: localOwns
+	/**
+	 * True once the local player has bought an ability at the ability shop.
+	 */
+	export function localOwns(ability: AbilityId): boolean {
+		const userId = getPlayer()?.userId
+		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
+		if (stats === null) return false
+		return ability === 'pulse' ? stats.ownsPulse === true : stats.ownsMortar === true
 	}
 
 
@@ -510,7 +524,7 @@ export namespace BubbleField {
 			landQueue.push({ view, landAt: now + BS.FALL_DURATION_MS })
 			if (entity === null) continue
 
-			const start = Vector3.create(view.x, BS.CLOUD_HEIGHT - 0.5, view.z)
+			const start = Vector3.create(view.x, FALL_TOP, view.z)
 			const end   = Vector3.create(view.x, BUBBLE_Y, view.z)
 			const transform = Transform.getMutable(entity)
 			transform.position = start
@@ -655,7 +669,7 @@ export namespace BubbleField {
 		const minX = Math.max(0, Math.floor((px - radius) / GRID_CELL))
 		const maxX = Math.min(GRID_COLS - 1, Math.floor((px + radius) / GRID_CELL))
 		const minZ = Math.max(0, Math.floor((pz - radius) / GRID_CELL))
-		const maxZ = Math.min(GRID_COLS - 1, Math.floor((pz + radius) / GRID_CELL))
+		const maxZ = Math.min(GRID_ROWS - 1, Math.floor((pz + radius) / GRID_CELL))
 
 		for (let cz = minZ; cz <= maxZ; cz++) {
 			for (let cx = minX; cx <= maxX; cx++) {
@@ -694,7 +708,7 @@ export namespace BubbleField {
 		const minX = Math.max(0, Math.floor((px - radius) / GRID_CELL))
 		const maxX = Math.min(GRID_COLS - 1, Math.floor((px + radius) / GRID_CELL))
 		const minZ = Math.max(0, Math.floor((pz - radius) / GRID_CELL))
-		const maxZ = Math.min(GRID_COLS - 1, Math.floor((pz + radius) / GRID_CELL))
+		const maxZ = Math.min(GRID_ROWS - 1, Math.floor((pz + radius) / GRID_CELL))
 		if (minX > maxX || minZ > maxZ) return out
 
 		for (let cz = minZ; cz <= maxZ; cz++) {
@@ -799,8 +813,7 @@ export namespace BubbleField {
 		if (view.landed || view.fallStartAt === 0) return BUBBLE_Y
 
 		const t   = Math.min(1, (now - view.fallStartAt) / BS.FALL_DURATION_MS)
-		const top = BS.CLOUD_HEIGHT - 0.5
-		return top + (BUBBLE_Y - top) * t * t
+		return FALL_TOP + (BUBBLE_Y - FALL_TOP) * t * t
 	}
 
 
@@ -938,7 +951,7 @@ export namespace BubbleField {
 
 		const limit = render.drawDistance
 		const limSq = limit * limit
-		for (let cz = 0; cz < GRID_COLS; cz++) {
+		for (let cz = 0; cz < GRID_ROWS; cz++) {
 			for (let cx = 0; cx < GRID_COLS; cx++) {
 				const index = cx + cz * GRID_COLS
 				const dx    = Math.max(cx * GRID_CELL - px, 0, px - (cx + 1) * GRID_CELL)
@@ -1087,7 +1100,7 @@ export namespace BubbleField {
 	// MARK: gridIndex
 	function gridIndex(view: BubbleView): number {
 		const cx = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(view.x / GRID_CELL)))
-		const cz = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(view.z / GRID_CELL)))
+		const cz = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(view.z / GRID_CELL)))
 		return cx + cz * GRID_COLS
 	}
 

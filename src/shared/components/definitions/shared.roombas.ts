@@ -3,7 +3,8 @@ import { engine, Schemas } from "@dcl/sdk/ecs"
 
 /**
  * Every Roomba in the scene, written by the server's `RoombaManager` a few
- * times a second. Clients ease their models toward these positions.
+ * times a second. Clients ease their models toward these positions. `color`
+ * is the `POP_COLORS` index of the pops it collects.
  */
 export const SharedRoombas = engine.defineComponent(
 	'Roombas',
@@ -11,6 +12,7 @@ export const SharedRoombas = engine.defineComponent(
 		roombas: Schemas.Array(Schemas.Map({
 			id     : Schemas.Int,
 			owner  : Schemas.String,
+			color  : Schemas.Int,
 			x      : Schemas.Number,
 			z      : Schemas.Number,
 			heading: Schemas.Number,

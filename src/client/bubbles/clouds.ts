@@ -20,10 +20,11 @@ const PUFFS: { offset: Vector3, scale: Vector3 }[] = [
 	{ offset: Vector3.create(-0.8, 0.3,  2.4), scale: Vector3.create(4.8, 2.6, 4.0) },
 ]
 
-const CLOUD_Y     = BS.CLOUD_HEIGHT + 1.2
+const CLOUD_Y     = BS.FLOOR_Y + BS.CLOUD_HEIGHT + 1.2
 const EXTRA_COLOR = Color4.create(0.82, 0.86, 0.95, 1)
-const TINT        = 0.35
+const TINT        = 0.85
 const START_SCALE = 0.15
+const VENT_Y      = BS.FLOOR_Y + PS.VENT_Y
 // Clouds already unlocked when the player arrives appear in place
 const ARRIVE_MS   = 10000
 
@@ -39,7 +40,7 @@ type CloudView = {
 /**
  * Rain clouds. Each colour has a base cloud on the path `getCloudPosition`
  * gives for its index, tinted with the colour, and shown once the local
- * player has unlocked that colour. A newly unlocked cloud drops out of the
+ * player has unlocked that colour, so it reads as that pop colour. A newly unlocked cloud drops out of the
  * ceiling vent and grows as it moves onto its path; the server holds its
  * rain for the same time. Summoned clouds follow `getExtraCloudPosition`
  * for the same expiry seed the server drops under, so the extra rain falls
@@ -67,6 +68,16 @@ export namespace Clouds {
 			bases.push(view)
 		}
 		engine.addSystem(update, undefined, 'Clouds.update')
+	}
+
+
+	// MARK: getBaseCloud
+	/**
+	 * The entity a colour's base cloud moves on, for the unlock camera to
+	 * follow. Null before `init`.
+	 */
+	export function getBaseCloud(color: number): Entity | null {
+		return bases[color]?.parent ?? null
 	}
 
 
@@ -129,7 +140,7 @@ export namespace Clouds {
 		const size = START_SCALE + (1 - START_SCALE) * ease
 		transform.position = Vector3.create(
 			PS.VENT_X + (position.x - PS.VENT_X) * ease,
-			PS.VENT_Y + (CLOUD_Y - PS.VENT_Y) * ease,
+			VENT_Y + (CLOUD_Y - VENT_Y) * ease,
 			PS.VENT_Z + (position.z - PS.VENT_Z) * ease
 		)
 		transform.scale = Vector3.create(size, size, size)
@@ -161,7 +172,7 @@ export namespace Clouds {
 			Material.setPbrMaterial(entity, {
 				albedoColor      : color,
 				emissiveColor    : emissive,
-				emissiveIntensity: extra ? 0.55 : 0.35,
+				emissiveIntensity: extra ? 0.55 : 0.5,
 				roughness        : 1,
 				metallic         : 0,
 			})

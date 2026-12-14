@@ -27,6 +27,24 @@ export type RequestBubblesBankPayload = {
 }
 
 
+// MARK: RequestRoombasBuyPayload
+export type RequestRoombasBuyPayload = {
+	color: number
+}
+
+
+// MARK: RequestTanksTradePayload
+export type RequestTanksTradePayload = {
+	from: number
+}
+
+
+// MARK: RequestAbilitiesBuyPayload
+export type RequestAbilitiesBuyPayload = {
+	ability: string
+}
+
+
 // MARK: NotifyBubblesTankLaunchPayload
 export type NotifyBubblesTankLaunchPayload = {
 	userId: string

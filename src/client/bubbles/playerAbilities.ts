@@ -15,7 +15,7 @@ import { ClientMessaging } from 'src/client/clientMessaging'
 
 // MARK: Vars
 const WAVE_COLOR       = Color4.fromHexString('#bff4ffff')
-const WAVE_Y           = 0.06
+const WAVE_Y           = BS.FLOOR_Y + 0.06
 const HIDDEN_SCALE     = Vector3.create(0, 0, 0)
 const CHOICE_RETRY_MS   = 1000
 const CHOICE_GIVE_UP_MS = 8000
@@ -115,7 +115,7 @@ export namespace PlayerAbilities {
 		const bonus  = BubbleField.getReachBonus(userId)
 		const stats  = BubbleField.getLocalStats()
 
-		const options = getOfferedUpgrades(ranks)
+		const options = getOfferedUpgrades(ranks, BubbleField.localOwns('pulse'))
 			.map((upgrade, index) => ({
 				upgrade,
 				key   : CHOICE_KEYS[index] ?? '',
@@ -183,31 +183,36 @@ export namespace PlayerAbilities {
 
 	// MARK: getSlots
 	/**
-	 * Hotbar entries, in display order.
+	 * Hotbar entries, in display order: only the abilities the local
+	 * player has bought.
 	 */
 	export function getSlots(): AbilitySlot[] {
 		const now      = Date.now()
 		const left     = Math.max(0, pulseReadyAt - now)
 		const duration = Math.max(1, pulseReadyAt - lastPulseAt)
 		const mortar   = Mortar.getSlot()
-		return [
-			{
+		const slots    : AbilitySlot[] = []
+		if (BubbleField.localOwns('pulse')) {
+			slots.push({
 				id         : 'pulse',
 				key        : '',
 				label      : 'Auto pulse',
 				icon       : 'echo-ripples',
 				readiness  : left === 0 ? 1 : 1 - left / duration,
 				secondsLeft: Math.ceil(left / 1000),
-			},
-			{
+			})
+		}
+		if (BubbleField.localOwns('mortar')) {
+			slots.push({
 				id         : 'mortar',
 				key        : 'F',
 				label      : mortar.aiming ? 'Click to fire' : 'Zoop',
 				icon       : 'mortar',
 				readiness  : mortar.readiness,
 				secondsLeft: mortar.secondsLeft,
-			},
-		]
+			})
+		}
+		return slots
 	}
 
 
@@ -219,7 +224,7 @@ export namespace PlayerAbilities {
 		if (stats.jogSpeed !== appliedJog) applySpeed(stats)
 
 		// The pulse fires itself when ready, with room in the pack and a pop in reach
-		if (Date.now() >= pulseReadyAt && BubbleField.getLocalRoom() > 0 && BubbleField.anyLandedWithin(stats.pulseRadius)) {
+		if (BubbleField.localOwns('pulse') && Date.now() >= pulseReadyAt && BubbleField.getLocalRoom() > 0 && BubbleField.anyLandedWithin(stats.pulseRadius)) {
 			tryPulse()
 		}
 

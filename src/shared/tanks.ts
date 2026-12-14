@@ -1,29 +1,56 @@
 import { BubbleSettings, POP_COLORS } from 'src/shared/bubbles'
-import { RoombaSettings } from 'src/shared/gadgets'
-import { WeatherSettings, WEATHER_STANDS } from 'src/shared/weather'
 
 
 /**
- * Colour tanks: one giant canister per pop colour, spaced around the west,
- * north and east edges of the arena (the south edge has the weather stands).
- * Players carry pops in a backpack and bank them by running onto the pad of
- * the matching colour. Filling a tank launches it up its pipe: the tank
- * empties, and the player gets bonus XP. Fill levels are per player.
+ * Colour tanks: one giant pod per pop colour (`tank-pod.gltf`), evenly spaced along the
+ * north wall of the hall (the south wall has the weather stands). Players
+ * carry pops in a backpack and bank them by running onto the pad of the
+ * matching colour. Filling a tank launches it up its pipe, which leaves
+ * through the ceiling and runs north off the edge of the factory: the tank
+ * empties, and the player gets bonus XP. Fill levels are per player. Each
+ * tank has a Roomba shop beside it that sells Roombas of its colour.
  */
 export const TankSettings = {
-	RADIUS         : 2.2,
-	/** Radius of the canister's base plinth; no pop lands inside it. */
-	BASE_RADIUS    : 2.85,
-	HEIGHT         : 10,
-	/** Height of the ceiling the tank's pipe runs up to. */
+	/** Outer radius of the pod's body: its collider, and where the banking range starts. */
+	RADIUS         : 2.9,
+	/** Radius of the pod's base and feet; no pop lands inside it. */
+	BASE_RADIUS    : 3,
+	/** Height of the pod's top cap, where the pipe leaves it. */
+	HEIGHT         : 11.5,
+	/** The pod's glass section, which the fill column rises inside. */
+	GLASS_RADIUS   : 1.95,
+	GLASS_BOTTOM   : 1.9,
+	GLASS_TOP      : 9.6,
+	/** Height of the ceiling the tank's pipe runs up through, above the floor. */
 	PIPE_TOP       : 17.7,
-	/** Metres from the tank's surface within which walking onto the pad banks. */
+	/** Height of the pipe's bend above the roof, where it turns north. */
+	PIPE_BEND      : 19.6,
 	/** Extra metres the server allows for latency when checking a bank request. */
 	BANK_TOLERANCE : 3,
 	/** Pops a tank holds before it launches. */
-	CAPACITY       : 150,
+	CAPACITY       : 500,
 	/** XP for launching a full tank. */
 	LAUNCH_XP      : 400,
+} as const
+
+
+/**
+ * The tank exchange: a screen in the shop (the side room), on its west
+ * wall beside the door from the hall. It shows how many full tanks of each colour the
+ * player holds and trades `TRADE_COST` tanks of one colour for one tank
+ * of the next. Traded tanks count toward the next colour's unlock.
+ */
+export const ExchangeSettings = {
+	/** Tanks of a colour given up for one tank of the next colour. */
+	TRADE_COST : 3,
+	/** Centre of the screen's face, on the ground: the side room's west wall, north of the door. */
+	X          : 127.8,
+	Z          : 46.5,
+	WIDTH      : 13.5,
+	HEIGHT     : 5.2,
+	/** Metres from the screen within which a trade button works. */
+	RANGE      : 14,
+	TOLERANCE  : 3,
 } as const
 
 
@@ -34,16 +61,18 @@ export type TankPosition = {
 
 
 /**
- * Tank centres by `POP_COLORS` index, clockwise from the north-west. They sit
- * 7.5 m in from the walls, so each pipe clears the gantry railing above.
+ * Tank centres by `POP_COLORS` index, west to east along the north wall,
+ * 20 m apart around the hall's centre. They sit 7.5 m in from the wall, so
+ * each pipe clears the gantry railing above. The tank frame model's pipe
+ * runs north from here, so every tank must stay on this wall.
  */
 const TANK_POSITIONS: TankPosition[] = [
-	{ x: 22,   z: 56.5 },
-	{ x: 42,   z: 56.5 },
-	{ x: 56.5, z: 46   },
-	{ x: 56.5, z: 18   },
-	{ x: 7.5,  z: 18   },
-	{ x: 7.5,  z: 46   },
+	{ x: 14,  z: 56.5 },
+	{ x: 34,  z: 56.5 },
+	{ x: 54,  z: 56.5 },
+	{ x: 74,  z: 56.5 },
+	{ x: 94,  z: 56.5 },
+	{ x: 114, z: 56.5 },
 ]
 
 
@@ -54,6 +83,23 @@ const TANK_POSITIONS: TankPosition[] = [
 export function getTankPosition(colorIndex: number): TankPosition {
 	const position = TANK_POSITIONS[colorIndex] ?? TANK_POSITIONS[0]
 	return { x: position.x, z: position.z }
+}
+
+
+// MARK: isNearExchange
+/**
+ * True when (x, z) is close enough to the tank exchange screen to trade,
+ * with `extra` metres of slack.
+ */
+export function isNearExchange(
+	x    : number,
+	z    : number,
+	extra: number = 0
+): boolean {
+	const dx    = x - ExchangeSettings.X
+	const dz    = z - ExchangeSettings.Z
+	const reach = ExchangeSettings.RANGE + extra
+	return dx * dx + dz * dz <= reach * reach
 }
 
 
@@ -101,7 +147,7 @@ export function isNearTank(
 
 // MARK: avoidTanks
 /**
- * Moves a drop point that would land inside a tank or the Roomba shop to
+ * Moves a drop point that would land inside a tank to
  * just outside it, so no pop is unreachable behind a wall. Returns the
  * point unchanged otherwise.
  */
@@ -123,20 +169,6 @@ export function avoidTanks(
 		return { x: tank.x + nx * clear, z: tank.z + nz * clear }
 	}
 
-	// The Roomba shop kiosk: push out east of it
-	const half = RoombaSettings.SHOP_SIZE / 2 + BubbleSettings.BUBBLE_DIAMETER + 0.2
-	if (Math.abs(x - RoombaSettings.SHOP_X) < half && Math.abs(z - RoombaSettings.SHOP_Z) < half) {
-		return { x: RoombaSettings.SHOP_X + half, z }
-	}
-
-	// Weather stands on the south edge: push north, into the arena
-	const standX = WeatherSettings.STAND_WIDTH / 2 + BubbleSettings.BUBBLE_DIAMETER + 0.2
-	const standZ = WeatherSettings.STAND_DEPTH / 2 + BubbleSettings.BUBBLE_DIAMETER + 0.2
-	for (const stand of WEATHER_STANDS) {
-		if (Math.abs(x - stand.x) < standX && Math.abs(z - WeatherSettings.STAND_Z) < standZ) {
-			return { x, z: WeatherSettings.STAND_Z + standZ }
-		}
-	}
 	return { x, z }
 }
 

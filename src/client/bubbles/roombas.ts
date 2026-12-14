@@ -1,12 +1,12 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, engine, Entity, InputAction, Material, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { BubbleSettings as BS } from 'src/shared/bubbles'
+import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedRoombas } from 'src/shared/components/definitions/shared.roombas'
-import { DYNAPUFF_FONT } from 'src/shared/fonts'
 import { getRoombaCost, RoombaSettings as RS } from 'src/shared/gadgets'
+import { getRoombaSpot, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import type { NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
@@ -14,6 +14,7 @@ import { isSameUserId } from 'src/shared/utils/userId'
 import { userProfileCache } from 'src/shared/utils/userProfileCache'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 
@@ -23,13 +24,31 @@ type RoombaView = {
 	lid     : Entity
 	portrait: Entity
 	intake  : Entity
+	x       : number
+	z       : number
+	heading : number
+	targetX : number
+	targetZ : number
+	targetH : number
+	owner   : string
+	color   : number
+}
+
+
+type ShopView = {
+	computer : ShopComputer
+	labelText: string
+	hoverText: string
+}
+
+
+type RoombaState = {
+	id     : number
+	owner  : string
+	color  : number
 	x      : number
 	z      : number
 	heading: number
-	targetX: number
-	targetZ: number
-	targetH: number
-	owner  : string
 }
 
 
@@ -39,42 +58,40 @@ const LID_HEIGHT     = 0.06
 const PORTRAIT_SIZE  = 0.55
 const PORTRAIT_Y     = BODY_HEIGHT + LID_HEIGHT + 0.08 + PORTRAIT_SIZE / 2
 const EASE           = 8
-const TO_TANK_MS     = 900
-const TO_TANK_MAX    = 3
-const SHOP_COLOR     = Color4.fromHexString('#ffd257ff')
+const TO_OWNER_MS    = 900
+const TO_OWNER_MAX   = 6
 const BODY_COLOR     = Color4.fromHexString('#2b2f38ff')
-const OWN_COLOR      = Color4.fromHexString('#7fd8ffff')
-const OTHER_COLOR    = Color4.fromHexString('#ffffffff')
+const LOCKED_COLOR   = Color4.create(0.35, 0.37, 0.4, 1)
 const HINT_COLOR     = Color4.fromHexString('#ff4d4dff')
 
 
 /**
- * Roomba shop and Roomba models. The kiosk on the west edge sells a Roomba
- * for pops from the backpack (E on the kiosk; the server checks everything).
- * The price doubles with each Roomba the local player owns, so the kiosk's
- * label and hover text show their own next price. Roombas follow `SharedRoombas`, easing toward each update.
- * When one picks pops up they fly into it, and for the local player's own
- * Roombas a few then fly on into the matching tanks.
+ * Roomba shops and Roomba models. A computer per colour on the shop's east
+ * wall sells Roombas of that colour for pops from the backpack (click it; the
+ * server checks everything), once the colour is unlocked. The price
+ * doubles with each Roomba the local player owns, of any colour, so every
+ * computer shows their own next price. Each Roomba's lid glows in its colour.
+ * Roombas follow `SharedRoombas`, easing toward each update. When one picks
+ * pops up they fly into it, and for the local player's own Roombas a few
+ * then fly on to the player, since they land in the backpack.
  */
 export namespace Roombas {
 
 	const views    = new Map<number, RoombaView>()
-	let latest     : { id: number, owner: string, x: number, z: number, heading: number }[] = []
-	let kiosk      : Entity | null = null
-	let shopLabel  : Entity | null = null
-	let shownOwned = -1
+	const shops    : ShopView[] = []
+	let latest     : RoombaState[] = []
 	let didInit    = false
 
 
 	// MARK: init
 	/**
-	 * Builds the shop kiosk, follows `SharedRoombas` and starts the system.
+	 * Builds the shop computers, follows `SharedRoombas` and starts the system.
 	 */
 	export function init(): void {
 		if (didInit) return
 		didInit = true
 
-		createShop()
+		for (let color = 0; color < POP_COLORS.length; color++) shops.push(createShop(color))
 		ComponentStore.onChange(SharedRoombas, (data) => {
 			latest = (data?.roombas ?? []).map((roomba) => ({ ...roomba }))
 		})
@@ -84,7 +101,7 @@ export namespace Roombas {
 
 	// MARK: getOwnedCount
 	/**
-	 * How many Roombas the local player owns.
+	 * How many Roombas the local player owns, of every colour.
 	 */
 	export function getOwnedCount(): number {
 		const userId = getPlayer()?.userId
@@ -106,40 +123,30 @@ export namespace Roombas {
 	// MARK: handleCollect
 	/**
 	 * A Roomba took pops: they fly into it, and for the local player's own
-	 * Roomba a few fly on to the matching tanks.
+	 * Roomba a few fly on to the player.
 	 */
 	export function handleCollect(data: NotifyRoombasCollectPayload): void {
-		const view     = views.get(data.roombaId)
-		const perColor = new Map<number, number>()
-		for (const id of data.ids) {
-			const color = BubbleField.getColorOf(id)
-			if (color >= 0) perColor.set(color, (perColor.get(color) ?? 0) + 1)
-		}
-
+		const view = views.get(data.roombaId)
 		BubbleField.handleRoombaCollect(data, view?.intake ?? null)
 		if (!view || !isSameUserId(view.owner, getPlayer()?.userId)) return
 
+		const count = Math.min(data.ids.length, TO_OWNER_MAX)
 		timers.setTimeout(() => {
-			for (const [color, count] of perColor) {
-				const mouth = Tanks.getMouth(color)
-				if (mouth === null) continue
-				BubbleField.launchFlights(color, view.x, BODY_HEIGHT + 0.2, view.z, mouth, Math.min(count, TO_TANK_MAX), 300, TO_TANK_MS, false, 0.3)
-			}
+			BubbleField.launchFlights(view.color, view.x, BS.FLOOR_Y + BODY_HEIGHT + 0.2, view.z, engine.PlayerEntity, count, 300, TO_OWNER_MS, false, 0.3)
 		}, 350)
 	}
 
 
 	// MARK: update
 	function update(dt: number): void {
-		const seen  = new Set<number>()
-		const owned = getOwnedCount()
-		if (owned !== shownOwned) updateShop(owned)
+		updateShops()
 
+		const seen = new Set<number>()
 		for (const roomba of latest) {
 			seen.add(roomba.id)
 			let view = views.get(roomba.id)
 			if (!view) {
-				view = createRoomba(roomba.owner, roomba.x, roomba.z)
+				view = createRoomba(roomba.owner, roomba.color, roomba.x, roomba.z)
 				views.set(roomba.id, view)
 			}
 			view.targetX = roomba.x
@@ -176,36 +183,37 @@ export namespace Roombas {
 
 		const rotation = Quaternion.fromEulerDegrees(0, (view.heading * 180) / Math.PI, 0)
 		const body     = Transform.getMutable(view.body)
-		body.position  = Vector3.create(view.x, BODY_HEIGHT / 2, view.z)
+		body.position  = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT / 2, view.z)
 		body.rotation  = rotation
 
 		const lid      = Transform.getMutable(view.lid)
-		lid.position   = Vector3.create(view.x, BODY_HEIGHT + LID_HEIGHT / 2, view.z)
+		lid.position   = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT + LID_HEIGHT / 2, view.z)
 
 		// Billboard owns the portrait's rotation, so only the position is copied
-		Transform.getMutable(view.portrait).position = Vector3.create(view.x, PORTRAIT_Y, view.z)
+		Transform.getMutable(view.portrait).position = Vector3.create(view.x, BS.FLOOR_Y + PORTRAIT_Y, view.z)
 
 		// Flights aim ZOOM_TARGET_LIFT above their target
-		Transform.getMutable(view.intake).position = Vector3.create(view.x, BODY_HEIGHT - BS.ZOOM_TARGET_LIFT, view.z)
+		Transform.getMutable(view.intake).position = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT - BS.ZOOM_TARGET_LIFT, view.z)
 	}
 
 
 	// MARK: createRoomba
 	function createRoomba(
 		owner: string,
+		color: number,
 		x    : number,
 		z    : number
 	): RoombaView {
-		const own    = isSameUserId(owner, getPlayer()?.userId)
-		const accent = own ? OWN_COLOR : OTHER_COLOR
+		const accent = popColor(color)
 
 		const body = engine.addEntity()
-		Transform.create(body, { position: Vector3.create(x, BODY_HEIGHT / 2, z), scale: Vector3.create(RS.SIZE, BODY_HEIGHT, RS.SIZE) })
+		Transform.create(body, { position: Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT / 2, z), scale: Vector3.create(RS.SIZE, BODY_HEIGHT, RS.SIZE) })
 		MeshRenderer.setBox(body)
 		Material.setPbrMaterial(body, { albedoColor: BODY_COLOR, metallic: 0.4, roughness: 0.4, castShadows: false })
 
+		// The lid glows in the colour of the pops this Roomba collects
 		const lid = engine.addEntity()
-		Transform.create(lid, { position: Vector3.create(x, BODY_HEIGHT + LID_HEIGHT / 2, z), scale: Vector3.create(RS.SIZE * 0.6, LID_HEIGHT, RS.SIZE * 0.6) })
+		Transform.create(lid, { position: Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT + LID_HEIGHT / 2, z), scale: Vector3.create(RS.SIZE * 0.6, LID_HEIGHT, RS.SIZE * 0.6) })
 		MeshRenderer.setCylinder(lid, 0.5, 0.5)
 		Material.setPbrMaterial(lid, {
 			albedoColor      : accent,
@@ -216,7 +224,7 @@ export namespace Roombas {
 
 		const portrait = engine.addEntity()
 		Transform.create(portrait, {
-			position: Vector3.create(x, PORTRAIT_Y, z),
+			position: Vector3.create(x, BS.FLOOR_Y + PORTRAIT_Y, z),
 			scale   : Vector3.create(PORTRAIT_SIZE, PORTRAIT_SIZE, 1),
 		})
 		MeshRenderer.setPlane(portrait)
@@ -230,9 +238,9 @@ export namespace Roombas {
 		userProfileCache.whenAvatarUrlAvailable(owner, () => applyPortrait(portrait, owner))
 
 		const intake = engine.addEntity()
-		Transform.create(intake, { position: Vector3.create(x, BODY_HEIGHT - BS.ZOOM_TARGET_LIFT, z) })
+		Transform.create(intake, { position: Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT - BS.ZOOM_TARGET_LIFT, z) })
 
-		return { body, lid, portrait, intake, x, z, heading: 0, targetX: x, targetZ: z, targetH: 0, owner }
+		return { body, lid, portrait, intake, x, z, heading: 0, targetX: x, targetZ: z, targetH: 0, owner, color }
 	}
 
 
@@ -250,83 +258,94 @@ export namespace Roombas {
 		if (!url) return
 
 		Material.setPbrMaterial(portrait, {
-			texture         : Material.Texture.Common({ src: url }),
-			emissiveTexture : Material.Texture.Common({ src: url }),
+			texture          : Material.Texture.Common({ src: url }),
+			emissiveTexture  : Material.Texture.Common({ src: url }),
 			emissiveIntensity: 0.65,
-			emissiveColor   : Color3.White(),
-			albedoColor     : Color4.White(),
-			roughness       : 1,
-			metallic        : 0,
-			castShadows     : false,
+			emissiveColor    : Color3.White(),
+			albedoColor      : Color4.White(),
+			roughness        : 1,
+			metallic         : 0,
+			castShadows      : false,
 		})
 	}
 
 
 	// MARK: createShop
-	/** The kiosk: a glowing crate with a label; E on it buys a Roomba. */
-	function createShop(): void {
-		const size = RS.SHOP_SIZE
-		kiosk      = engine.addEntity()
-		Transform.create(kiosk, {
-			position: Vector3.create(RS.SHOP_X, size / 2, RS.SHOP_Z),
-			scale   : Vector3.create(size, size, size),
-		})
-		MeshRenderer.setBox(kiosk)
-		MeshCollider.setBox(kiosk, [ColliderLayer.CL_PHYSICS, ColliderLayer.CL_POINTER])
-		Material.setPbrMaterial(kiosk, {
-			albedoColor      : SHOP_COLOR,
-			emissiveColor    : Color3.create(SHOP_COLOR.r, SHOP_COLOR.g, SHOP_COLOR.b),
-			emissiveIntensity: 0.4,
-			metallic         : 0.2,
-			roughness        : 0.5,
-		})
-
-		shopLabel = engine.addEntity()
-		Transform.create(shopLabel, { position: Vector3.create(RS.SHOP_X, size + 1.1, RS.SHOP_Z) })
-		TextShape.create(shopLabel, {
-			text        : 'ROOMBA SHOP',
-			fontSize    : 4,
-			textColor   : SHOP_COLOR,
-			outlineWidth: 0.2,
-			outlineColor: Color3.Black(),
-			font        : Font.F_SANS_SERIF,
-			fontSrc     : DYNAPUFF_FONT,
-		})
-		Billboard.create(shopLabel, { billboardMode: BillboardMode.BM_Y })
-		updateShop(0)
+	/**
+	 * A colour's Roomba computer on the shop's east wall, its screen lit in
+	 * the colour, with a label; clicking it buys.
+	 */
+	function createShop(color: number): ShopView {
+		return { computer: createShopComputer(getRoombaSpot(color), popColor(color)), labelText: '', hoverText: '' }
 	}
 
 
-	// MARK: updateShop
-	/** Shows the local player's next price (or sold out) on the kiosk. */
-	function updateShop(owned: number): void {
-		if (kiosk === null || shopLabel === null) return
-		shownOwned = owned
+	// MARK: updateShops
+	/**
+	 * Shows the local player's next price on each unlocked colour's computer,
+	 * and greys out the locked ones. Writes only on change.
+	 */
+	function updateShops(): void {
+		const owned    = getOwnedCount()
+		const unlocked = BubbleField.getLocalUnlocked()
+		const soldOut  = owned >= RS.MAX_PER_PLAYER
+		const cost     = getRoombaCost(owned)
 
-		const soldOut = owned >= RS.MAX_PER_PLAYER
-		const cost    = getRoombaCost(owned)
-		TextShape.getMutable(shopLabel).text = soldOut
-			? `ROOMBA SHOP\n${owned} / ${RS.MAX_PER_PLAYER} owned`
-			: `ROOMBA SHOP\n${cost} pops  (${owned} / ${RS.MAX_PER_PLAYER})`
+		shops.forEach((shop, color) => {
+			const name   = POP_COLORS[color].name.toUpperCase()
+			const locked = color >= unlocked
+			const text   = locked
+				? `${name} ROOMBA\nLOCKED`
+				: soldOut
+					? `${name} ROOMBA\n${owned} / ${RS.MAX_PER_PLAYER} owned`
+					: `${name} ROOMBA\n${cost} pops`
+			if (text === shop.labelText) return
 
-		pointerEventsSystem.onPointerDown(
-			{
-				entity: kiosk,
-				opts  : {
-					button      : InputAction.IA_PRIMARY,
-					hoverText   : soldOut ? 'You own every Roomba' : `Buy a Roomba (${cost} pops)`,
-					maxDistance : RS.SHOP_RANGE,
-					showFeedback: true,
+			const wasLocked = shop.labelText === '' || shop.labelText.endsWith('LOCKED')
+			shop.labelText = text
+			TextShape.getMutable(shop.computer.label).text = text
+			if (wasLocked !== locked || shop.hoverText === '') applyShopLook(shop, color, locked)
+
+			const hover = locked
+				? `Unlock ${POP_COLORS[color].name.toLowerCase()} first`
+				: soldOut ? 'You own every Roomba' : `Buy a ${POP_COLORS[color].name.toLowerCase()} Roomba (${cost} pops)`
+			if (hover === shop.hoverText) return
+			shop.hoverText = hover
+			pointerEventsSystem.onPointerDown(
+				{
+					entity: shop.computer.model,
+					opts  : {
+						button      : InputAction.IA_PRIMARY,
+						hoverText   : hover,
+						maxDistance : ShopSettings.RANGE,
+						showFeedback: true,
+					},
 				},
-			},
-			() => tryBuy()
-		)
+				() => tryBuy(color)
+			)
+		})
+	}
+
+
+	// MARK: applyShopLook
+	/** Lights a Roomba computer's screen in its colour, or dim grey while the colour is locked. */
+	function applyShopLook(
+		shop  : ShopView,
+		color : number,
+		locked: boolean
+	): void {
+		setComputerScreenColor(shop.computer, locked ? LOCKED_COLOR : popColor(color), locked ? 0.05 : 1.2)
 	}
 
 
 	// MARK: tryBuy
-	/** Asks the server for a Roomba, or explains why not. */
-	function tryBuy(): void {
+	/** Asks the server for a Roomba of `color`, or explains why not. */
+	function tryBuy(color: number): void {
+		const name = POP_COLORS[color].name
+		if (color >= BubbleField.getLocalUnlocked()) {
+			Tanks.showHint(`Unlock ${name.toLowerCase()} before buying its Roomba`, HINT_COLOR)
+			return
+		}
 		if (getOwnedCount() >= RS.MAX_PER_PLAYER) {
 			Tanks.showHint(`You already have ${RS.MAX_PER_PLAYER} Roombas`, HINT_COLOR)
 			return
@@ -339,7 +358,13 @@ export namespace Roombas {
 			return
 		}
 
-		ClientMessaging.requestRoombasBuy()
-		Tanks.showHint('Roomba bought!', SHOP_COLOR)
+		ClientMessaging.requestRoombasBuy(color)
+		Tanks.showHint(`${name} Roomba bought!`, popColor(color))
+	}
+
+
+	// MARK: popColor
+	function popColor(color: number): Color4 {
+		return Color4.fromHexString(`${POP_COLORS[color % POP_COLORS.length].hex}ff`)
 	}
 }

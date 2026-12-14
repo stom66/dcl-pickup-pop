@@ -19,7 +19,10 @@ export const PlayerBubbleStats = engine.defineComponent(
 		pulseCooldownRank : Schemas.Int,
 		backpackRank      : Schemas.Int,
 		depositRangeRank  : Schemas.Int,
-		/** Ranks bought at the Zoop stand. Each one shortens the Zoop (mortar) cooldown. */
+		/** Abilities bought at the ability shop; see `AbilitySettings`. */
+		ownsPulse         : Schemas.Boolean,
+		ownsMortar        : Schemas.Boolean,
+		/** Ranks bought at the Zoop shop computer. Each one shortens the Zoop (mortar) cooldown. */
 		mortarCooldownRank: Schemas.Int,
 		/** Pops in the backpack now, per `POP_COLORS` index. */
 		carried           : Schemas.Array(Schemas.Int),
@@ -31,9 +34,7 @@ export const PlayerBubbleStats = engine.defineComponent(
 		popsByColor       : Schemas.Array(Schemas.Int),
 		/** Colours this player has unlocked, from the first; see `src/shared/progression.ts`. */
 		unlockedColors    : Schemas.Int,
-		/** Pops paid so far toward unlocking the next colour. */
-		unlockPaid        : Schemas.Int,
-		/** Tanks launched, per `POP_COLORS` index. */
+		/** Full tanks held, per `POP_COLORS` index: launches, changed by trades at the tank exchange. */
 		launchesByColor   : Schemas.Array(Schemas.Int),
 	}
 )

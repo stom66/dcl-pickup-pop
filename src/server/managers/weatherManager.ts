@@ -2,6 +2,7 @@ import { engine } from "@dcl/sdk/ecs"
 
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
+import { ShopSettings } from "src/shared/shop"
 import { getExtraCloudCost, isNearStand, WeatherSettings as WS } from "src/shared/weather"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
@@ -16,10 +17,9 @@ type WeatherState = {
 
 
 /**
- * Server owner of `SharedWeather`. Two of the south-edge stands pay with
- * pops from the backpack for a shared rain boost and a shared extra cloud.
- * The third, the Zoop stand, belongs to `BubbleManager.upgradeMortar`,
- * which owns the player's cooldown rank.
+ * Server owner of `SharedWeather`. The shop's two weather computers pay
+ * with pops from the backpack for a shared rain boost and a shared extra
+ * cloud.
  */
 export namespace WeatherManager {
 
@@ -119,7 +119,7 @@ export namespace WeatherManager {
 		id    : 'boost' | 'cloud'
 	): boolean {
 		const position = findPlayerPosition(userId)
-		if (position !== null && !isNearStand(id, position.x, position.z, WS.STAND_TOLERANCE)) {
+		if (position !== null && !isNearStand(id, position.x, position.z, ShopSettings.TOLERANCE)) {
 			console.log('WeatherManager: near: rejected, too far from', id, userId)
 			return false
 		}

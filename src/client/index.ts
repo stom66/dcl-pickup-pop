@@ -7,6 +7,8 @@ import { GameSettings } from 'src/shared/settings'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
+import { AbilityShop } from 'src/client/bubbles/abilityShop'
+import { BankArrows } from 'src/client/bubbles/bankArrows'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Clouds } from 'src/client/bubbles/clouds'
 import { FrameRate } from 'src/client/bubbles/frameRate'
@@ -15,6 +17,8 @@ import { PickupRings } from 'src/client/bubbles/pickupRings'
 import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Roombas } from 'src/client/bubbles/roombas'
+import { ShopSigns } from 'src/client/bubbles/shopSigns'
+import { TankExchange } from 'src/client/bubbles/tankExchange'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { Vacuums } from 'src/client/bubbles/vacuums'
 import { WeatherStands } from 'src/client/bubbles/weatherStands'
@@ -113,6 +117,10 @@ export async function initClient() {
 		Roombas.init()
 		Vacuums.init()
 		WeatherStands.init()
+		AbilityShop.init()
+		ShopSigns.init()
+		TankExchange.init()
+		BankArrows.init()
 		onGameLoaded()
 	})
 

@@ -86,13 +86,14 @@ export namespace PlayerProgressManager {
 			pulseCooldownRank : state.pulseCooldownRank,
 			backpackRank      : state.backpackRank,
 			depositRangeRank  : state.depositRangeRank,
+			ownsPulse         : state.ownsPulse,
+			ownsMortar        : state.ownsMortar,
 			mortarCooldownRank: state.mortarCooldownRank,
 			carried           : state.carried,
 			tankFill          : state.tankFill,
 			tanksLaunched     : state.tanksLaunched,
 			popsByColor       : state.popsByColor,
 			unlockedColors    : state.unlockedColors,
-			unlockPaid        : state.unlockPaid,
 			launchesByColor   : state.launchesByColor,
 		}, userId)
 		ScoreBoard.setScore(userId, state.score)
@@ -105,28 +106,29 @@ export namespace PlayerProgressManager {
 	 * when the player entity is gone.
 	 */
 	function readLive(
-		userId     : string,
-		roombaCount: number
+		userId : string,
+		roombas: number[]
 	): PlayerProgressState | null {
 		const stats = ComponentStore.getOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return null
 
 		return normalizePlayerProgress({
 			score             : ScoreBoard.getScore(userId),
-			roombaCount,
+			roombasByColor    : roombas,
 			reachRank         : stats.reachRank,
 			speedRank         : stats.speedRank,
 			pulseRadiusRank   : stats.pulseRadiusRank,
 			pulseCooldownRank : stats.pulseCooldownRank,
 			backpackRank      : stats.backpackRank,
 			depositRangeRank  : stats.depositRangeRank,
+			ownsPulse         : stats.ownsPulse,
+			ownsMortar        : stats.ownsMortar,
 			mortarCooldownRank: stats.mortarCooldownRank,
 			carried           : stats.carried,
 			tankFill          : stats.tankFill,
 			tanksLaunched     : stats.tanksLaunched,
 			popsByColor       : stats.popsByColor,
 			unlockedColors    : stats.unlockedColors,
-			unlockPaid        : stats.unlockPaid,
 			launchesByColor   : stats.launchesByColor,
 		})
 	}
@@ -135,7 +137,7 @@ export namespace PlayerProgressManager {
 	// MARK: notifyReady
 	function notifyReady(userId: string): void {
 		const state = sessions.get(normalizeUserId(userId))?.backed.get()
-		console.log('PlayerProgressManager: notifyReady:', userId, 'score', state?.score ?? 0, 'roombas', state?.roombaCount ?? 0)
+		console.log('PlayerProgressManager: notifyReady:', userId, 'score', state?.score ?? 0, 'roombas', state?.roombasByColor ?? [])
 		onReady?.(userId)
 	}
 
@@ -199,18 +201,18 @@ export namespace PlayerProgressManager {
 
 	// MARK: capture
 	/**
-	 * Copies the live score, stats and Roomba count into memory when they
-	 * differ from the last copy. `roombaCount` is read at copy time.
+	 * Copies the live score, stats and Roombas into memory when they differ
+	 * from the last copy. `roombas` (owned per colour) is read at copy time.
 	 */
 	async function capture(
-		userId     : string,
-		roombaCount: () => number
+		userId : string,
+		roombas: () => number[]
 	): Promise<void> {
 		const session = sessions.get(normalizeUserId(userId))
 		if (!session?.backed.isLoaded()) return
 
 		await session.backed.updateAsync(async (current) => {
-			const live = readLive(userId, roombaCount())
+			const live = readLive(userId, roombas())
 			if (live === null) {
 				console.error('PlayerProgressManager: capture: no player entity, leaving stored progress unchanged', userId)
 				return current
@@ -226,13 +228,13 @@ export namespace PlayerProgressManager {
 	 * Writes the player's progress to storage if it changed.
 	 */
 	export async function persist(
-		userId     : string,
-		roombaCount: () => number
+		userId : string,
+		roombas: () => number[]
 	): Promise<void> {
 		const session = sessions.get(normalizeUserId(userId))
 		if (!session) return
 
-		await capture(userId, roombaCount)
+		await capture(userId, roombas)
 		await session.backed.persist()
 	}
 
@@ -242,14 +244,14 @@ export namespace PlayerProgressManager {
 	 * Writes the player's progress and stops tracking them.
 	 */
 	export async function sessionEnd(
-		userId     : string,
-		roombaCount: () => number
+		userId : string,
+		roombas: () => number[]
 	): Promise<void> {
 		const key     = normalizeUserId(userId)
 		const session = sessions.get(key)
 		if (!session) return
 
-		await persist(userId, roombaCount)
+		await persist(userId, roombas)
 		if (sessions.get(key) === session) sessions.delete(key)
 	}
 }

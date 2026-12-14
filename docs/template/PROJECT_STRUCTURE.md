@@ -204,8 +204,8 @@ The game for this scene. Rules and tuning live in
   local or remote, flies to the collector before it pops (`startZoom` is the only way
   a bubble leaves the field, apart from Clear).
 - Upgrades ([`src/shared/upgrades.ts`](../../src/shared/upgrades.ts)): each level
-  gives one point, spent on reach, speed, pulse radius, pulse cooldown, backpack or
-  deposit range (how far from a tank walking onto the pad banks; the server checks the same). Ranks live
+  gives one point, spent on reach, speed, pulse radius, pulse cooldown (offered only
+  once Auto pulse is bought), backpack or deposit range (how far from a tank walking onto the pad banks; the server checks the same). Ranks live
   in `PlayerBubbleStats` (players group), written only by
   `BubbleManager.chooseUpgrade` after `REQUEST_PLAYER_UPGRADE_CHOOSE`, which checks
   unspent points and the rank cap. A retried click carries the same `token`, so it
@@ -215,8 +215,8 @@ The game for this scene. Rules and tuning live in
   click pick one. The client sends the pick again until the rank changes, so a
   dropped message does not swallow it.
 - Progress ([`src/shared/playerProgress.ts`](../../src/shared/playerProgress.ts)): score, upgrade ranks,
-  backpack, tank fill, colour tallies, tanks launched, mortar rank and Roomba count
-  are saved per player (`PlayerProgressManager`, storage key `playerProgress`) when a
+  abilities bought, backpack, tank fill, colour tallies, tanks held, mortar rank and
+  Roombas per colour are saved per player (`PlayerProgressManager`, storage key `playerProgress`) when a
   round ends and when the player leaves, and restored on the next visit. The debug
   reach bonus is not saved. Pickups, deposits and upgrade picks wait until that
   load finishes, so a slow read cannot be saved back as a reset.
@@ -229,27 +229,46 @@ The game for this scene. Rules and tuning live in
   Every player wears a vacuum on the hip ([`vacuums.ts`](../../src/client/bubbles/vacuums.ts),
   `AvatarAttach`). Only the local player's has a particle emitter: a floor cone with
   negative speed, so particles converge on the nozzle while the pack count rises. Walking
-  onto a colour's pad (one canister per colour, two each on the west, north and east
-  edges; the frame is `assets/gltf/factory/tank-frame.gltf`) sends
+  onto a colour's pad (one pod per colour, 20 m apart along the north wall; the
+  model is `assets/gltf/factory/tank-pod.gltf`, Props_Pod without its glass plus the
+  roof pipe, turned 180 degrees so its pipe leaves through the ceiling and runs north
+  off the factory; code adds the tinted glass and fill column inside its window,
+  `GLASS_*` in `TankSettings`, and an invisible collider) sends
   `REQUEST_BUBBLES_BANK`; `BubbleManager.bank` checks the distance and moves that
-  colour into `tankFill`, and every `CAPACITY`
+  colour into `tankFill`, and every `CAPACITY` (500)
   banked launches the tank for `LAUNCH_XP` bonus score and a
   `NOTIFY_BUBBLES_TANK_LAUNCH`. The client ([`tanks.ts`](../../src/client/bubbles/tanks.ts))
   shows the local fill, flies banked pops into the tank, and on launch drains the column
-  up the pipe while pops fly into the ceiling. Tanks are built in code (not the
+  up the pipe while pops fly to the pipe's bend above the roof. Each tank's name and
+  fill label floats in front of it, toward the middle of the hall. Tanks are built in code (not the
   composite) because the server uses their positions. Score is XP: one per pop plus
-  launch bonuses.
+  launch bonuses. While a player has only red and a full backpack,
+  [`bankArrows.ts`](../../src/client/bubbles/bankArrows.ts) draws a trail of Font Awesome
+  chevrons on the floor to the red tank (the Kaiju scene's guidance trail) and the
+  banner tells them to bank.
+- Tank exchange (`ExchangeSettings` in `tanks.ts`,
+  [`tankExchange.ts`](../../src/client/bubbles/tankExchange.ts)): a screen on the
+  shop's west wall, north of the door from the hall, shows the local player's full tanks per colour
+  (`launchesByColor`, which counts tanks held: launches minus trades). A button between
+  two colours sends `REQUEST_TANKS_TRADE`; `BubbleManager.tradeTanks` checks the
+  distance, that the next colour is unlocked and that the player holds `TRADE_COST` (3),
+  then swaps them for one tank of the next colour, which counts toward its unlock.
 - Colour progression ([`src/shared/progression.ts`](../../src/shared/progression.ts)):
   a player starts with red only. The objective panel
   ([`ui.objectives.tsx`](../../src/client/ui/layouts/ui.objectives.tsx)) asks them to
-  launch `TANKS_PER_STAGE` tanks of their newest colour; then standing on the next,
-  locked tank pays backpack pops of any colour into its unlock (250, then doubling),
-  through the same `REQUEST_BUBBLES_BANK`. `PlayerBubbleStats` holds `unlockedColors`,
-  `unlockPaid` and `launchesByColor`, saved with the rest of the progress. The pop's
+  launch `TANKS_PER_STAGE` tanks of their newest colour; the launch that completes
+  them unlocks the next colour (`getEarnedUnlocks`, applied by
+  `BubbleManager.applyEarnedUnlocks` after a launch or trade, and on load). An unlock bar in front of the next locked
+  tank shows the tanks sent. `PlayerBubbleStats` holds `unlockedColors` and
+  `launchesByColor`, saved with the rest of the progress. The pop's
   colour is packed into its position (`packPosition`), and each colour rains from its own
   cloud. The server rains every colour that a present player has unlocked, at a total
   rate that grows by half the base per extra colour; a new colour waits
-  `CLOUD_EMERGE_MS` while its cloud drops out of the ceiling vent. Each client shows,
+  `CLOUD_EMERGE_MS` while its cloud drops out of the ceiling vent. The unlocking player's
+  view cuts to a `VirtualCamera` below the vent that follows the new cloud, with their
+  movement frozen, and returns by itself
+  ([`unlockCamera.ts`](../../src/client/bubbles/unlockCamera.ts)). Clouds are tinted
+  strongly with their pop colour. Each client shows,
   and each player may collect (pickups, Zoop, pulse, Roombas), only their own unlocked
   colours.
 - Mortar and Roombas ([`src/shared/gadgets.ts`](../../src/shared/gadgets.ts)). Mortar,
@@ -257,27 +276,47 @@ The game for this scene. Rules and tuning live in
   ([`mortar.ts`](../../src/client/bubbles/mortar.ts)): F aims a blast circle where the
   camera meets the ground, left click fires, and on landing the blast's pops fly to the
   shooter through `REQUEST_BUBBLES_MORTAR`. `BubbleManager.collect` (kind `mortar`)
-  checks the cooldown (20 s, minus 3 s per rank bought at the mortar stand), the range
+  checks that the player owns Zoop, the cooldown (20 s, minus 3 s per rank bought at the Zoop shop computer), the range
   to the blast and each pop's distance from it.
-  Roombas: E on the shop kiosk (west edge) sends `REQUEST_ROOMBAS_BUY`. The first costs
-  100 pops and each one after costs double, up to 6.
+  Roombas have a colour and collect only pops of it. Clicking a colour's computer on
+  the shop's east wall (`getRoombaSpot`), whose screen glows in that colour, sends
+  `REQUEST_ROOMBAS_BUY` with that colour, once it is unlocked; the Roomba starts in
+  front of that colour's tank. The first costs 100 pops and each one after costs double, up to 6 of
+  any colours.
   [`roombaManager.ts`](../../src/server/managers/roombaManager.ts) takes the cost from the
   backpack (`BubbleManager.spendCarried`), simulates each Roomba, writes positions to
-  `SharedRoombas`, and has `BubbleManager.collectForRoomba` bank its pickups straight into
-  the owner's tanks (`NOTIFY_ROOMBAS_COLLECT`). The server keeps a grid of pops for these
-  searches. [`roombas.ts`](../../src/client/bubbles/roombas.ts) draws the kiosk, the Roombas,
-  and each owner's face snapshot on a billboard above the lid.
+  `SharedRoombas`, and has `BubbleManager.collectForRoomba` put its pickups in the
+  owner's backpack, up to the free space (`NOTIFY_ROOMBAS_COLLECT`); with a full pack it
+  wanders. The server keeps a grid of pops for these searches.
+  [`roombas.ts`](../../src/client/bubbles/roombas.ts) draws the Roomba computers, the Roombas with
+  a lid in their colour, each owner's face snapshot on a billboard above the lid, and
+  flies the owner's pickups on from the Roomba to them.
 - Weather ([`src/shared/weather.ts`](../../src/shared/weather.ts)): the top HUD icon follows
-  the live fall rate. Three stands on the south edge (opposite the tanks) take pops from
+  the live fall rate. Two computers on the shop's south wall take pops from
   the backpack. Boost (`REQUEST_WEATHER_BOOST`) doubles the rain for 30 s and then waits
   out a shared 60 s cooldown that starts when the boost ends, for 150 pops. An extra cloud (`REQUEST_WEATHER_CLOUD`)
   lasts 5 minutes and costs a quarter of the pops that one cloud emits at the base rate.
-  The Zoop stand (`REQUEST_MORTAR_UPGRADE`) buys the next cooldown rank (100 pops,
-  doubling). [`weatherManager.ts`](../../src/server/managers/weatherManager.ts) owns
-  `SharedWeather`. The Zoop stand goes to `BubbleManager.upgradeMortar`, which owns
+  The abilities are on the shop's north wall
+  ([`abilityShop.ts`](../../src/client/bubbles/abilityShop.ts)): one computer each for Auto pulse (800 pops) and
+  Zoop (3,200) once each through `REQUEST_ABILITIES_BUY`
+  (`BubbleManager.buyAbility`, flags `ownsPulse` and `ownsMortar` on
+  `PlayerBubbleStats`); a new player has neither, and the hotbar shows only what they
+  own. Once Zoop is owned its computer (`REQUEST_MORTAR_UPGRADE`) buys the next cooldown
+  rank (100 pops, doubling). [`weatherManager.ts`](../../src/server/managers/weatherManager.ts) owns
+  `SharedWeather`. The Zoop computer goes to `BubbleManager.upgradeMortar`, which owns
   the mortar rank on `PlayerBubbleStats`. Server range checks share
   [`findPlayerPosition`](../../src/server/utils/playerPosition.ts).
-- The pulse fires itself when off cooldown, with room in the pack and a pop in reach.
+- The shop ([`src/shared/shop.ts`](../../src/shared/shop.ts)) is the side room, through
+  the door at the east end of the hall, under a "SHOP" sign. Everything for sale is a
+  small computer against a wall: abilities on the left (north) wall as you walk in,
+  a Roomba computer per colour on the far (east) wall, weather on the right (south)
+  wall, and the tank exchange screen on the west wall beside the door. `ABILITY_SPOTS`,
+  `ROOMBA_SPOTS` and `WEATHER_SPOTS` place them between the wall columns; the server
+  range checks use the same spots (`isNearShopSpot`). `SHOP_SIGNS` holds the door sign
+  and a heading over each wall ([`shopSigns.ts`](../../src/client/bubbles/shopSigns.ts)).
+  [`computerScreen.ts`](../../src/client/bubbles/computerScreen.ts) places
+  `computer-screen.gltf` with a recolourable screen plate and a billboard label.
+- Auto pulse, once bought, fires itself when off cooldown, with room in the pack and a pop in reach.
   Each level-up offers three upgrades (`getOfferedUpgrades`), picked with keys 1-3. The
   first three offers always include Backpack while it can still rank up.
 - Pickup flight (`getFlightPoint` in `bubbleField.ts`): a pop hops to about head
@@ -293,11 +332,22 @@ The game for this scene. Rules and tuning live in
 - Factory set ([`assets/gltf/factory/`](../../assets/gltf/factory)): static models placed in
   `main.composite`, built in `assets/blends/popop-scene.blend` from linked parts in
   `assets/blends/quaternius-scifi.blend` (Quaternius Ultimate Modular Sci-fi, CC0, at 2x
-  scale). The arena keeps its 0-64 m play area under a glass ceiling at 17.7 m, with the
-  cloud vent hanging from its centre. The side room (x 63-95, z 8-56) fills the fifth and
-  sixth parcel columns and holds the stair tower, and the observation gantry rings the
-  arena at 13.3 m, above the clouds, so pops never fall through it. Walking collision comes from
-  `factory-colliders.gltf` (simple boxes and ramps); the visual models have no colliders.
+  scale). The scene is 10x4 parcels with its base at `-4,0`. The hall's play area is
+  x 0-128, z 0-64 (`ARENA_SIZE_X`, `ARENA_SIZE_Z`) under a glass ceiling, with the cloud
+  vent hanging from its centre (64, 32). The side room (x 127-159, z 8-56) fills the last
+  two parcel columns and holds the stair tower, and the observation gantry rings the
+  hall at 13.3 m, above the clouds, so pops never fall through it. In Blender the hall
+  runs from x -64 to 64; the composite places every factory entity at (64, 0.5, 0) with
+  a 180-degree turn, so scene x = Blender x + 64 and scene z = Blender y. The 0.5 m lift
+  keeps the floor above the landscape terrain, and everything on the ground in code
+  sits on `BubbleSettings.FLOOR_Y`. Each colour's cloud sweeps most of the hall's
+  length (`CLOUD_PATHS`). Walking collision comes from
+  `factory-colliders.gltf` (simple boxes and ramps, hand-made in Blender: delete a
+  prop's box there when you delete the prop); the visual models have no colliders.
+  The exporter
+  ([`export-merged-collections-to-gltf.py`](../../scripts/blender/export-merged-collections-to-gltf.py))
+  writes every material single-sided, so walls must face into the rooms; only
+  `tank-pod.gltf` stays double-sided.
 
 ## Included template systems
 

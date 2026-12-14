@@ -107,26 +107,16 @@ function objectiveBody(
 ): { title: string, hint: string, color: Color4, bars: ReactEcs.JSX.Element[] } {
 	if (objective.kind === 'launch') {
 		const name  = POP_COLORS[objective.color].name
+		const next  = POP_COLORS[objective.color + 1]?.name ?? ''
 		const color = popColor(objective.color)
 		return {
 			title: `Fill ${objective.needed} ${name} tanks`,
-			hint : `Collect ${name.toLowerCase()} pops, then run onto the ${name.toLowerCase()} tank`,
+			hint : `Collect ${name.toLowerCase()} pops, then run onto the ${name.toLowerCase()} tank. ${objective.needed} full tanks unlock ${next.toLowerCase()}`,
 			color,
 			bars : [
 				barRow('objectives-tanks', 'Tanks sent', objective.launched, objective.needed, color),
 				barRow('objectives-fill', 'This tank', tankFill, TankSettings.CAPACITY, alpha(color, 0.7)),
 			],
-		}
-	}
-
-	if (objective.kind === 'unlock') {
-		const name  = POP_COLORS[objective.color].name
-		const color = popColor(objective.color)
-		return {
-			title: `Unlock ${name}`,
-			hint : `Run onto the ${name.toLowerCase()} tank to pay pops from your backpack`,
-			color,
-			bars : [barRow('objectives-pay', 'Paid', objective.paid, objective.cost, color)],
 		}
 	}
 
@@ -141,8 +131,8 @@ function objectiveBody(
 
 /**
  * Right-hand objective list: the colours unlocked so far, the current
- * objective (fill tanks of the newest colour, or pay to unlock the next),
- * and its progress.
+ * objective (fill tanks of the newest colour, which unlocks the next), and
+ * its progress.
  */
 export class ObjectivesLayer extends Layer {
 
@@ -160,7 +150,6 @@ export class ObjectivesLayer extends Layer {
 		const unlocked  = BubbleField.getLocalUnlocked()
 		const objective = getObjective({
 			unlockedColors : unlocked,
-			unlockPaid     : stats?.unlockPaid ?? 0,
 			launchesByColor: stats?.launchesByColor ?? [],
 		})
 		const fill = objective.kind === 'launch' ? BubbleField.getTankFill(userId)[objective.color] ?? 0 : 0

@@ -2,6 +2,7 @@ import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Playe
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
+import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -18,7 +19,7 @@ type Ring = {
 
 // MARK: Vars
 const RING_TEXTURE = 'assets/images/pickup-ring.png'
-const RING_Y       = 0.04
+const RING_Y       = BS.FLOOR_Y + 0.04
 const Y_EPSILON    = 0.01
 const LOCAL_COLOR  = Color4.fromHexString('#7fd8ff')
 const REMOTE_COLOR = Color4.fromHexString('#ffffffb0')

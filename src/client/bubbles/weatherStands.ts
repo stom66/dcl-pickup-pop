@@ -1,44 +1,41 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
-import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
+import { engine, InputAction, pointerEventsSystem, TextShape } from '@dcl/sdk/ecs'
+import { Color4 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
-import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
-import { DYNAPUFF_FONT } from 'src/shared/fonts'
-import { getMortarCooldownMs, getMortarUpgradeCost, MortarSettings as MS } from 'src/shared/gadgets'
+import { ShopSettings, WEATHER_SPOTS } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import { clockSync } from 'src/shared/utils/clockSync'
-import { activeExtraUntil, getExtraCloudCost, getStand, StandId, WeatherSettings as WS, WEATHER_STANDS } from 'src/shared/weather'
+import { activeExtraUntil, getExtraCloudCost, StandId, WeatherSettings as WS, WEATHER_STANDS } from 'src/shared/weather'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 
 
 type StandView = {
-	id   : StandId
-	box  : Entity
-	label: Entity
-	shown: string
+	id      : StandId
+	computer: ShopComputer
+	shown   : string
 }
 
 
 // MARK: Vars
-const HINT_COLOR = Color4.fromHexString('#ff4d4dff')
-const OK_COLOR   = Color4.fromHexString('#ffd257ff')
+const HINT_COLOR  = Color4.fromHexString('#ff4d4dff')
+const OK_COLOR    = Color4.fromHexString('#ffd257ff')
+const SCREEN_GLOW = 1.2
 const COLORS: Record<StandId, Color4> = {
-	boost : Color4.fromHexString('#7fd8ffff'),
-	cloud : Color4.fromHexString('#d5deeaff'),
-	mortar: Color4.fromHexString('#ff7a3dff'),
+	boost: Color4.fromHexString('#7fd8ffff'),
+	cloud: Color4.fromHexString('#d5deeaff'),
 }
 
 
 /**
- * The three tall stands on the south edge, opposite the tanks. E on a
- * stand asks the server to boost the rain, summon a cloud, or shorten
- * the mortar cooldown. Labels follow the synced sky and the local rank.
+ * The weather computers on the shop's south wall. Clicking one asks the
+ * server to boost the rain or summon a cloud. Labels follow the synced sky.
  */
 export namespace WeatherStands {
 
@@ -48,13 +45,13 @@ export namespace WeatherStands {
 
 	// MARK: init
 	/**
-	 * Builds the stands and starts the label system. Idempotent.
+	 * Builds the computers and starts the label system. Idempotent.
 	 */
 	export function init(): void {
 		if (didInit) return
 		didInit = true
 
-		for (const spot of WEATHER_STANDS) views.push(createStand(spot.id))
+		for (const id of WEATHER_STANDS) views.push(createStand(id))
 		engine.addSystem(update, undefined, 'WeatherStands.update')
 	}
 
@@ -65,7 +62,7 @@ export namespace WeatherStands {
 			const text = labelFor(view.id)
 			if (text === view.shown) continue
 			view.shown = text
-			TextShape.getMutable(view.label).text = text
+			TextShape.getMutable(view.computer.label).text = text
 			bind(view, text.replace(/\n/g, '  ·  '))
 		}
 	}
@@ -73,41 +70,9 @@ export namespace WeatherStands {
 
 	// MARK: createStand
 	function createStand(id: StandId): StandView {
-		const spot  = getStand(id)
-		const color = COLORS[id]
-		const w     = WS.STAND_WIDTH
-		const d     = WS.STAND_DEPTH
-		const h     = WS.STAND_HEIGHT
-
-		const box = engine.addEntity()
-		Transform.create(box, {
-			position: Vector3.create(spot.x, h / 2, WS.STAND_Z),
-			scale   : Vector3.create(w, h, d),
-		})
-		MeshRenderer.setBox(box)
-		MeshCollider.setBox(box, [ColliderLayer.CL_PHYSICS, ColliderLayer.CL_POINTER])
-		Material.setPbrMaterial(box, {
-			albedoColor      : color,
-			emissiveColor    : Color3.create(color.r, color.g, color.b),
-			emissiveIntensity: 0.35,
-			metallic         : 0.15,
-			roughness        : 0.45,
-		})
-
-		const label = engine.addEntity()
-		Transform.create(label, { position: Vector3.create(spot.x, h + 1.3, WS.STAND_Z) })
-		TextShape.create(label, {
-			text        : '',
-			fontSize    : 3,
-			textColor   : color,
-			outlineWidth: 0.18,
-			outlineColor: Color3.Black(),
-			font        : Font.F_SANS_SERIF,
-			fontSrc     : DYNAPUFF_FONT,
-		})
-		Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
-
-		return { id, box, label, shown: '' }
+		const computer = createShopComputer(WEATHER_SPOTS[id], COLORS[id])
+		setComputerScreenColor(computer, COLORS[id], SCREEN_GLOW)
+		return { id, computer, shown: '' }
 	}
 
 
@@ -118,11 +83,11 @@ export namespace WeatherStands {
 	): void {
 		pointerEventsSystem.onPointerDown(
 			{
-				entity: view.box,
+				entity: view.computer.model,
 				opts  : {
 					button      : InputAction.IA_PRIMARY,
 					hoverText   : hover,
-					maxDistance : WS.STAND_RANGE,
+					maxDistance : ShopSettings.RANGE,
 					showFeedback: true,
 				},
 			},
@@ -134,8 +99,7 @@ export namespace WeatherStands {
 	// MARK: use
 	function use(id: StandId): void {
 		if (id === 'boost') tryBoost()
-		else if (id === 'cloud') tryCloud()
-		else tryMortar()
+		else tryCloud()
 	}
 
 
@@ -182,31 +146,10 @@ export namespace WeatherStands {
 	}
 
 
-	// MARK: tryMortar
-	function tryMortar(): void {
-		const rank = mortarRank()
-		if (rank >= MS.MAX_COOLDOWN_RANK) {
-			Tanks.showHint('Zoop cooldown is already as short as it gets', HINT_COLOR)
-			return
-		}
-
-		const cost    = getMortarUpgradeCost(rank)
-		const carried = carriedPops()
-		if (carried < cost) {
-			Tanks.showHint(`That upgrade costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
-			return
-		}
-
-		ClientMessaging.requestMortarUpgrade()
-		Tanks.showHint(`Zoop cooldown is now ${seconds(getMortarCooldownMs(rank + 1))}`, OK_COLOR)
-	}
-
-
 	// MARK: labelFor
 	function labelFor(id: StandId): string {
 		if (id === 'boost') return boostLabel()
-		if (id === 'cloud') return cloudLabel()
-		return mortarLabel()
+		return cloudLabel()
 	}
 
 
@@ -234,28 +177,10 @@ export namespace WeatherStands {
 	}
 
 
-	// MARK: mortarLabel
-	function mortarLabel(): string {
-		const rank = mortarRank()
-		const now  = seconds(getMortarCooldownMs(rank))
-		if (rank >= MS.MAX_COOLDOWN_RANK) return `ZOOP\n${now}\nmaxed`
-		const next = seconds(getMortarCooldownMs(rank + 1))
-		return `ZOOP\n${now} > ${next}\n${getMortarUpgradeCost(rank)} pops`
-	}
-
-
 	// MARK: cloudCost
 	function cloudCost(): number {
 		const rate = ComponentStore.getOrNull(SharedBubbleField)?.spawnRate ?? 0
 		return getExtraCloudCost(rate)
-	}
-
-
-	// MARK: mortarRank
-	function mortarRank(): number {
-		const userId = getPlayer()?.userId
-		if (!userId) return 0
-		return ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0
 	}
 
 
@@ -268,12 +193,5 @@ export namespace WeatherStands {
 	// MARK: serverNow
 	function serverNow(): number {
 		return Date.now() - clockSync.getOffset()
-	}
-
-
-	// MARK: seconds
-	function seconds(ms: number): string {
-		const value = ms / 1000
-		return Number.isInteger(value) ? `${value}s` : `${value.toFixed(1)}s`
 	}
 }

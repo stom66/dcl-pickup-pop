@@ -2,7 +2,7 @@ import { EasingFunction, engine, Entity, InputAction, inputSystem, Material, Mes
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { BubbleSettings as BS } from 'src/shared/bubbles'
+import { BubbleSettings as BS, clampX, clampZ } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { getMortarCooldownMs, MortarSettings as MS } from 'src/shared/gadgets'
@@ -35,10 +35,8 @@ const AIM_COLOR     = Color4.fromHexString('#ff7a3dff')
 const BLAST_COLOR   = Color4.fromHexString('#ffd257ff')
 const SHELL_COLOR   = Color4.fromHexString('#ff7a3dff')
 const SHELL_SIZE    = 0.6
-const GROUND_Y      = 0.07
+const GROUND_Y      = BS.FLOOR_Y + 0.07
 const HIDDEN_SCALE  = Vector3.create(0, 0, 0)
-const PLAY_MIN      = BS.EDGE_MARGIN
-const PLAY_MAX      = BS.SCENE_SIZE - BS.EDGE_MARGIN
 
 
 /**
@@ -116,7 +114,7 @@ export namespace Mortar {
 
 		if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)) {
 			if (aiming) setAiming(false)
-			else if (now >= readyAt && shell === null) setAiming(true)
+			else if (now >= readyAt && shell === null && BubbleField.localOwns('mortar')) setAiming(true)
 		}
 
 		if (aiming) {
@@ -167,8 +165,8 @@ export namespace Mortar {
 			x = player.position.x + (dx / dist) * MS.RANGE
 			z = player.position.z + (dz / dist) * MS.RANGE
 		}
-		aimX = Math.max(PLAY_MIN, Math.min(PLAY_MAX, x))
-		aimZ = Math.max(PLAY_MIN, Math.min(PLAY_MAX, z))
+		aimX = clampX(x)
+		aimZ = clampZ(z)
 
 		const diameter  = MS.BLAST_RADIUS * 2
 		const transform = Transform.getMutable(crosshair)

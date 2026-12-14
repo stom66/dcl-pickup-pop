@@ -1,8 +1,9 @@
 import { GameStatus } from 'src/shared/enums'
+import { AbilityId } from 'src/shared/gadgets'
 import { MessageType, net } from 'src/shared/net'
 import { PlayerPreferencesState } from 'src/shared/playerPreferences'
 import { UpgradeId } from 'src/shared/upgrades'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestAbilitiesBuyPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 
 export namespace ClientMessaging {
@@ -50,11 +51,13 @@ export namespace ClientMessaging {
 
 	// MARK: requestRoombasBuy
 	/**
-	 * Asks the server to buy a Roomba with pops from the backpack.
+	 * Asks the server to buy a Roomba of one colour with pops from the backpack.
 	 */
-	export function requestRoombasBuy(): void {
-		console.log('ClientMessaging: requestRoombasBuy')
-		net.send(MessageType.REQUEST_ROOMBAS_BUY, {})
+	export function requestRoombasBuy(color: number): void {
+		console.log('ClientMessaging: requestRoombasBuy:', color)
+
+		const payload: RequestRoombasBuyPayload = { color }
+		net.send(MessageType.REQUEST_ROOMBAS_BUY, payload)
 	}
 
 
@@ -100,6 +103,31 @@ export namespace ClientMessaging {
 
 		const payload: RequestBubblesCollectPayload = { epoch, ids }
 		net.send(MessageType.REQUEST_BUBBLES_PULSE, payload)
+	}
+
+
+	// MARK: requestTanksTrade
+	/**
+	 * Asks the server to trade the local player's full tanks of one colour
+	 * for one tank of the next colour.
+	 */
+	export function requestTanksTrade(from: number): void {
+		console.log('ClientMessaging: requestTanksTrade:', from)
+
+		const payload: RequestTanksTradePayload = { from }
+		net.send(MessageType.REQUEST_TANKS_TRADE, payload)
+	}
+
+
+	// MARK: requestAbilitiesBuy
+	/**
+	 * Asks the server to sell the local player an ability at the ability shop.
+	 */
+	export function requestAbilitiesBuy(ability: AbilityId): void {
+		console.log('ClientMessaging: requestAbilitiesBuy:', ability)
+
+		const payload: RequestAbilitiesBuyPayload = { ability }
+		net.send(MessageType.REQUEST_ABILITIES_BUY, payload)
 	}
 
 

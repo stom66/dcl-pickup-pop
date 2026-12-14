@@ -4,7 +4,7 @@ import { isAdmin } from 'src/shared/data/admins'
 import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { IS_DEV } from 'src/shared/settings'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestAbilitiesBuyPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 import { GameStateManager } from 'src/server/gameStates/gameStateManager'
 import { BubbleManager } from 'src/server/managers/bubbleManager'
@@ -40,8 +40,14 @@ export namespace serverHandler {
 		net.onMessage(MessageType.REQUEST_BUBBLES_MORTAR, (data, context) => {
 			handleRequestBubblesMortar(data, context)
 		})
-		net.onMessage(MessageType.REQUEST_ROOMBAS_BUY, (_data, context) => {
-			handleRequestRoombasBuy(context)
+		net.onMessage(MessageType.REQUEST_ROOMBAS_BUY, (data, context) => {
+			handleRequestRoombasBuy(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_TANKS_TRADE, (data, context) => {
+			handleRequestTanksTrade(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_ABILITIES_BUY, (data, context) => {
+			handleRequestAbilitiesBuy(data, context)
 		})
 		net.onMessage(MessageType.REQUEST_MORTAR_UPGRADE, (_data, context) => {
 			handleRequestMortarUpgrade(context)
@@ -170,16 +176,55 @@ export namespace serverHandler {
 
 	// MARK: handleRequestRoombasBuy
 	/**
-	 * Buys a Roomba for the sender. The manager checks the shop distance,
-	 * the per-player limit and the cost.
+	 * Buys a Roomba of one colour for the sender. The manager checks the
+	 * colour, the shop distance, the per-player limit and the cost.
 	 */
-	export function handleRequestRoombasBuy(context: any) {
+	export function handleRequestRoombasBuy(
+		data   : RequestRoombasBuyPayload,
+		context: any
+	) {
 		const userId = getUserId(context)
 		if (!userId) {
 			console.error('serverHandler: handleRequestRoombasBuy: missing sender')
 			return
 		}
-		RoombaManager.buy(userId)
+		RoombaManager.buy(userId, data?.color)
+	}
+
+
+	// MARK: handleRequestTanksTrade
+	/**
+	 * Trades the sender's full tanks of one colour for one of the next. The
+	 * manager checks the colour, the exchange distance and the tank count.
+	 */
+	export function handleRequestTanksTrade(
+		data   : RequestTanksTradePayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestTanksTrade: missing sender')
+			return
+		}
+		BubbleManager.tradeTanks(userId, data?.from)
+	}
+
+
+	// MARK: handleRequestAbilitiesBuy
+	/**
+	 * Buys Auto pulse or Zoop for the sender. The manager checks the id,
+	 * the stand distance, ownership and the cost.
+	 */
+	export function handleRequestAbilitiesBuy(
+		data   : RequestAbilitiesBuyPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestAbilitiesBuy: missing sender')
+			return
+		}
+		BubbleManager.buyAbility(userId, data?.ability)
 	}
 
 

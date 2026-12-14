@@ -1,11 +1,12 @@
 import { BubbleSettings } from 'src/shared/bubbles'
+import { isNearShopSpot, WEATHER_SPOTS } from 'src/shared/shop'
 
 
 /**
- * The shared sky, and the three stands along the south edge (opposite the
- * tanks). Boost doubles the rain for a short time. A summoned cloud adds
- * one cloud's share of the base spawn rate for several minutes. The mortar
- * stand is priced in `MortarSettings`; this file only places it.
+ * The shared sky, and the two weather computers in the shop
+ * (`WEATHER_SPOTS` in `shop.ts`). Boost doubles the rain for a short time.
+ * A summoned cloud adds one cloud's share of the base spawn rate for
+ * several minutes.
  */
 export const WeatherSettings = {
 	BOOST_COST         : 150,
@@ -18,35 +19,17 @@ export const WeatherSettings = {
 	/** Share of a cloud's own output the buyer pays up front. */
 	CLOUD_COST_FRACTION: 0.25,
 	MAX_EXTRA_CLOUDS   : 6,
-
-	// South edge, opposite the tanks on the north
-	STAND_Z            : 5,
-	STAND_WIDTH        : 0.9,
-	STAND_DEPTH        : 0.9,
-	STAND_HEIGHT       : 3.4,
-	STAND_RANGE        : 4,
-	STAND_TOLERANCE    : 3,
 } as const
 
 
-export type StandId = 'boost' | 'cloud' | 'mortar'
+export type StandId = 'boost' | 'cloud'
 
 
 export type WeatherKind = 'sun' | 'cloud' | 'dark' | 'darks' | 'storm'
 
 
-type StandSpot = {
-	id: StandId
-	x : number
-}
-
-
-/** Boost, extra cloud, mortar cooldown. Spaced under the tank row. */
-export const WEATHER_STANDS: StandSpot[] = [
-	{ id: 'boost',  x: 20 },
-	{ id: 'cloud',  x: 32 },
-	{ id: 'mortar', x: 44 },
-]
+/** The weather computers, in the order the shop builds them. */
+export const WEATHER_STANDS: StandId[] = ['boost', 'cloud']
 
 
 const WEATHER_LABELS: Record<WeatherKind, string> = {
@@ -58,20 +41,10 @@ const WEATHER_LABELS: Record<WeatherKind, string> = {
 }
 
 
-// MARK: getStand
-/**
- * The south-edge stand for an id.
- */
-export function getStand(id: StandId): StandSpot {
-	const stand = WEATHER_STANDS.find((spot) => spot.id === id)
-	return stand ?? WEATHER_STANDS[0]
-}
-
-
 // MARK: isNearStand
 /**
- * True when (x, z) is close enough to a stand to use it, with `extra`
- * metres of slack.
+ * True when (x, z) is close enough to a weather computer to use it, with
+ * `extra` metres of slack.
  */
 export function isNearStand(
 	id   : StandId,
@@ -79,11 +52,7 @@ export function isNearStand(
 	z    : number,
 	extra: number = 0
 ): boolean {
-	const stand = getStand(id)
-	const dx    = x - stand.x
-	const dz    = z - WeatherSettings.STAND_Z
-	const reach = WeatherSettings.STAND_RANGE + extra
-	return dx * dx + dz * dz <= reach * reach
+	return isNearShopSpot(WEATHER_SPOTS[id], x, z, extra)
 }
 
 

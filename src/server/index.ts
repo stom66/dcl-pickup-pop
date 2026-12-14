@@ -147,7 +147,7 @@ export async function initServer(): Promise<void> {
 
 	PlayerProgressManager.setOnReady((userId) => {
 		if (!PlayerSessionManager.isActive(userId)) return
-		RoombaManager.ensureOwned(userId, PlayerProgressManager.get(userId).roombaCount)
+		RoombaManager.ensureOwned(userId, PlayerProgressManager.get(userId).roombasByColor)
 	})
 
 	engine.addSystem(seedPresentPlayers)

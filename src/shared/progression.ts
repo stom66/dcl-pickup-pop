@@ -4,32 +4,27 @@ import { POP_COLORS } from 'src/shared/bubbles'
 /**
  * Colour progression. A new player starts with only the first colour (red).
  * Each stage asks them to launch `TANKS_PER_STAGE` tanks of their newest
- * colour; then they pay pops into the next colour's tank to unlock it, and a
- * cloud of that colour drops out of the ceiling vent. Unlocks are per player
- * and saved. The server rains every colour that someone present has unlocked;
+ * colour; the last of those launches unlocks the next colour, and a cloud of
+ * that colour drops out of the ceiling vent. Unlocks are per player and
+ * saved. The server rains every colour that someone present has unlocked;
  * a player only sees and collects the colours they have unlocked.
  */
 export const ProgressionSettings = {
-	/** Tanks of the newest colour to launch before the next can be unlocked. */
+	/** Tanks of the newest colour to launch to unlock the next. */
 	TANKS_PER_STAGE   : 3,
-	/** Pops paid into the second colour's tank to unlock it. */
-	FIRST_UNLOCK_COST : 250,
-	/** Each later unlock costs this many times the one before. */
-	UNLOCK_COST_GROWTH: 2,
 	/** Spawn rate gained per extra active colour, as a share of the base rate. */
 	COLOR_RATE_STEP   : 0.5,
 	/** How long a new colour's cloud takes to drop out of the vent; it rains after. */
 	CLOUD_EMERGE_MS   : 5000,
-	/** Mouth of the ceiling vent, in scene metres. */
-	VENT_X            : 32,
-	VENT_Y            : 13.3,
+	/** Mouth of the ceiling vent at the centre of the hall: x and z in scene metres, y above `FLOOR_Y`. */
+	VENT_X            : 64,
+	VENT_Y            : 13.8,
 	VENT_Z            : 32,
 } as const
 
 
 export type ColorProgress = {
 	unlockedColors : number
-	unlockPaid     : number
 	launchesByColor: readonly number[]
 }
 
@@ -37,7 +32,6 @@ export type ColorProgress = {
 /** What the player should do next. */
 export type Objective =
 	| { kind: 'launch', color: number, launched: number, needed: number }
-	| { kind: 'unlock', color: number, paid: number, cost: number }
 	| { kind: 'done' }
 
 
@@ -52,31 +46,34 @@ export function clampUnlocked(count: number | undefined): number {
 }
 
 
-// MARK: getUnlockCost
+// MARK: getEarnedUnlocks
 /**
- * Pops needed to unlock the next colour when `unlocked` colours are open:
- * 250 for the second, then doubling.
+ * Colours unlocked once every finished stage is counted: from `unlocked`,
+ * each newest colour with `TANKS_PER_STAGE` launches opens the next. Used
+ * after a launch, and on load so a save from the pay-to-unlock version
+ * catches up.
  */
-export function getUnlockCost(unlocked: number): number {
-	const step = Math.max(0, clampUnlocked(unlocked) - 1)
-	return Math.round(ProgressionSettings.FIRST_UNLOCK_COST * Math.pow(ProgressionSettings.UNLOCK_COST_GROWTH, step))
+export function getEarnedUnlocks(progress: ColorProgress): number {
+	let unlocked = clampUnlocked(progress.unlockedColors)
+	while (unlocked < POP_COLORS.length && (progress.launchesByColor[unlocked - 1] ?? 0) >= ProgressionSettings.TANKS_PER_STAGE) {
+		unlocked += 1
+	}
+	return unlocked
 }
 
 
 // MARK: getObjective
 /**
- * The current objective: launch tanks of the newest colour, pay into the
- * next colour's tank, or nothing left to unlock.
+ * The current objective: launch tanks of the newest colour, or nothing
+ * left to unlock.
  */
 export function getObjective(progress: ColorProgress): Objective {
 	const unlocked = clampUnlocked(progress.unlockedColors)
-	const newest   = unlocked - 1
-	const launched = progress.launchesByColor[newest] ?? 0
-	const needed   = ProgressionSettings.TANKS_PER_STAGE
-
-	if (launched < needed) return { kind: 'launch', color: newest, launched, needed }
 	if (unlocked >= POP_COLORS.length) return { kind: 'done' }
-	return { kind: 'unlock', color: unlocked, paid: Math.max(0, progress.unlockPaid ?? 0), cost: getUnlockCost(unlocked) }
+
+	const newest = unlocked - 1
+	const needed = ProgressionSettings.TANKS_PER_STAGE
+	return { kind: 'launch', color: newest, launched: Math.min(needed, progress.launchesByColor[newest] ?? 0), needed }
 }
 
 

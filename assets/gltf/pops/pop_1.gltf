@@ -38,16 +38,16 @@
 			"pbrMetallicRoughness": {
 				"baseColorFactor": [
 					1,
-					0.26225065752969623,
+					0.14412847085805777,
 					0,
 					1
 				],
 				"metallicFactor": 0,
-				"roughnessFactor": 0.3
+				"roughnessFactor": 0.6
 			},
 			"emissiveFactor": [
-				0.3,
-				0.07867519725890887,
+				0.15,
+				0.021619270628708664,
 				0
 			]
 		}

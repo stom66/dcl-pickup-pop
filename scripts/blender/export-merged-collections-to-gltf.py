@@ -15,6 +15,9 @@
 # - turn single-sided wall pieces to face the inside of the building, and give
 #   walls between two rooms both sides (INWARD_COLLECTIONS, INTERIOR_BOXES)
 # - give named meshes both sides (DOUBLE_SIDED_OBJECTS)
+# - mark every exported material single-sided, so the renderer culls back
+#   faces, except in files listed in DOUBLE_SIDED_FILES. The source materials
+#   have backface culling off, which the glTF exporter writes as doubleSided.
 # - shrink exported textures to MAX_TEXTURE_SIZE
 #
 # The source scene is not changed: merged copies go in a temporary collection
@@ -22,6 +25,7 @@
 
 import bpy
 import importlib
+import json
 import os
 
 from mathutils import Vector
@@ -38,16 +42,19 @@ EXPORTS = {
 	"_factory-props"    : "factory-props",
 	"_factory-dressing" : "factory-dressing",
 	"_factory-colliders": "factory-colliders",
-	"_tank-frame"       : "tank-frame",
+	"_tank-pod"         : "tank-pod",
+	"_computer-screen"  : "computer-screen",
 }
-NO_MERGE             = {"_factory-colliders", "_tank-frame"}
+NO_MERGE             = {"_factory-colliders", "_tank-pod", "_computer-screen"}
 KEEP_PREFIXES        = ("fan-unit.",)
 DOUBLE_SIDED_OBJECTS = {"cloud-vent"}
+# The pod has no glass in the model, so the inside of its cap shows through
+DOUBLE_SIDED_FILES   = {"tank-pod"}
 INWARD_COLLECTIONS   = {"shell-walls"}
 
 # Interior spaces as (min x, min y, min z, max x, max y, max z) in Blender units
 INTERIOR_BOXES = [
-	(1.5,  1.5,  0.0, 62.5, 62.5, 17.4),	# main hall
+	(-62.5, 1.5, 0.0, 62.5, 62.5, 17.4),	# main hall
 	(62.5, 9.45, 0.0, 94.55, 54.55, 17.4),	# side room
 ]
 PROBE_DISTANCE = 2.5
@@ -253,6 +260,23 @@ def export_target(
 	bpy.ops.export_scene.gltf(**settings)
 
 
+# MARK: make_single_sided
+def make_single_sided(file_path: str) -> int:
+	"""
+	Clears doubleSided on every material in an exported .gltf. Returns how many changed.
+	"""
+	with open(file_path, encoding="utf-8") as handle:
+		gltf = json.load(handle)
+	changed = 0
+	for material in gltf.get("materials", []):
+		if material.pop("doubleSided", False):
+			changed += 1
+	if changed:
+		with open(file_path, "w", encoding="utf-8", newline="\n") as handle:
+			json.dump(gltf, handle, indent=1)
+	return changed
+
+
 # MARK: shrink_textures
 def shrink_textures(folder: str) -> list:
 	"""
@@ -296,6 +320,8 @@ def main() -> dict:
 		if coll_name in NO_MERGE:
 			export_target(source, file_path)
 			summary[file_name] = "exported unmerged"
+			if file_name not in DOUBLE_SIDED_FILES:
+				make_single_sided(file_path)
 			continue
 
 		target = bpy.data.collections.new("__export_" + file_name)
@@ -305,6 +331,8 @@ def main() -> dict:
 		try:
 			realize_collection(source, target, stats, kept)
 			export_target(target, file_path)
+			if file_name not in DOUBLE_SIDED_FILES:
+				stats["single_sided"] = make_single_sided(file_path)
 		finally:
 			for obj in list(target.objects):
 				if obj.name in kept:
