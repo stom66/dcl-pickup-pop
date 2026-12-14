@@ -39,6 +39,26 @@ export namespace ScoreBoard {
 	}
 
 
+	// MARK: setScore
+	/**
+	 * Sets the player's score exactly, creating the entry if they have none.
+	 * No-ops when the entry is already that score, so a checkpoint does not
+	 * republish the scoreboard.
+	 */
+	export function setScore(
+		userId: string,
+		score : number
+	): void {
+		const next    = typeof score === 'number' && Number.isFinite(score) ? Math.max(0, Math.floor(score)) : 0
+		const scores  = readScores()
+		const current = scores.find((entry) => isSameUserId(entry.userId, userId))
+		if (current !== undefined && current.score === next) return
+
+		const without = scores.filter((entry) => !isSameUserId(entry.userId, userId))
+		writeScores([...without, { userId, score: next }])
+	}
+
+
 	// MARK: getScore
 	/**
 	 * Returns the player's current score, or 0 when they have no entry.

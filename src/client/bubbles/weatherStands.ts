@@ -186,7 +186,7 @@ export namespace WeatherStands {
 	function tryMortar(): void {
 		const rank = mortarRank()
 		if (rank >= MS.MAX_COOLDOWN_RANK) {
-			Tanks.showHint('Mortar cooldown is already as short as it gets', HINT_COLOR)
+			Tanks.showHint('Zoop cooldown is already as short as it gets', HINT_COLOR)
 			return
 		}
 
@@ -198,7 +198,7 @@ export namespace WeatherStands {
 		}
 
 		ClientMessaging.requestMortarUpgrade()
-		Tanks.showHint(`Mortar cooldown is now ${seconds(getMortarCooldownMs(rank + 1))}`, OK_COLOR)
+		Tanks.showHint(`Zoop cooldown is now ${seconds(getMortarCooldownMs(rank + 1))}`, OK_COLOR)
 	}
 
 
@@ -238,9 +238,9 @@ export namespace WeatherStands {
 	function mortarLabel(): string {
 		const rank = mortarRank()
 		const now  = seconds(getMortarCooldownMs(rank))
-		if (rank >= MS.MAX_COOLDOWN_RANK) return `MORTAR\n${now}\nmaxed`
+		if (rank >= MS.MAX_COOLDOWN_RANK) return `ZOOP\n${now}\nmaxed`
 		const next = seconds(getMortarCooldownMs(rank + 1))
-		return `MORTAR\n${now} > ${next}\n${getMortarUpgradeCost(rank)} pops`
+		return `ZOOP\n${now} > ${next}\n${getMortarUpgradeCost(rank)} pops`
 	}
 
 

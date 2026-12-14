@@ -39,7 +39,8 @@ export namespace WeatherManager {
 
 	// MARK: boost
 	/**
-	 * Doubles the rain for `BOOST_MS` and locks the stand for `BOOST_COOLDOWN_MS`.
+	 * Doubles the rain for `BOOST_MS`, then locks the stand for a further
+	 * `BOOST_COOLDOWN_MS` once the boost ends.
 	 * Rejected when the buyer is too far, the stand is cooling down, or they
 	 * cannot pay.
 	 */
@@ -58,7 +59,7 @@ export namespace WeatherManager {
 		}
 
 		state.boostUntil    = now + WS.BOOST_MS
-		state.cooldownUntil = now + WS.BOOST_COOLDOWN_MS
+		state.cooldownUntil = state.boostUntil + WS.BOOST_COOLDOWN_MS
 		write(state)
 		console.log('WeatherManager: boost:', userId, 'until', state.boostUntil)
 	}

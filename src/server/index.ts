@@ -14,6 +14,7 @@ import { userProfileCache } from "src/shared/utils/userProfileCache"
 import { GameStateManager } from "src/server/gameStates/gameStateManager"
 import { BubbleManager } from "src/server/managers/bubbleManager"
 import { LeaderboardManager } from "src/server/managers/leaderboardManager"
+import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { PlayerSessionManager } from "src/server/managers/playerSessionManager"
 import { RoombaManager } from "src/server/managers/roombaManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
@@ -24,7 +25,12 @@ import { serverHandler } from "src/server/serverHandler"
 import { ServerMessaging } from "src/server/serverMessaging"
 
 
-const acceptedPlayers = new Set<string>()
+const acceptedPlayers     = new Set<string>()
+// When onLeaveScene fired. A player still here after the grace period was a
+// dropped connection, not a real exit, and gets their session back.
+const leftAt              = new Map<string, number>()
+const RECONCILE_GRACE_MS  = 2000
+let reconcileElapsed      = 0
 
 
 // MARK: ensureConnectedPlayer
@@ -115,23 +121,71 @@ export async function initServer(): Promise<void> {
 	})
 
 	onLeaveScene((userId) => {
-		acceptedPlayers.delete(normalizeUserId(userId))
+		const key = normalizeUserId(userId)
+		acceptedPlayers.delete(key)
+		leftAt.set(key, Date.now())
 
 		const gameData = ComponentStore.getMutableOrNull(SharedGameData)
 		if (gameData !== null) {
 			gameData.players = (gameData.players ?? []).filter((playerId) => !isSameUserId(playerId, userId))
 		}
 
+		// Settle accepted pickups first. Roombas and the scoreboard stay until
+		// the session has copied progress out of them.
 		BubbleManager.forgetPlayer(userId)
-		RoombaManager.forgetPlayer(userId)
-		ScoreBoard.removePlayer(userId)
 		eventBus.emit(ServerEvents.PLAYER_SCENE_LEAVE, { userId })
 
 		// Metrics reads the player's stats and activity, so it runs before
 		// the session manager writes them to storage and removes the entity.
 		Metrics.sessionEnd(userId)
-		void PlayerSessionManager.sessionEnd(userId)
+		void PlayerSessionManager.sessionEnd(userId).finally(() => {
+			if (PlayerSessionManager.isActive(userId)) return
+			RoombaManager.forgetPlayer(userId)
+			ScoreBoard.removePlayer(userId)
+		})
+	})
+
+	PlayerProgressManager.setOnReady((userId) => {
+		if (!PlayerSessionManager.isActive(userId)) return
+		RoombaManager.ensureOwned(userId, PlayerProgressManager.get(userId).roombaCount)
 	})
 
 	engine.addSystem(seedPresentPlayers)
+	engine.addSystem(reconcileTick, undefined, 'initServer.reconcilePlayers')
+}
+
+
+// MARK: reconcileTick
+/**
+ * Restores a session for an avatar that is still in the scene after a leave,
+ * and retries progress loads that failed.
+ */
+function reconcileTick(dt: number): void {
+	reconcileElapsed += dt
+	if (reconcileElapsed < 1) return
+	reconcileElapsed = 0
+
+	const now = Date.now()
+	for (const [, identity] of engine.getEntitiesWith(PlayerIdentityData)) {
+		const userId = identity.address
+		if (!userId) continue
+		const key = normalizeUserId(userId)
+		if (acceptedPlayers.has(key)) {
+			leftAt.delete(key)
+			continue
+		}
+
+		const left = leftAt.get(key)
+		if (left !== undefined && now - left < RECONCILE_GRACE_MS) continue
+
+		leftAt.delete(key)
+		console.log('initServer: reconcileTick: player still in the scene, restoring session', userId)
+		ensureConnectedPlayer(userId, userId)
+	}
+
+	void PlayerProgressManager.retryUnloaded()
+
+	for (const [key, left] of leftAt) {
+		if (now - left >= RECONCILE_GRACE_MS) leftAt.delete(key)
+	}
 }

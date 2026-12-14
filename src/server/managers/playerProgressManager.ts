@@ -1,0 +1,249 @@
+import { ComponentStore } from "src/shared/components/componentStore"
+import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
+import { createDefaultPlayerProgress, normalizePlayerProgress, PlayerProgressState, samePlayerProgress } from "src/shared/playerProgress"
+import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
+import { normalizeUserId } from "src/shared/utils/userId"
+
+import { ScoreBoard } from "src/server/managers/scoreBoard"
+
+
+type ProgressSession = {
+	userId: string
+	backed: PlayerBackedState<PlayerProgressState>
+}
+
+
+/**
+ * Per-player score, upgrades, backpack, tanks and Roomba count. The synced
+ * `PlayerBubbleStats` component and the scoreboard are the live values.
+ * Storage is written at checkpoints by `PlayerSessionManager`.
+ * Does not create or remove the player entity.
+ */
+export namespace PlayerProgressManager {
+
+	const STORAGE_KEY = 'playerProgress'
+	const sessions    = new Map<string, ProgressSession>()
+	let onReady       : ((userId: string) => void) | null = null
+
+
+	// MARK: setOnReady
+	/**
+	 * Called once, when a player's saved progress has just been loaded.
+	 * Used to put their Roombas back without this module importing the
+	 * Roomba manager.
+	 */
+	export function setOnReady(listener: (userId: string) => void): void {
+		onReady = listener
+	}
+
+
+	// MARK: createSession
+	function createSession(userId: string): ProgressSession {
+		const key = normalizeUserId(userId)
+		const session: ProgressSession = {
+			userId,
+			backed: undefined as unknown as PlayerBackedState<PlayerProgressState>,
+		}
+		session.backed = new PlayerBackedState<PlayerProgressState>({
+			userId,
+			key          : STORAGE_KEY,
+			createDefault: createDefaultPlayerProgress,
+			normalize    : normalizePlayerProgress,
+			writeOnUpdate: false,
+			// A leave can delete this session while a read is still in flight.
+			// Publishing then would write over the next visit's entity.
+			onPublish    : (state) => {
+				if (sessions.get(key) !== session) return
+				publish(userId, state)
+			},
+		})
+		return session
+	}
+
+
+	// MARK: publish
+	/**
+	 * Writes loaded progress onto the live component and scoreboard.
+	 * Keeps a debug reach bonus already on the component. Skips the write
+	 * when the player entity is already gone, so a late publish cannot
+	 * recreate a scoreboard entry for someone who left.
+	 */
+	function publish(
+		userId: string,
+		state : PlayerProgressState
+	): void {
+		const current = ComponentStore.getOrNull(PlayerBubbleStats, userId)
+		if (current === null) {
+			console.error('PlayerProgressManager: publish: no player entity, skipping', userId)
+			return
+		}
+
+		ComponentStore.createOrReplace(PlayerBubbleStats, {
+			reachBonus        : current.reachBonus ?? 0,
+			reachRank         : state.reachRank,
+			speedRank         : state.speedRank,
+			pulseRadiusRank   : state.pulseRadiusRank,
+			pulseCooldownRank : state.pulseCooldownRank,
+			backpackRank      : state.backpackRank,
+			depositRangeRank  : state.depositRangeRank,
+			mortarCooldownRank: state.mortarCooldownRank,
+			carried           : state.carried,
+			tankFill          : state.tankFill,
+			tanksLaunched     : state.tanksLaunched,
+			popsByColor       : state.popsByColor,
+		}, userId)
+		ScoreBoard.setScore(userId, state.score)
+	}
+
+
+	// MARK: readLive
+	/**
+	 * Progress as it is right now on the component and scoreboard, or null
+	 * when the player entity is gone.
+	 */
+	function readLive(
+		userId     : string,
+		roombaCount: number
+	): PlayerProgressState | null {
+		const stats = ComponentStore.getOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return null
+
+		return normalizePlayerProgress({
+			score             : ScoreBoard.getScore(userId),
+			roombaCount,
+			reachRank         : stats.reachRank,
+			speedRank         : stats.speedRank,
+			pulseRadiusRank   : stats.pulseRadiusRank,
+			pulseCooldownRank : stats.pulseCooldownRank,
+			backpackRank      : stats.backpackRank,
+			depositRangeRank  : stats.depositRangeRank,
+			mortarCooldownRank: stats.mortarCooldownRank,
+			carried           : stats.carried,
+			tankFill          : stats.tankFill,
+			tanksLaunched     : stats.tanksLaunched,
+			popsByColor       : stats.popsByColor,
+		})
+	}
+
+
+	// MARK: notifyReady
+	function notifyReady(userId: string): void {
+		const state = sessions.get(normalizeUserId(userId))?.backed.get()
+		console.log('PlayerProgressManager: notifyReady:', userId, 'score', state?.score ?? 0, 'roombas', state?.roombaCount ?? 0)
+		onReady?.(userId)
+	}
+
+
+	// MARK: sessionStart
+	/**
+	 * Loads stored progress and publishes it. The player entity must already
+	 * exist. Resolves once storage has been tried.
+	 */
+	export async function sessionStart(userId: string): Promise<void> {
+		const key = normalizeUserId(userId)
+		if (!key) return
+
+		let session = sessions.get(key)
+		if (!session) {
+			session = createSession(userId)
+			sessions.set(key, session)
+		}
+
+		const wasLoaded = session.backed.isLoaded()
+		await session.backed.init()
+		if (sessions.get(key) !== session) return
+		if (!wasLoaded && session.backed.isLoaded()) notifyReady(userId)
+	}
+
+
+	// MARK: retryUnloaded
+	/**
+	 * Tries again to load progress for players whose storage read failed.
+	 * Until a read succeeds, their actions stay blocked and nothing is written.
+	 */
+	export async function retryUnloaded(): Promise<void> {
+		for (const session of sessions.values()) {
+			if (session.backed.isLoaded()) continue
+			await session.backed.init()
+			if (sessions.get(normalizeUserId(session.userId)) !== session) continue
+			if (session.backed.isLoaded()) notifyReady(session.userId)
+		}
+	}
+
+
+	// MARK: isReady
+	/**
+	 * True once this visit's stored progress has been read. Actions that
+	 * change progress wait for this, so a slow read cannot be overwritten
+	 * by a few seconds of play, and a failed read cannot be saved as a reset.
+	 */
+	export function isReady(userId: string): boolean {
+		return sessions.get(normalizeUserId(userId))?.backed.isLoaded() ?? false
+	}
+
+
+	// MARK: get
+	/**
+	 * The loaded progress, or defaults when it is not loaded yet.
+	 */
+	export function get(userId: string): PlayerProgressState {
+		return sessions.get(normalizeUserId(userId))?.backed.get() ?? createDefaultPlayerProgress()
+	}
+
+
+	// MARK: capture
+	/**
+	 * Copies the live score, stats and Roomba count into memory when they
+	 * differ from the last copy. `roombaCount` is read at copy time.
+	 */
+	async function capture(
+		userId     : string,
+		roombaCount: () => number
+	): Promise<void> {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session?.backed.isLoaded()) return
+
+		await session.backed.updateAsync(async (current) => {
+			const live = readLive(userId, roombaCount())
+			if (live === null) {
+				console.error('PlayerProgressManager: capture: no player entity, leaving stored progress unchanged', userId)
+				return current
+			}
+			if (samePlayerProgress(current, live)) return current
+			return live
+		})
+	}
+
+
+	// MARK: persist
+	/**
+	 * Writes the player's progress to storage if it changed.
+	 */
+	export async function persist(
+		userId     : string,
+		roombaCount: () => number
+	): Promise<void> {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session) return
+
+		await capture(userId, roombaCount)
+		await session.backed.persist()
+	}
+
+
+	// MARK: sessionEnd
+	/**
+	 * Writes the player's progress and stops tracking them.
+	 */
+	export async function sessionEnd(
+		userId     : string,
+		roombaCount: () => number
+	): Promise<void> {
+		const key     = normalizeUserId(userId)
+		const session = sessions.get(key)
+		if (!session) return
+
+		await persist(userId, roombaCount)
+		if (sessions.get(key) === session) sessions.delete(key)
+	}
+}

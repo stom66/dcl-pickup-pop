@@ -208,12 +208,16 @@ export namespace ClientMessaging {
 
 	// MARK: requestPlayerUpgradeChoose
 	/**
-	 * Asks the server to spend one upgrade point on `upgrade`.
+	 * Asks the server to spend one upgrade point on `upgrade`. `token` is
+	 * reused when the same click is sent again, so the server applies it once.
 	 */
-	export function requestPlayerUpgradeChoose(upgrade: UpgradeId): void {
+	export function requestPlayerUpgradeChoose(
+		upgrade: UpgradeId,
+		token  : number
+	): void {
 		console.log('ClientMessaging: requestPlayerUpgradeChoose:', upgrade)
 
-		const payload: RequestPlayerUpgradeChoosePayload = { upgrade }
+		const payload: RequestPlayerUpgradeChoosePayload = { upgrade, token }
 		net.send(MessageType.REQUEST_PLAYER_UPGRADE_CHOOSE, payload)
 	}
 }

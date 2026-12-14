@@ -23,7 +23,7 @@ See [`src/shared/components/README.md`](src/shared/components/README.md).
 ### Storage examples
 
 - Scene `Storage` → leaderboards in `shared/classes/leaderboard*.ts`, on `ServerBackedState`
-- Player `Storage` → `PlayerActivityManager` (`playerActivity`) and `PlayerStatsTracker` (`playerStats`, all-time stats) on the keyed `players` group
+- Player `Storage` → `PlayerActivityManager` (`playerActivity`), `PlayerProgressManager` (`playerProgress`: score, upgrades, backpack, tanks, Roombas) and `PlayerStatsTracker` (`playerStats`, all-time stats) on the keyed `players` group
 - `PlayerSessionManager` owns the player entity and decides when those two are written: when a game completes and when the player leaves. See [Persistence](docs/template/PROJECT_STRUCTURE.md#persistence).
 
 ### Storage reads can fail

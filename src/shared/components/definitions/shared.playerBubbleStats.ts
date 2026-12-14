@@ -6,7 +6,8 @@ import { engine, Schemas } from "@dcl/sdk/ecs"
  * `reachBonus`, in metres added to the pickup circle's diameter. Only the
  * server writes it. Stats are computed from it on both sides: the server for
  * pickup and pulse checks, clients for rings, abilities and the UI.
- * `popsByColor` counts this session's collected pops by colour.
+ * Score, ranks, backpack, tank fill and these tallies are saved per player
+ * and restored on the next visit. `reachBonus` is not saved.
  */
 export const PlayerBubbleStats = engine.defineComponent(
 	'PlayerBubbleStats',
@@ -24,9 +25,9 @@ export const PlayerBubbleStats = engine.defineComponent(
 		carried          : Schemas.Array(Schemas.Int),
 		/** Pops banked in each colour's tank toward its next launch. */
 		tankFill         : Schemas.Array(Schemas.Int),
-		/** Tanks launched this session. */
+		/** Tanks launched. Saved with the player's progress. */
 		tanksLaunched    : Schemas.Int,
-		/** Confirmed pops collected, per `POP_COLORS` index. */
+		/** Pops collected, per `POP_COLORS` index. Saved with the player's progress. */
 		popsByColor      : Schemas.Array(Schemas.Int),
 	}
 )

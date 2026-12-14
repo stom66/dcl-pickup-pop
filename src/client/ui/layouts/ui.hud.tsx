@@ -1,4 +1,5 @@
 import { Color4 } from '@dcl/sdk/math'
+import { isMobile } from '@dcl/sdk/platform'
 import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { GameIcon, Layer, ProgressBar, ProgressBarRadial, ZoneType, alpha, atlasSpritesProgressRadialThick, getTheme } from '@stom66/dcl-ui-component-kit'
@@ -31,6 +32,11 @@ const PACK_BAR      = 12
 const PACK_ICON     = 40
 const PACK_LERP_S   = 0.3
 const CLEAR         = Color4.create(0, 0, 0, 0)
+const ROOT_MARGIN   = 18
+const FULL_HEIGHT   = 52
+const FULL_GAP      = 16
+/** Kit virtual canvas heights; the stack below BACKPACK FULL fills a third of the screen. */
+const CANVAS_HEIGHT = { desktop: 1080, mobile: 720 }
 const SEGMENT_COLORS = POP_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
 
 
@@ -65,7 +71,8 @@ function keyBadge(
 
 
 /**
- * Bottom-centre HUD, top to bottom: the tank launch banner, upgrade cards
+ * Bottom-centre HUD, top to bottom: BACKPACK FULL (while the pack is full,
+ * kept at least a third of the way up the screen), the tank launch banner, upgrade cards
  * (only while the player has points to spend), the ability hotbar with
  * radial cooldowns, the backpack meter (filled by colour), and the level
  * progress bar with a level badge. Reads the local predicted total so the
@@ -211,6 +218,25 @@ export class HudLayer extends Layer {
 				uiTransform  = {{ width: 'auto', height: 52, padding: { left: 28, right: 28 }, margin: { bottom: 16 }, borderRadius: 26, borderWidth: 3, borderColor: banner.color }}
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
 				uiText       = {{ ...uiFont, value: banner.text, fontSize: 24, color: banner.color, textAlign: 'middle-center' }}
+			/>
+		)
+	}
+
+
+	// MARK: fullRow
+	/**
+	 * BACKPACK FULL, shown for as long as the pack is full. It sits at the top
+	 * of the HUD column, so it is always above the level-up cards.
+	 */
+	private fullRow(): ReactEcs.JSX.Element {
+		const theme = getTheme()
+
+		return (
+			<UiEntity
+				key          = "hud-full"
+				uiTransform  = {{ width: 'auto', height: FULL_HEIGHT, padding: { left: 28, right: 28 }, margin: { bottom: FULL_GAP }, borderRadius: FULL_HEIGHT / 2, borderWidth: 3, borderColor: FULL_RED }}
+				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
+				uiText       = {{ ...uiFont, value: 'BACKPACK FULL', fontSize: 24, color: FULL_RED, textAlign: 'middle-center' }}
 			/>
 		)
 	}
@@ -384,22 +410,32 @@ export class HudLayer extends Layer {
 		const offer  = PlayerAbilities.getUpgradeOffer()
 		const total  = BubbleField.getLocalTotal()
 		const banner = Tanks.getBanner()
+		const full   = getPlayer() !== null && BubbleField.getLocalCarriedTotal() >= Math.max(1, BubbleField.getLocalStats().backpackCapacity)
+		const canvas = isMobile() ? CANVAS_HEIGHT.mobile : CANVAS_HEIGHT.desktop
+		// Keeps BACKPACK FULL about a third of the way up, higher when the stack is taller
+		const minimum = Math.round(canvas / 3) - ROOT_MARGIN - FULL_GAP
 
 		return [
 			<UiEntity
 				key         = "hud-root"
-				uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'column', alignItems: 'center', margin: { bottom: 18 } }}
+				uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'column', alignItems: 'center', margin: { bottom: ROOT_MARGIN } }}
 			>
-				{banner !== null && this.bannerRow(banner)}
-				{offer.options.length > 0 && this.upgradePanel(offer)}
+				{full && this.fullRow()}
 				<UiEntity
-					key         = "hud-hotbar"
-					uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
+					key         = "hud-stack"
+					uiTransform = {{ width: 'auto', height: 'auto', minHeight: full ? minimum : 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}
 				>
-					{PlayerAbilities.getSlots().map((slot) => this.hotbarSlot(slot))}
+					{banner !== null && this.bannerRow(banner)}
+					{offer.options.length > 0 && this.upgradePanel(offer)}
+					<UiEntity
+						key         = "hud-hotbar"
+						uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
+					>
+						{PlayerAbilities.getSlots().map((slot) => this.hotbarSlot(slot))}
+					</UiEntity>
+					{this.packRow()}
+					{this.progressRow(total)}
 				</UiEntity>
-				{this.packRow()}
-				{this.progressRow(total)}
 			</UiEntity>,
 		]
 	}

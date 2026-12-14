@@ -140,9 +140,11 @@ const Messages = {
 		delta: Schemas.Int,
 	}),
 
-	// Spends one upgrade point; the server checks points and the rank cap
+	// Spends one upgrade point; the server checks points and the rank cap.
+	// `token` makes a retried click apply once.
 	[MessageType.REQUEST_PLAYER_UPGRADE_CHOOSE]: Schemas.Map({
 		upgrade: Schemas.EnumString<UpgradeId>(UpgradeId, UpgradeId.REACH),
+		token  : Schemas.Int,
 	}),
 
 	[MessageType.NOTIFY_BUBBLES_CLEAR]: notifySchema({

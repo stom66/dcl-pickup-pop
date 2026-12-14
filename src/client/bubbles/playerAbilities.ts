@@ -14,10 +14,11 @@ import { ClientMessaging } from 'src/client/clientMessaging'
 
 
 // MARK: Vars
-const WAVE_COLOR     = Color4.fromHexString('#bff4ffff')
-const WAVE_Y         = 0.06
-const HIDDEN_SCALE   = Vector3.create(0, 0, 0)
-const CHOICE_LOCK_MS = 1500
+const WAVE_COLOR       = Color4.fromHexString('#bff4ffff')
+const WAVE_Y           = 0.06
+const HIDDEN_SCALE     = Vector3.create(0, 0, 0)
+const CHOICE_RETRY_MS   = 1000
+const CHOICE_GIVE_UP_MS = 8000
 
 // Number keys 1-3 pick the offered upgrade in that position
 const CHOICE_ACTIONS = [
@@ -68,13 +69,16 @@ export type AbilitySlot = {
  */
 export namespace PlayerAbilities {
 
-	let appliedJog   = 0
-	let pulseReadyAt = 0
-	let lastPulseAt  = 0
-	let waveEntity   : Entity | null = null
-	let choiceLockAt = 0
-	let choiceSpent  = -1
-	let didInit      = false
+	let appliedJog      = 0
+	let pulseReadyAt    = 0
+	let lastPulseAt     = 0
+	let waveEntity      : Entity | null = null
+	let pendingChoice   : UpgradeId | null = null
+	let pendingRank     = 0
+	let choiceToken     = 0
+	let choiceStartedAt = 0
+	let choiceSentAt    = 0
+	let didInit         = false
 
 
 	// MARK: init
@@ -120,34 +124,60 @@ export namespace PlayerAbilities {
 				after : upgrade.format(getUpgradedStats(stats.level, ranks, bonus, upgrade.id)),
 			}))
 
-		return { points, options, waiting: isChoiceLocked() }
+		return { points, options, waiting: pendingChoice !== null }
 	}
 
 
 	// MARK: chooseUpgrade
 	/**
-	 * Spends a point on `id`. Ignored while an earlier pick is still pending.
+	 * Asks the server to spend a point on `id`. The request is sent again
+	 * until that rank increases, so a dropped message or a session that is
+	 * still loading does not swallow the pick. Ignored while an earlier
+	 * pick is still pending.
 	 */
 	export function chooseUpgrade(id: UpgradeId): void {
-		if (isChoiceLocked() || BubbleField.getLocalUnspentPoints() <= 0) return
+		if (pendingChoice !== null || BubbleField.getLocalUnspentPoints() <= 0) return
 
-		choiceLockAt = Date.now()
-		choiceSpent  = BubbleField.getLocalUnspentPoints()
-		ClientMessaging.requestPlayerUpgradeChoose(id)
-		PopAudio.playChime()
+		const userId = getPlayer()?.userId
+		pendingChoice   = id
+		pendingRank     = BubbleField.getRanks(userId)[id] ?? 0
+		choiceToken     = choiceToken >= 0x7ffffffe ? 1 : choiceToken + 1
+		choiceStartedAt = Date.now()
+		sendChoice()
 	}
 
 
-	// MARK: isChoiceLocked
-	/** Locked from a pick until the server's change arrives, or a timeout. */
-	function isChoiceLocked(): boolean {
-		if (choiceSpent < 0) return false
-		const settled = BubbleField.getLocalUnspentPoints() !== choiceSpent
-		if (settled || Date.now() - choiceLockAt > CHOICE_LOCK_MS) {
-			choiceSpent = -1
-			return false
+	// MARK: sendChoice
+	function sendChoice(): void {
+		if (pendingChoice === null) return
+		choiceSentAt = Date.now()
+		ClientMessaging.requestPlayerUpgradeChoose(pendingChoice, choiceToken)
+	}
+
+
+	// MARK: settleChoice
+	/**
+	 * Confirms a pick once the synced rank goes up, and sends it again until
+	 * then. Gives up when the server has not answered in time.
+	 */
+	function settleChoice(): void {
+		if (pendingChoice === null) return
+
+		const userId = getPlayer()?.userId
+		const rank   = BubbleField.getRanks(userId)[pendingChoice] ?? 0
+		if (rank > pendingRank) {
+			pendingChoice = null
+			PopAudio.playChime()
+			return
 		}
-		return true
+
+		const now = Date.now()
+		if (now - choiceStartedAt > CHOICE_GIVE_UP_MS) {
+			console.log('PlayerAbilities: settleChoice: server did not confirm', pendingChoice)
+			pendingChoice = null
+			return
+		}
+		if (now - choiceSentAt >= CHOICE_RETRY_MS) sendChoice()
 	}
 
 
@@ -172,7 +202,7 @@ export namespace PlayerAbilities {
 			{
 				id         : 'mortar',
 				key        : 'F',
-				label      : mortar.aiming ? 'Click to fire' : 'Mortar',
+				label      : mortar.aiming ? 'Click to fire' : 'Zoop',
 				icon       : 'mortar',
 				readiness  : mortar.readiness,
 				secondsLeft: mortar.secondsLeft,
@@ -183,6 +213,8 @@ export namespace PlayerAbilities {
 
 	// MARK: update
 	function update(): void {
+		settleChoice()
+
 		const stats = BubbleField.getLocalStats()
 		if (stats.jogSpeed !== appliedJog) applySpeed(stats)
 

@@ -389,6 +389,6 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestPlayerUpgradeChoose: missing sender')
 			return
 		}
-		BubbleManager.chooseUpgrade(userId, data?.upgrade)
+		BubbleManager.chooseUpgrade(userId, data?.upgrade, data?.token ?? 0)
 	}
 }

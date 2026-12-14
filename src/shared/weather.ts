@@ -10,6 +10,7 @@ import { BubbleSettings } from 'src/shared/bubbles'
 export const WeatherSettings = {
 	BOOST_COST         : 150,
 	BOOST_MS           : 30000,
+	/** Runs from the end of the boost, not from the purchase. */
 	BOOST_COOLDOWN_MS  : 60000,
 	BOOST_MULTIPLIER   : 2,
 
@@ -143,14 +144,15 @@ export function getEffectiveSpawnRate(
 // MARK: getWeatherKind
 /**
  * Which sky the status icon shows for a falling rate, in pops per second.
- * The default rain (10/s) is a single cloud; a boost or several extra
- * clouds steps it toward lightning.
+ * The default rain (10/s) is a single cloud. One summoned cloud (11.7/s)
+ * already darkens it; a boost (20/s) shows dark clouds, and a boost with a
+ * few summoned clouds brings lightning.
  */
 export function getWeatherKind(rate: number): WeatherKind {
 	if (rate < 6)  return 'sun'
-	if (rate < 14) return 'cloud'
-	if (rate < 24) return 'dark'
-	if (rate < 36) return 'darks'
+	if (rate < 11) return 'cloud'
+	if (rate < 18) return 'dark'
+	if (rate < 30) return 'darks'
 	return 'storm'
 }
 

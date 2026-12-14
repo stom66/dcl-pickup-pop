@@ -121,6 +121,7 @@ export type RequestPlayerScoreChangePayload = {
 // MARK: RequestPlayerUpgradeChoosePayload
 export type RequestPlayerUpgradeChoosePayload = {
 	upgrade: UpgradeId
+	token  : number
 }
 
 

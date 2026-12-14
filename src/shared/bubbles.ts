@@ -12,7 +12,7 @@ export const BubbleSettings = {
 
 	// Clouds
 	CLOUD_COUNT            : 6,
-	CLOUD_HEIGHT           : 18,
+	CLOUD_HEIGHT           : 9,
 	CLOUD_DROP_RADIUS      : 4,
 
 	// Bubbles

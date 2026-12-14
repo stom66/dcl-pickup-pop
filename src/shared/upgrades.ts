@@ -83,6 +83,8 @@ export const UpgradeSettings = {
 
 	// Upgrade cards offered per level-up
 	OFFER_COUNT            : 3,
+	/** The first this-many offers always include the backpack, while it can rank up. */
+	BACKPACK_OFFERS        : 3,
 
 	// Debug reach bonus, metres on top of the ranks
 	MAX_REACH_BONUS        : 40,
@@ -215,11 +217,13 @@ export function canUpgrade(
 /**
  * The upgrades offered for the next point: `OFFER_COUNT` of the unmaxed
  * ones, shuffled with the number of points already spent as the seed, so the
- * offer stays the same until the player picks.
+ * offer stays the same until the player picks. The first `BACKPACK_OFFERS`
+ * offers always include the backpack.
  */
 export function getOfferedUpgrades(ranks: UpgradeRanks): UpgradeDefinition[] {
-	const open = UPGRADES.filter((upgrade) => canUpgrade(ranks, upgrade.id))
-	let seed   = (getSpentPoints(ranks) + 1) * 2654435761
+	const open  = UPGRADES.filter((upgrade) => canUpgrade(ranks, upgrade.id))
+	const spent = getSpentPoints(ranks)
+	let seed    = (spent + 1) * 2654435761
 
 	for (let i = open.length - 1; i > 0; i--) {
 		seed   = (Math.imul(seed, 1103515245) + 12345) >>> 0
@@ -228,7 +232,13 @@ export function getOfferedUpgrades(ranks: UpgradeRanks): UpgradeDefinition[] {
 		open[i] = open[j]
 		open[j] = t
 	}
-	return open.slice(0, UpgradeSettings.OFFER_COUNT)
+
+	const offer = open.slice(0, UpgradeSettings.OFFER_COUNT)
+	if (spent < UpgradeSettings.BACKPACK_OFFERS && !offer.some((upgrade) => upgrade.id === UpgradeId.BACKPACK)) {
+		const backpack = open.find((upgrade) => upgrade.id === UpgradeId.BACKPACK)
+		if (backpack !== undefined) offer[offer.length - 1] = backpack
+	}
+	return offer
 }
 
 

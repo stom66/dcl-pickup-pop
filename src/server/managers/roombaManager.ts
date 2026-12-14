@@ -8,6 +8,7 @@ import { avoidTanks } from "src/shared/tanks"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
+import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 
 
 type Roomba = {
@@ -58,13 +59,18 @@ export namespace RoombaManager {
 	 * own the maximum, or carry too few pops.
 	 */
 	export function buy(userId: string): void {
+		if (!PlayerProgressManager.isReady(userId)) {
+			console.log('RoombaManager: buy: rejected, progress not loaded', userId)
+			return
+		}
+
 		const position = findPlayerPosition(userId)
 		if (position !== null && !isNearShop(position.x, position.z, RS.SHOP_TOLERANCE)) {
 			console.log('RoombaManager: buy: rejected, too far from the shop', userId)
 			return
 		}
 
-		const owned = roombas.filter((roomba) => isSameUserId(roomba.owner, userId)).length
+		const owned = ownedCount(userId)
 		if (owned >= RS.MAX_PER_PLAYER) {
 			console.log('RoombaManager: buy: rejected, already owns', owned, userId)
 			return
@@ -76,11 +82,51 @@ export namespace RoombaManager {
 			return
 		}
 
+		spawn(userId)
+		console.log('RoombaManager: buy:', userId, 'now owns', owned + 1, 'paid', cost)
+	}
+
+
+	// MARK: ownedCount
+	/**
+	 * How many Roombas this player currently has in the scene.
+	 */
+	export function ownedCount(userId: string): number {
+		let count = 0
+		for (const roomba of roombas) if (isSameUserId(roomba.owner, userId)) count += 1
+		return count
+	}
+
+
+	// MARK: ensureOwned
+	/**
+	 * Spawns Roombas until the player has `count`, without charging them.
+	 * Used to restore Roombas saved from a previous visit. No-ops when they
+	 * already have that many.
+	 */
+	export function ensureOwned(
+		userId: string,
+		count : number
+	): void {
+		const target = Math.max(0, Math.min(RS.MAX_PER_PLAYER, Math.floor(count) || 0))
+		let owned    = ownedCount(userId)
+		if (owned >= target) return
+
+		while (owned < target) {
+			spawn(userId)
+			owned += 1
+		}
+		console.log('RoombaManager: ensureOwned:', userId, 'restored', target)
+	}
+
+
+	// MARK: spawn
+	/** Puts one Roomba beside the shop for `userId`. */
+	function spawn(userId: string): void {
 		const x = RS.SHOP_X + RS.SHOP_SIZE + 0.5
 		const z = RS.SHOP_Z + (Math.random() - 0.5) * 2
 		roombas.push({ id: nextId++, owner: userId, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0 })
 		dirty = true
-		console.log('RoombaManager: buy:', userId, 'now owns', owned + 1, 'paid', cost)
 	}
 
 

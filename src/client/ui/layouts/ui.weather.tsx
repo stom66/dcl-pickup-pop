@@ -1,6 +1,6 @@
 import { Color4 } from '@dcl/sdk/math'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { Layer, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
+import { FontAwesome, Layer, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
@@ -12,36 +12,32 @@ import { uiFont } from 'src/client/ui/font'
 
 
 // MARK: Vars
-const ICON = 52
-const SUN  = Color4.fromHexString('#ffd257ff')
-const WHITE = Color4.fromHexString('#f4f7fbff')
-const GREY = Color4.fromHexString('#8b93a0ff')
-const DARK = Color4.fromHexString('#3e4654ff')
-const BOLT = Color4.fromHexString('#ffe56aff')
+const ICON_W = 56
+const ICON_H = 44
+const SUN    = Color4.fromHexString('#ffd257ff')
+const WHITE  = Color4.fromHexString('#f4f7fbff')
+const GREY   = Color4.fromHexString('#9aa2aeff')
+const DARK   = Color4.fromHexString('#59616eff')
+const BOLT   = Color4.fromHexString('#ffe56aff')
 
 
-// MARK: puff
-/** A round cloud blob inside the weather icon. */
-function puff(
-	key   : string,
-	left  : number,
-	top   : number,
-	width : number,
-	height: number,
-	color : Color4
+// MARK: glyph
+/** One Font Awesome glyph, placed inside the weather icon box. */
+function glyph(
+	key  : string,
+	icon : string,
+	size : number,
+	left : number,
+	top  : number,
+	color: Color4
 ): ReactEcs.JSX.Element {
 	return (
 		<UiEntity
-			key          = {key}
-			uiTransform  = {{
-				positionType: 'absolute',
-				position    : { left, top },
-				width,
-				height,
-				borderRadius: height / 2,
-			}}
-			uiBackground = {{ color }}
-		/>
+			key         = {key}
+			uiTransform = {{ positionType: 'absolute', position: { left, top } }}
+		>
+			<FontAwesome icon={icon} fontSize={size} fontColor={color} />
+		</UiEntity>
 	)
 }
 
@@ -49,46 +45,31 @@ function puff(
 // MARK: weatherIcon
 /** The five skies: sun and cloud, one cloud, a dark cloud, several, or lightning. */
 function weatherIcon(kind: WeatherKind): ReactEcs.JSX.Element {
-	const storm = kind === 'storm'
-	const dark  = kind === 'dark' || kind === 'darks' || storm
-	const color = dark ? (storm ? DARK : GREY) : WHITE
+	let parts: ReactEcs.JSX.Element[]
+	if (kind === 'sun') {
+		parts = [
+			glyph('weather-sun', 'sun', 26, 22, 0, SUN),
+			glyph('weather-sun-cloud', 'cloud', 30, 4, 12, WHITE),
+		]
+	} else if (kind === 'cloud') {
+		parts = [glyph('weather-cloud', 'cloud', 36, 10, 4, WHITE)]
+	} else if (kind === 'dark') {
+		parts = [glyph('weather-dark', 'cloud', 36, 10, 4, GREY)]
+	} else if (kind === 'darks') {
+		parts = [
+			glyph('weather-darks-back', 'cloud', 28, 22, 0, DARK),
+			glyph('weather-darks-front', 'cloud', 32, 4, 12, GREY),
+		]
+	} else {
+		parts = [glyph('weather-storm', 'cloud-bolt', 38, 9, 3, BOLT)]
+	}
 
 	return (
 		<UiEntity
 			key         = {`weather-icon-${kind}`}
-			uiTransform = {{ width: ICON, height: 40, margin: { right: 10 } }}
+			uiTransform = {{ width: ICON_W, height: ICON_H, margin: { right: 10 } }}
 		>
-			{kind === 'sun' && (
-				<UiEntity
-					key          = "weather-sun"
-					uiTransform  = {{ positionType: 'absolute', position: { left: 0, top: 0 }, width: 22, height: 22, borderRadius: 11 }}
-					uiBackground = {{ color: SUN }}
-				/>
-			)}
-			{puff('weather-puff-a', kind === 'sun' ? 14 : 6, 14, 28, 18, color)}
-			{puff('weather-puff-b', kind === 'sun' ? 26 : 18, 8, 22, 16, color)}
-			{(kind === 'darks' || storm) && puff('weather-puff-c', 2, 18, 20, 14, DARK)}
-			{storm && (
-				<UiEntity
-					key          = "weather-bolt-a"
-					uiTransform  = {{ positionType: 'absolute', position: { left: 30, top: 6 }, width: 6, height: 12 }}
-					uiBackground = {{ color: BOLT }}
-				/>
-			)}
-			{storm && (
-				<UiEntity
-					key          = "weather-bolt-b"
-					uiTransform  = {{ positionType: 'absolute', position: { left: 24, top: 16 }, width: 12, height: 5 }}
-					uiBackground = {{ color: BOLT }}
-				/>
-			)}
-			{storm && (
-				<UiEntity
-					key          = "weather-bolt-c"
-					uiTransform  = {{ positionType: 'absolute', position: { left: 28, top: 20 }, width: 6, height: 14 }}
-					uiBackground = {{ color: BOLT }}
-				/>
-			)}
+			{parts}
 		</UiEntity>
 	)
 }

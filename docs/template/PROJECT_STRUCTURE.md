@@ -164,7 +164,7 @@ boundary, and published to clients through synchronized components when clients 
 The synced components are the live state. Storage is a checkpoint:
 
 - Leaderboards use `ServerBackedState` and write on every accepted score.
-- Per-player stores (`PlayerActivity`, `PlayerPreferences`, all-time stats) use `PlayerBackedState` with
+- Per-player stores (`PlayerActivity`, `PlayerPreferences`, `PlayerProgress`, all-time stats) use `PlayerBackedState` with
   `writeOnUpdate: false`. An update changes memory and the component only.
 - [`PlayerSessionManager`](../../src/server/managers/playerSessionManager.ts) is the one
   owner of the player entity. On enter it creates the entity and loads the stores. It
@@ -208,14 +208,27 @@ The game for this scene. Rules and tuning live in
   deposit range (how far from a tank walking onto the pad banks; the server checks the same). Ranks live
   in `PlayerBubbleStats` (players group), written only by
   `BubbleManager.chooseUpgrade` after `REQUEST_PLAYER_UPGRADE_CHOOSE`, which checks
-  unspent points and the rank cap. Stats (`getPlayerStats`) come from the ranks plus
+  unspent points and the rank cap. A retried click carries the same `token`, so it
+  is applied once. Stats (`getPlayerStats`) come from the ranks plus
   the debug `reachBonus`; clients read them through `BubbleField.getLocalStats` /
   `getStatsFor`. The HUD shows upgrade cards while points are unspent; keys 1-3 or a
-  click pick one.
+  click pick one. The client sends the pick again until the rank changes, so a
+  dropped message does not swallow it.
+- Progress ([`src/shared/playerProgress.ts`](../../src/shared/playerProgress.ts)): score, upgrade ranks,
+  backpack, tank fill, colour tallies, tanks launched, mortar rank and Roomba count
+  are saved per player (`PlayerProgressManager`, storage key `playerProgress`) when a
+  round ends and when the player leaves, and restored on the next visit. The debug
+  reach bonus is not saved. Pickups, deposits and upgrade picks wait until that
+  load finishes, so a slow read cannot be saved back as a reset.
 - Backpack and tanks ([`src/shared/tanks.ts`](../../src/shared/tanks.ts)): pickups go
   into a backpack (`PlayerBubbleStats.carried`; capacity 50, doubled by each Backpack
   rank).
-  A full pack takes nothing; the server caps each collect at the free space. Walking
+  A full pack takes nothing; the server caps each collect at the free space. While the
+  pack is full the HUD shows BACKPACK FULL at the top of its column, so it stays above
+  the level-up cards and at least a third of the way up the screen.
+  Every player wears a vacuum on the hip ([`vacuums.ts`](../../src/client/bubbles/vacuums.ts),
+  `AvatarAttach`). Only the local player's has a particle emitter: a floor cone with
+  negative speed, so particles converge on the nozzle while the pack count rises. Walking
   onto a colour's pad (one cylinder per colour along the north edge) sends
   `REQUEST_BUBBLES_BANK`; `BubbleManager.bank` checks the distance and moves that
   colour into `tankFill`, and every `CAPACITY`
@@ -224,7 +237,8 @@ The game for this scene. Rules and tuning live in
   shows the local fill, flies banked pops into the tank, and fires launched pops into
   the sky. Tanks are built in code (not the composite) because the server uses their
   positions. Score is XP: one per pop plus launch bonuses.
-- Mortar and Roombas ([`src/shared/gadgets.ts`](../../src/shared/gadgets.ts)). Mortar
+- Mortar and Roombas ([`src/shared/gadgets.ts`](../../src/shared/gadgets.ts)). Mortar,
+  called "Zoop" in everything players see
   ([`mortar.ts`](../../src/client/bubbles/mortar.ts)): F aims a blast circle where the
   camera meets the ground, left click fires, and on landing the blast's pops fly to the
   shooter through `REQUEST_BUBBLES_MORTAR`. `BubbleManager.collect` (kind `mortar`)
@@ -241,13 +255,14 @@ The game for this scene. Rules and tuning live in
 - Weather ([`src/shared/weather.ts`](../../src/shared/weather.ts)): the top HUD icon follows
   the live fall rate. Three stands on the south edge (opposite the tanks) take pops from
   the backpack. Boost (`REQUEST_WEATHER_BOOST`) doubles the rain for 30 s and then waits
-  out a shared 60 s cooldown, for 150 pops. An extra cloud (`REQUEST_WEATHER_CLOUD`)
+  out a shared 60 s cooldown that starts when the boost ends, for 150 pops. An extra cloud (`REQUEST_WEATHER_CLOUD`)
   lasts 5 minutes and costs a quarter of the pops that one cloud emits at the base rate.
-  The mortar stand (`REQUEST_MORTAR_UPGRADE`) buys the next cooldown rank (100 pops,
+  The Zoop stand (`REQUEST_MORTAR_UPGRADE`) buys the next cooldown rank (100 pops,
   doubling). [`weatherManager.ts`](../../src/server/managers/weatherManager.ts) owns
   `SharedWeather`; the mortar rank lives on `PlayerBubbleStats`.
 - The pulse fires itself when off cooldown, with room in the pack and a pop in reach.
-  Each level-up offers three upgrades (`getOfferedUpgrades`), picked with keys 1-3.
+  Each level-up offers three upgrades (`getOfferedUpgrades`), picked with keys 1-3. The
+  first three offers always include Backpack while it can still rank up.
 - Pickup flight (`getFlightPoint` in `bubbleField.ts`): a pop hops to about head
   height, then zips into the collector's chest with a wobble.
 - Stats panel ([`ui.playerStats.tsx`](../../src/client/ui/layouts/ui.playerStats.tsx)):

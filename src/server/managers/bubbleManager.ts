@@ -7,11 +7,12 @@ import { PlayerBubbleStats } from "src/shared/components/definitions/shared.play
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
 import { getMortarCooldownMs, getMortarUpgradeCost, MortarSettings } from "src/shared/gadgets"
 import { MessageType, net, stampSentAt } from "src/shared/net"
-import { avoidTanks, isNearTank, sumCounts, TankSettings } from "src/shared/tanks"
+import { avoidTanks, getTankPosition, isNearTank, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getPlayerStats, getUnspentPoints, getUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { normalizeUserId } from "src/shared/utils/userId"
 import { activeExtraUntil, getEffectiveSpawnRate, perCloudRate } from "src/shared/weather"
 
+import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
 
 
@@ -39,6 +40,12 @@ export namespace BubbleManager {
 	const missingTransform = new Set<string>()
 	const lastPulseAt      = new Map<string, number>()
 	const lastMortarAt     = new Map<string, number>()
+	// Last upgrade click applied, so a retried request does not spend twice.
+	const choiceTokens     = new Map<string, number>()
+	// Players whose leave has started. New pickups are dropped so they cannot
+	// land in the queue after the leave has already copied progress out.
+	const departed         = new Set<string>()
+	const waitingLogged    = new Set<string>()
 	// Spatial grid of bubble ids, for Roomba searches
 	const GRID_CELL        = 4
 	const GRID_COLS        = Math.ceil(BS.SCENE_SIZE / GRID_CELL)
@@ -236,6 +243,27 @@ export namespace BubbleManager {
 	}
 
 
+	// MARK: progressReady
+	/**
+	 * True when this player's saved progress is loaded, so an action cannot
+	 * change state that a late load would overwrite. Logs once per player
+	 * while they are waiting.
+	 */
+	function progressReady(userId: string): boolean {
+		const key = normalizeUserId(userId)
+		if (!key || departed.has(key)) return false
+		if (PlayerProgressManager.isReady(userId)) {
+			waitingLogged.delete(key)
+			return true
+		}
+		if (!waitingLogged.has(key)) {
+			waitingLogged.add(key)
+			console.log('BubbleManager: progressReady: waiting for saved progress', userId)
+		}
+		return false
+	}
+
+
 	// MARK: bank
 	/**
 	 * Empties a player's pops of one colour into that colour's tank, when they
@@ -252,20 +280,38 @@ export namespace BubbleManager {
 			console.error('BubbleManager: bank: bad colour', color)
 			return
 		}
+		if (!progressReady(userId)) return
 
 		const position = findPlayerPosition(userId)
 		const range    = getStatsFor(userId).depositRange
 		if (position !== null && !isNearTank(color, position.x, position.z, range, TankSettings.BANK_TOLERANCE)) {
-			console.log('BubbleManager: bank: rejected, too far from tank', userId, color)
+			const tank = getTankPosition(color)
+			const dx   = position.x - tank.x
+			const dz   = position.z - tank.z
+			const dist = Math.sqrt(dx * dx + dz * dz)
+			console.log(
+				'BubbleManager: bank: rejected, too far from tank',
+				userId,
+				color,
+				'server', position.x.toFixed(1), position.z.toFixed(1),
+				'dist', dist.toFixed(1),
+				'allow', (TankSettings.RADIUS + range + TankSettings.BANK_TOLERANCE).toFixed(1)
+			)
 			return
 		}
 
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
-		if (stats === null) return
+		if (stats === null) {
+			console.log('BubbleManager: bank: rejected, no player stats', userId)
+			return
+		}
 
 		const carried = readCounts(stats.carried)
 		const amount  = carried[color]
-		if (amount <= 0) return
+		if (amount <= 0) {
+			console.log('BubbleManager: bank: nothing of that colour to deposit', userId, color)
+			return
+		}
 
 		carried[color] = 0
 		stats.carried  = carried
@@ -368,6 +414,7 @@ export namespace BubbleManager {
 	): void {
 		if (clientEpoch !== epoch) return
 		if (!Array.isArray(ids) || ids.length === 0) return
+		if (!progressReady(userId)) return
 
 		const key   = normalizeUserId(userId)
 		const now   = Date.now()
@@ -589,6 +636,8 @@ export namespace BubbleManager {
 		userId: string,
 		amount: number
 	): boolean {
+		if (!progressReady(userId)) return false
+
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return false
 
@@ -614,6 +663,8 @@ export namespace BubbleManager {
 	 * Returns false when the rank is maxed or the backpack is short.
 	 */
 	export function upgradeMortar(userId: string): boolean {
+		if (!progressReady(userId)) return false
+
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return false
 
@@ -702,13 +753,18 @@ export namespace BubbleManager {
 	 */
 	export function chooseUpgrade(
 		userId: string,
-		id    : UpgradeId
+		id    : UpgradeId,
+		token : number
 	): void {
 		const upgrade = getUpgrade(id)
 		if (!upgrade) {
 			console.error('BubbleManager: chooseUpgrade: unknown upgrade', id)
 			return
 		}
+
+		const key = normalizeUserId(userId)
+		if (token > 0 && choiceTokens.get(key) === token) return
+		if (!progressReady(userId)) return
 
 		const value = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
 		if (value === null) {
@@ -728,6 +784,7 @@ export namespace BubbleManager {
 		}
 
 		value[RANK_FIELDS[id]] = ranks[id] + 1
+		if (token > 0) choiceTokens.set(key, token)
 		console.log('BubbleManager: chooseUpgrade:', userId, id, 'rank', ranks[id] + 1)
 	}
 
@@ -754,14 +811,32 @@ export namespace BubbleManager {
 	}
 
 
+	// MARK: noteJoined
+	/**
+	 * Lets a player who has come back (including a reconnect that the server
+	 * treated as a leave) pick up pops again.
+	 */
+	export function noteJoined(userId: string): void {
+		departed.delete(normalizeUserId(userId))
+	}
+
+
 	// MARK: forgetPlayer
 	/**
-	 * Drops a leaving player's unsent pickups so no score entry is recreated
-	 * after the scoreboard removed them.
+	 * Applies a leaving player's accepted pickups, then ignores further
+	 * pickup requests so they cannot queue score after progress is saved.
 	 */
 	export function forgetPlayer(userId: string): void {
-		const key = normalizeUserId(userId)
-		pendingCollect.delete(key)
+		const key   = normalizeUserId(userId)
+		const entry = pendingCollect.get(key)
+		if (entry) {
+			pendingCollect.delete(key)
+			ScoreBoard.applyDelta(entry.userId, entry.ids.length)
+			countColors(entry.userId, entry.ids)
+		}
+
+		departed.add(key)
+		waitingLogged.delete(key)
 		missingTransform.delete(key)
 		lastPulseAt.delete(key)
 		lastMortarAt.delete(key)

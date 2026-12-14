@@ -1,8 +1,11 @@
 import { ComponentManager } from "src/shared/components/componentManager"
 import { normalizeUserId } from "src/shared/utils/userId"
 
+import { BubbleManager } from "src/server/managers/bubbleManager"
 import { PlayerActivityManager } from "src/server/managers/playerActivityManager"
 import { PlayerPreferencesManager } from "src/server/managers/playerPreferencesManager"
+import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
+import { RoombaManager } from "src/server/managers/roombaManager"
 import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 
 
@@ -45,12 +48,20 @@ export namespace PlayerSessionManager {
 	}
 
 
+	// MARK: roombaCount
+	/** Roomba count read when progress is copied, so a buy during the save is kept. */
+	function roombaCount(userId: string): () => number {
+		return () => RoombaManager.ownedCount(userId)
+	}
+
+
 	// MARK: persistStores
 	async function persistStores(userId: string): Promise<void> {
 		await Promise.all([
 			PlayerActivityManager.persist(userId),
 			PlayerPreferencesManager.persist(userId),
 			PlayerStatsTracker.persist(userId),
+			PlayerProgressManager.persist(userId, roombaCount(userId)),
 		])
 	}
 
@@ -65,6 +76,9 @@ export namespace PlayerSessionManager {
 		if (!key) return Promise.resolve()
 
 		return enqueue(key, async () => {
+			// A reconnect can be queued behind this player's leave. Clear the
+			// departed flag only once that leave has finished saving.
+			BubbleManager.noteJoined(userId)
 			if (activePlayers.has(key)) return
 
 			activePlayers.set(key, userId)
@@ -74,6 +88,7 @@ export namespace PlayerSessionManager {
 				PlayerActivityManager.sessionStart(userId),
 				PlayerPreferencesManager.sessionStart(userId),
 				PlayerStatsTracker.sessionStart(userId),
+				PlayerProgressManager.sessionStart(userId),
 			])
 		})
 	}
@@ -115,6 +130,7 @@ export namespace PlayerSessionManager {
 					PlayerActivityManager.sessionEnd(activeUserId),
 					PlayerPreferencesManager.sessionEnd(activeUserId),
 					PlayerStatsTracker.sessionEnd(activeUserId),
+					PlayerProgressManager.sessionEnd(activeUserId, roombaCount(activeUserId)),
 				])
 			} finally {
 				activePlayers.delete(key)

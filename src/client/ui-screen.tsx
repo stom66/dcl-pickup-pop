@@ -2,7 +2,6 @@ import { Layer, SetupUiComponentKit } from '@stom66/dcl-ui-component-kit'
 
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
 
-import { BackpackBannerLayer } from 'src/client/ui/layouts/ui.backpack'
 import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsLayer } from 'src/client/ui/layouts/ui.debug'
 import { HudLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
@@ -21,7 +20,6 @@ import { WeatherLayer } from 'src/client/ui/layouts/ui.weather'
 export function SetupUI() {
 	const layers: Layer[] = [
 		new WeatherLayer(),
-		new BackpackBannerLayer(),
 		new VersionLayer(),
 		new HudLayer(),
 		new PlayerSettingsLayer(),
