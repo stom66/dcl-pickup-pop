@@ -1,11 +1,15 @@
 import { Layer, SetupUiComponentKit } from '@stom66/dcl-ui-component-kit'
 
+import { DYNAPUFF_FONT } from 'src/shared/fonts'
+
+import { BackpackBannerLayer } from 'src/client/ui/layouts/ui.backpack'
 import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsLayer } from 'src/client/ui/layouts/ui.debug'
 import { HudLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
 import { PlayerSettingsLayer, PlayerSettingsPanelLayer } from 'src/client/ui/layouts/ui.playerSettings'
 import { PlayerStatsLayer, PlayerStatsPanelLayer } from 'src/client/ui/layouts/ui.playerStats'
 import { VersionLayer } from 'src/client/ui/layouts/ui.version'
+import { WeatherLayer } from 'src/client/ui/layouts/ui.weather'
 
 
 // MARK: SetupUI
@@ -16,6 +20,8 @@ import { VersionLayer } from 'src/client/ui/layouts/ui.version'
  */
 export function SetupUI() {
 	const layers: Layer[] = [
+		new WeatherLayer(),
+		new BackpackBannerLayer(),
 		new VersionLayer(),
 		new HudLayer(),
 		new PlayerSettingsLayer(),
@@ -30,5 +36,16 @@ export function SetupUI() {
 
 	layers.push(loadingLayer)
 
-	SetupUiComponentKit({ layers })
+	SetupUiComponentKit({
+		layers,
+		theme: {
+			typography: {
+				fontSrc: {
+					default  : DYNAPUFF_FONT,
+					sansSerif: DYNAPUFF_FONT,
+					serif    : DYNAPUFF_FONT,
+				},
+			},
+		},
+	})
 }

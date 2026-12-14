@@ -25,6 +25,7 @@ import { BubbleField, DRAW_DISTANCE_PRESETS, POP_MESHES, PopMesh } from 'src/cli
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
+import { uiFont } from 'src/client/ui/font'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
 
 
@@ -886,12 +887,12 @@ export class StressStatsLayer extends Layer {
 				<UiEntity
 					key         = {`${key}-caption`}
 					uiTransform = {{ width: '100%', height: 13 }}
-					uiText      = {{ value: caption, fontSize: 10, color: theme.colors.tertiary, textAlign: 'middle-left' }}
+					uiText      = {{ ...uiFont, value: caption, fontSize: 10, color: theme.colors.tertiary, textAlign: 'middle-left' }}
 				/>
 				<UiEntity
 					key         = {`${key}-value`}
 					uiTransform = {{ width: '100%', height: 20 }}
-					uiText      = {{ value, fontSize: 15, color: theme.colors.light, textAlign: 'middle-left', font: 'monospace' }}
+					uiText      = {{ ...uiFont, value, fontSize: 15, color: theme.colors.light, textAlign: 'middle-left' }}
 				/>
 			</UiEntity>
 		)
@@ -910,7 +911,7 @@ export class StressStatsLayer extends Layer {
 			<UiEntity
 				key         = {key}
 				uiTransform = {{ width: '100%', height: 16, margin: { top: 6 } }}
-				uiText      = {{ value: label, fontSize: 10, color: STRESS_ACCENT, textAlign: 'middle-left' }}
+				uiText      = {{ ...uiFont, value: label, fontSize: 10, color: STRESS_ACCENT, textAlign: 'middle-left' }}
 			/>
 		)
 	}
@@ -947,17 +948,17 @@ export class StressStatsLayer extends Layer {
 					<UiEntity
 						key         = "debug-stress-fps-value"
 						uiTransform = {{ width: 'auto', height: 36, margin: { right: 6 } }}
-						uiText      = {{ value: `${frame.fps}`, fontSize: 30, color: fpsColor, textAlign: 'bottom-left', font: 'monospace' }}
+						uiText      = {{ ...uiFont, value: `${frame.fps}`, fontSize: 30, color: fpsColor, textAlign: 'bottom-left' }}
 					/>
 					<UiEntity
 						key         = "debug-stress-fps-unit"
 						uiTransform = {{ width: 'auto', height: 22, margin: { right: 12 } }}
-						uiText      = {{ value: 'FPS', fontSize: 12, color: fpsColor, textAlign: 'bottom-left' }}
+						uiText      = {{ ...uiFont, value: 'FPS', fontSize: 12, color: fpsColor, textAlign: 'bottom-left' }}
 					/>
 					<UiEntity
 						key         = "debug-stress-worst"
 						uiTransform = {{ width: 'auto', height: 22 }}
-						uiText      = {{ value: `slowest ${frame.worstMs} ms`, fontSize: 12, color: theme.colors.tertiary, textAlign: 'bottom-left' }}
+						uiText      = {{ ...uiFont, value: `slowest ${frame.worstMs} ms`, fontSize: 12, color: theme.colors.tertiary, textAlign: 'bottom-left' }}
 					/>
 				</UiEntity>
 
@@ -977,7 +978,7 @@ export class StressStatsLayer extends Layer {
 					<UiEntity
 						key         = "debug-stress-cap-text"
 						uiTransform = {{ width: '40%', height: '100%' }}
-						uiText      = {{ value: `${formatCount(settings.liveCount)} / ${formatCount(settings.maxBubbles)}`, fontSize: 12, color: theme.colors.light, textAlign: 'middle-right', font: 'monospace' }}
+						uiText      = {{ ...uiFont, value: `${formatCount(settings.liveCount)} / ${formatCount(settings.maxBubbles)}`, fontSize: 12, color: theme.colors.light, textAlign: 'middle-right' }}
 					/>
 				</UiEntity>
 

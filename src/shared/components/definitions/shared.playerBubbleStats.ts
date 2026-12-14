@@ -16,8 +16,10 @@ export const PlayerBubbleStats = engine.defineComponent(
 		speedRank        : Schemas.Int,
 		pulseRadiusRank  : Schemas.Int,
 		pulseCooldownRank: Schemas.Int,
-		backpackRank     : Schemas.Int,
-		depositRangeRank : Schemas.Int,
+		backpackRank      : Schemas.Int,
+		depositRangeRank  : Schemas.Int,
+		/** Ranks bought at the mortar stand. Each one shortens the cooldown. */
+		mortarCooldownRank: Schemas.Int,
 		/** Pops in the backpack now, per `POP_COLORS` index. */
 		carried          : Schemas.Array(Schemas.Int),
 		/** Pops banked in each colour's tank toward its next launch. */

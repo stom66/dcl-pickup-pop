@@ -1,5 +1,6 @@
 import { BubbleSettings, POP_COLORS } from 'src/shared/bubbles'
 import { RoombaSettings } from 'src/shared/gadgets'
+import { WeatherSettings, WEATHER_STANDS } from 'src/shared/weather'
 
 
 /**
@@ -112,6 +113,15 @@ export function avoidTanks(
 	const half = RoombaSettings.SHOP_SIZE / 2 + BubbleSettings.BUBBLE_DIAMETER + 0.2
 	if (Math.abs(x - RoombaSettings.SHOP_X) < half && Math.abs(z - RoombaSettings.SHOP_Z) < half) {
 		return { x: RoombaSettings.SHOP_X + half, z }
+	}
+
+	// Weather stands on the south edge: push north, into the arena
+	const standX = WeatherSettings.STAND_WIDTH / 2 + BubbleSettings.BUBBLE_DIAMETER + 0.2
+	const standZ = WeatherSettings.STAND_DEPTH / 2 + BubbleSettings.BUBBLE_DIAMETER + 0.2
+	for (const stand of WEATHER_STANDS) {
+		if (Math.abs(x - stand.x) < standX && Math.abs(z - WeatherSettings.STAND_Z) < standZ) {
+			return { x, z: WeatherSettings.STAND_Z + standZ }
+		}
 	}
 	return { x, z }
 }

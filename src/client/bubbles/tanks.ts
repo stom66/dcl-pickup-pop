@@ -1,8 +1,9 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, InputAction, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, InputAction, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
+import { DYNAPUFF_FONT } from 'src/shared/fonts'
 import { getTankPosition, TankSettings as TS } from 'src/shared/tanks'
 import type { NotifyBubblesTankLaunchPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
@@ -365,6 +366,8 @@ export namespace Tanks {
 			textColor   : color,
 			outlineWidth: 0.2,
 			outlineColor: Color3.Black(),
+			font        : Font.F_SANS_SERIF,
+			fontSrc     : DYNAPUFF_FONT,
 		})
 		Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
 

@@ -58,6 +58,36 @@ export namespace ClientMessaging {
 	}
 
 
+	// MARK: requestMortarUpgrade
+	/**
+	 * Asks the server to buy the next mortar cooldown rank.
+	 */
+	export function requestMortarUpgrade(): void {
+		console.log('ClientMessaging: requestMortarUpgrade')
+		net.send(MessageType.REQUEST_MORTAR_UPGRADE, {})
+	}
+
+
+	// MARK: requestWeatherBoost
+	/**
+	 * Asks the server to double the rain for a short time.
+	 */
+	export function requestWeatherBoost(): void {
+		console.log('ClientMessaging: requestWeatherBoost')
+		net.send(MessageType.REQUEST_WEATHER_BOOST, {})
+	}
+
+
+	// MARK: requestWeatherCloud
+	/**
+	 * Asks the server to summon an extra cloud.
+	 */
+	export function requestWeatherCloud(): void {
+		console.log('ClientMessaging: requestWeatherCloud')
+		net.send(MessageType.REQUEST_WEATHER_CLOUD, {})
+	}
+
+
 	// MARK: requestBubblesPulse
 	/**
 	 * Sends the bubbles caught by the local player's pulse ability.

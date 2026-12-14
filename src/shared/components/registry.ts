@@ -12,6 +12,7 @@ import { PlayerIdentity } from "src/shared/components/definitions/shared.playerI
 import { PlayerPreferences } from "src/shared/components/definitions/shared.playerPreferences"
 import { PlayerStatsAllTime, PlayerStatsPerGame, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
+import { SharedWeather } from "src/shared/components/definitions/shared.weather"
 import { GameStatus } from "src/shared/enums"
 import { PlayerStatsEnum, PlayerStatsRecord } from "src/shared/metrics/playerStats"
 import { createDefaultPlayerActivity } from "src/shared/playerActivity"
@@ -185,6 +186,16 @@ export const registry: ComponentRegistration[] = [
 		}),
 	},
 	{
+		component  : SharedWeather,
+		mode       : 'synced',
+		entityGroup: MAIN_GROUP_ID,
+		defaults   : () => ({
+			boostUntil    : 0,
+			cooldownUntil : 0,
+			extraUntil    : [],
+		}),
+	},
+	{
 		component  : ClientData,
 		mode       : 'client',
 		entityGroup: MAIN_GROUP_ID,
@@ -221,8 +232,9 @@ export const registry: ComponentRegistration[] = [
 			speedRank        : 0,
 			pulseRadiusRank  : 0,
 			pulseCooldownRank: 0,
-			backpackRank     : 0,
-			depositRangeRank : 0,
+			backpackRank      : 0,
+			depositRangeRank  : 0,
+			mortarCooldownRank: 0,
 			popsByColor      : [],
 			carried          : [],
 			tankFill         : [],

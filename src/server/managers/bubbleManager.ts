@@ -1,14 +1,16 @@
 import { engine, PlayerIdentityData, Transform } from "@dcl/sdk/ecs"
 
-import { BubbleSettings as BS, clampToPlayArea, getCloudPosition, getLevelInfo, getPopColorIndex, getSpawnStaggerMs, packPosition, POP_COLORS, unpackX, unpackZ } from "src/shared/bubbles"
+import { BubbleSettings as BS, clampToPlayArea, getCloudPosition, getExtraCloudPosition, getLevelInfo, getPopColorIndex, getSpawnStaggerMs, packPosition, POP_COLORS, unpackX, unpackZ } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
+import { SharedWeather } from "src/shared/components/definitions/shared.weather"
+import { getMortarCooldownMs, getMortarUpgradeCost, MortarSettings } from "src/shared/gadgets"
 import { MessageType, net, stampSentAt } from "src/shared/net"
-import { canUpgrade, getPlayerStats, getUnspentPoints, getUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
-import { MortarSettings } from "src/shared/gadgets"
 import { avoidTanks, isNearTank, sumCounts, TankSettings } from "src/shared/tanks"
+import { canUpgrade, getPlayerStats, getUnspentPoints, getUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { normalizeUserId } from "src/shared/utils/userId"
+import { activeExtraUntil, getEffectiveSpawnRate, perCloudRate } from "src/shared/weather"
 
 import { ScoreBoard } from "src/server/managers/scoreBoard"
 
@@ -104,20 +106,25 @@ export namespace BubbleManager {
 	 * Picks drop points under the clouds at the current spawn rate, up to the cap.
 	 */
 	function accumulateSpawns(dt: number): void {
-		if (spawnRate <= 0) {
+		const now     = Date.now()
+		const weather = ComponentStore.getOrNull(SharedWeather)
+		const extras  = activeExtraUntil(weather?.extraUntil, now)
+		const boosted = (weather?.boostUntil ?? 0) > now
+		const rate    = getEffectiveSpawnRate(spawnRate, extras.length, boosted)
+
+		if (rate <= 0) {
 			spawnAccum = 0
 			return
 		}
 
-		spawnAccum += spawnRate * dt
+		spawnAccum += rate * dt
 		const room  = maxBubbles - bubbles.size - pendingSpawn.length
 		const count = Math.min(Math.floor(spawnAccum), Math.max(0, room))
 		spawnAccum -= Math.floor(spawnAccum)
 		if (count <= 0) return
 
-		const now = Date.now()
 		for (let i = 0; i < count; i++) {
-			const cloud  = getCloudPosition(Math.floor(Math.random() * BS.CLOUD_COUNT), now)
+			const cloud  = pickCloudPosition(extras, now)
 			const angle  = Math.random() * Math.PI * 2
 			const radius = Math.sqrt(Math.random()) * BS.CLOUD_DROP_RADIUS
 			const point  = avoidTanks(
@@ -126,6 +133,25 @@ export namespace BubbleManager {
 			)
 			pendingSpawn.push(packPosition(point.x, point.z))
 		}
+	}
+
+
+	// MARK: pickCloudPosition
+	/**
+	 * A drop point's cloud. Extra clouds take their share of the spawns;
+	 * the rest stay under the original clouds.
+	 */
+	function pickCloudPosition(
+		extras: number[],
+		now   : number
+	): { x: number, z: number } {
+		const extraRate = extras.length * perCloudRate(spawnRate)
+		const total     = spawnRate + extraRate
+		if (extras.length > 0 && total > 0 && Math.random() < extraRate / total) {
+			const seed = extras[Math.floor(Math.random() * extras.length)]
+			return getExtraCloudPosition(seed, now)
+		}
+		return getCloudPosition(Math.floor(Math.random() * BS.CLOUD_COUNT), now)
 	}
 
 
@@ -346,8 +372,9 @@ export namespace BubbleManager {
 		const key   = normalizeUserId(userId)
 		const now   = Date.now()
 		const stats = getStatsFor(userId)
+		const mortarCooldown = getMortarCooldownMs(ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0)
 		if (kind === 'pulse' && !acceptAbility(lastPulseAt, key, now, stats.pulseCooldownMs, BS.PULSE_EARLY_MS, BS.PULSE_WINDOW_MS)) return
-		if (kind === 'mortar' && !acceptAbility(lastMortarAt, key, now, MortarSettings.COOLDOWN_MS, MortarSettings.EARLY_MS, MortarSettings.WINDOW_MS)) return
+		if (kind === 'mortar' && !acceptAbility(lastMortarAt, key, now, mortarCooldown, MortarSettings.EARLY_MS, MortarSettings.WINDOW_MS)) return
 
 		const position = findPlayerPosition(userId)
 		if (position === null && !missingTransform.has(key)) {
@@ -578,6 +605,36 @@ export namespace BubbleManager {
 		}
 		stats.carried = carried
 		return true
+	}
+
+
+	// MARK: upgradeMortar
+	/**
+	 * Buys the next mortar cooldown rank with pops from the backpack.
+	 * Returns false when the rank is maxed or the backpack is short.
+	 */
+	export function upgradeMortar(userId: string): boolean {
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return false
+
+		const rank = stats.mortarCooldownRank ?? 0
+		if (rank >= MortarSettings.MAX_COOLDOWN_RANK) return false
+		if (!spendCarried(userId, getMortarUpgradeCost(rank))) return false
+
+		const next = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (next === null) return false
+		next.mortarCooldownRank = rank + 1
+		console.log('BubbleManager: upgradeMortar:', userId, 'rank', rank + 1, 'cooldown', getMortarCooldownMs(rank + 1))
+		return true
+	}
+
+
+	// MARK: getSpawnRate
+	/**
+	 * The configured base spawn rate, before boosts and extra clouds.
+	 */
+	export function getSpawnRate(): number {
+		return spawnRate
 	}
 
 

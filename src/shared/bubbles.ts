@@ -127,6 +127,26 @@ export function getCloudPosition(
 }
 
 
+// MARK: getExtraCloudPosition
+/**
+ * Ground centre of a summoned cloud. `seed` is its expiry timestamp, so
+ * the path stays put for that cloud's whole life and matches on every client.
+ */
+export function getExtraCloudPosition(
+	seed        : number,
+	serverTimeMs: number
+): { x: number, z: number } {
+	const slot  = Math.abs(Math.floor(seed / 1000)) % CLOUD_PATHS.length
+	const path  = CLOUD_PATHS[slot]
+	const phase = path.phase + ((Math.abs(seed) % 997) / 997) * Math.PI * 2
+	const t     = serverTimeMs / 1000
+	return {
+		x: clampToPlayArea(path.centerX + Math.sin(t * path.speedX * 0.85 + phase) * path.ampX * 0.75 + 6),
+		z: clampToPlayArea(path.centerZ + Math.cos(t * path.speedZ * 0.85 + phase * 1.3) * path.ampZ * 0.75 - 4),
+	}
+}
+
+
 // MARK: clampToPlayArea
 /**
  * Clamps a coordinate inside the scene, away from the boundary.

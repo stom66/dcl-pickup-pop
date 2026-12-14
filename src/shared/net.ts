@@ -28,6 +28,10 @@ export enum MessageType {
 
 	REQUEST_ROOMBAS_BUY = 'requestRoombasBuy',
 
+	REQUEST_MORTAR_UPGRADE = 'requestMortarUpgrade',
+	REQUEST_WEATHER_BOOST  = 'requestWeatherBoost',
+	REQUEST_WEATHER_CLOUD  = 'requestWeatherCloud',
+
 	NOTIFY_BUBBLES_CLEAR    = 'notifyBubblesClear',
 	NOTIFY_BUBBLES_COLLECT  = 'notifyBubblesCollect',
 	NOTIFY_BUBBLES_SNAPSHOT = 'notifyBubblesSnapshot',
@@ -81,6 +85,15 @@ const Messages = {
 
 	// Buys a Roomba with pops from the sender's backpack
 	[MessageType.REQUEST_ROOMBAS_BUY]: Schemas.Map({}),
+
+	// Next mortar cooldown rank, paid from the backpack at the mortar stand
+	[MessageType.REQUEST_MORTAR_UPGRADE]: Schemas.Map({}),
+
+	// Doubles the shared rain for a short time
+	[MessageType.REQUEST_WEATHER_BOOST]: Schemas.Map({}),
+
+	// Adds one extra cloud for several minutes
+	[MessageType.REQUEST_WEATHER_CLOUD]: Schemas.Map({}),
 
 	// Pops a Roomba picked up; they bank straight into its owner's tanks
 	[MessageType.NOTIFY_ROOMBAS_COLLECT]: notifySchema({

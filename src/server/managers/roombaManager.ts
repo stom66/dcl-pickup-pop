@@ -3,7 +3,7 @@ import { engine, PlayerIdentityData, Transform } from "@dcl/sdk/ecs"
 import { BubbleSettings as BS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
-import { isNearShop, RoombaSettings as RS } from "src/shared/gadgets"
+import { getRoombaCost, isNearShop, RoombaSettings as RS } from "src/shared/gadgets"
 import { avoidTanks } from "src/shared/tanks"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 
@@ -52,9 +52,10 @@ export namespace RoombaManager {
 
 	// MARK: buy
 	/**
-	 * Buys a Roomba for a player standing at the shop: takes `COST` pops from
-	 * their backpack and spawns it beside the kiosk. Rejected when they are
-	 * too far away, already own the maximum, or carry too few pops.
+	 * Buys a Roomba for a player standing at the shop: takes its price
+	 * (`getRoombaCost`, doubling with each one owned) from their backpack and
+	 * spawns it beside the kiosk. Rejected when they are too far away, already
+	 * own the maximum, or carry too few pops.
 	 */
 	export function buy(userId: string): void {
 		const position = findPlayerPosition(userId)
@@ -69,8 +70,9 @@ export namespace RoombaManager {
 			return
 		}
 
-		if (!BubbleManager.spendCarried(userId, RS.COST)) {
-			console.log('RoombaManager: buy: rejected, not enough pops', userId)
+		const cost = getRoombaCost(owned)
+		if (!BubbleManager.spendCarried(userId, cost)) {
+			console.log('RoombaManager: buy: rejected, not enough pops', userId, cost)
 			return
 		}
 
@@ -78,7 +80,7 @@ export namespace RoombaManager {
 		const z = RS.SHOP_Z + (Math.random() - 0.5) * 2
 		roombas.push({ id: nextId++, owner: userId, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0 })
 		dirty = true
-		console.log('RoombaManager: buy:', userId, 'now owns', owned + 1)
+		console.log('RoombaManager: buy:', userId, 'now owns', owned + 1, 'paid', cost)
 	}
 
 

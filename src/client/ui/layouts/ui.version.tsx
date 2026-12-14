@@ -3,6 +3,8 @@ import { Layer, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
 
 import { VERSION } from 'src/shared/data/version'
 
+import { uiFont } from 'src/client/ui/font'
+
 
 // MARK: VersionLayer
 /**
@@ -30,6 +32,7 @@ export class VersionLayer extends Layer {
 					padding     : { right: 4, left: 4 },
 				}}
 				uiText={{
+					...uiFont,
 					value    : VERSION,
 					fontSize : 10,
 					color    : alpha(theme.colors.light, 0.3),

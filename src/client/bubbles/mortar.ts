@@ -1,8 +1,11 @@
 import { EasingFunction, engine, Entity, InputAction, inputSystem, Material, MeshRenderer, PointerEventType, Transform, Tween } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
+import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
-import { MortarSettings as MS } from 'src/shared/gadgets'
+import { ComponentStore } from 'src/shared/components/componentStore'
+import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
+import { getMortarCooldownMs, MortarSettings as MS } from 'src/shared/gadgets'
 import { timers } from 'src/shared/utils/timers'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -43,7 +46,7 @@ const PLAY_MAX      = BS.SCENE_SIZE - BS.EDGE_MARGIN
  * the ground the camera looks at, up to `RANGE` from the player. Left click
  * fires; F again cancels. The shell arcs over, and on landing every pop in
  * the blast flies back to the player (`BubbleField.mortarBlast`). The server
- * checks the 20 s cooldown, the range and the blast.
+ * checks the cooldown (shorter after a stand upgrade), the range and the blast.
  */
 export namespace Mortar {
 
@@ -174,6 +177,15 @@ export namespace Mortar {
 	}
 
 
+	// MARK: cooldownMs
+	/** The local player's mortar cooldown, including stand upgrades. */
+	function cooldownMs(): number {
+		const userId = getPlayer()?.userId
+		const rank   = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0 : 0
+		return getMortarCooldownMs(rank)
+	}
+
+
 	// MARK: fire
 	function fire(now: number): void {
 		const player = Transform.getOrNull(engine.PlayerEntity)
@@ -181,7 +193,7 @@ export namespace Mortar {
 
 		setAiming(false)
 		firedAt = now
-		readyAt = now + MS.COOLDOWN_MS
+		readyAt = now + cooldownMs()
 		shell   = {
 			fromX    : player.position.x,
 			fromY    : player.position.y + 1.5,

@@ -11,6 +11,7 @@ import { BubbleManager } from 'src/server/managers/bubbleManager'
 import { PlayerPreferencesManager } from 'src/server/managers/playerPreferencesManager'
 import { RoombaManager } from 'src/server/managers/roombaManager'
 import { ScoreBoard } from 'src/server/managers/scoreBoard'
+import { WeatherManager } from 'src/server/managers/weatherManager'
 
 
 export namespace serverHandler {
@@ -41,6 +42,15 @@ export namespace serverHandler {
 		})
 		net.onMessage(MessageType.REQUEST_ROOMBAS_BUY, (_data, context) => {
 			handleRequestRoombasBuy(context)
+		})
+		net.onMessage(MessageType.REQUEST_MORTAR_UPGRADE, (_data, context) => {
+			handleRequestMortarUpgrade(context)
+		})
+		net.onMessage(MessageType.REQUEST_WEATHER_BOOST, (_data, context) => {
+			handleRequestWeatherBoost(context)
+		})
+		net.onMessage(MessageType.REQUEST_WEATHER_CLOUD, (_data, context) => {
+			handleRequestWeatherCloud(context)
 		})
 		net.onMessage(MessageType.REQUEST_BUBBLES_BANK, (data, context) => {
 			handleRequestBubblesBank(data, context)
@@ -170,6 +180,50 @@ export namespace serverHandler {
 			return
 		}
 		RoombaManager.buy(userId)
+	}
+
+
+	// MARK: handleRequestMortarUpgrade
+	/**
+	 * Buys the sender's next mortar cooldown rank. The manager checks the
+	 * stand distance, the rank cap and the cost.
+	 */
+	export function handleRequestMortarUpgrade(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestMortarUpgrade: missing sender')
+			return
+		}
+		WeatherManager.upgradeMortar(userId)
+	}
+
+
+	// MARK: handleRequestWeatherBoost
+	/**
+	 * Doubles the shared rain. The manager checks the stand, the cooldown
+	 * and the cost.
+	 */
+	export function handleRequestWeatherBoost(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestWeatherBoost: missing sender')
+			return
+		}
+		WeatherManager.boost(userId)
+	}
+
+
+	// MARK: handleRequestWeatherCloud
+	/**
+	 * Summons an extra cloud. The manager checks the stand, the cap and the cost.
+	 */
+	export function handleRequestWeatherCloud(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestWeatherCloud: missing sender')
+			return
+		}
+		WeatherManager.summonCloud(userId)
 	}
 
 

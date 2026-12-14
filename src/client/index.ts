@@ -16,6 +16,7 @@ import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Roombas } from 'src/client/bubbles/roombas'
 import { Tanks } from 'src/client/bubbles/tanks'
+import { WeatherStands } from 'src/client/bubbles/weatherStands'
 import { ClientHandler } from 'src/client/clientHandler'
 import { ClientStore } from 'src/client/clientStore'
 import { setLoadingNow } from 'src/client/loadingStatus'
@@ -109,6 +110,7 @@ export async function initClient() {
 		Tanks.init()
 		Mortar.init()
 		Roombas.init()
+		WeatherStands.init()
 		onGameLoaded()
 	})
 

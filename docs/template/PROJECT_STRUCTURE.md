@@ -228,13 +228,24 @@ The game for this scene. Rules and tuning live in
   ([`mortar.ts`](../../src/client/bubbles/mortar.ts)): F aims a blast circle where the
   camera meets the ground, left click fires, and on landing the blast's pops fly to the
   shooter through `REQUEST_BUBBLES_MORTAR`. `BubbleManager.collect` (kind `mortar`)
-  checks the 20 s cooldown, the range to the blast and each pop's distance from it.
-  Roombas: E on the shop kiosk (west edge) sends `REQUEST_ROOMBAS_BUY`;
+  checks the cooldown (20 s, minus 3 s per rank bought at the mortar stand), the range
+  to the blast and each pop's distance from it.
+  Roombas: E on the shop kiosk (west edge) sends `REQUEST_ROOMBAS_BUY`. The first costs
+  100 pops and each one after costs double, up to 6.
   [`roombaManager.ts`](../../src/server/managers/roombaManager.ts) takes the cost from the
   backpack (`BubbleManager.spendCarried`), simulates each Roomba, writes positions to
   `SharedRoombas`, and has `BubbleManager.collectForRoomba` bank its pickups straight into
   the owner's tanks (`NOTIFY_ROOMBAS_COLLECT`). The server keeps a grid of pops for these
-  searches. [`roombas.ts`](../../src/client/bubbles/roombas.ts) draws the kiosk and Roombas.
+  searches. [`roombas.ts`](../../src/client/bubbles/roombas.ts) draws the kiosk, the Roombas,
+  and each owner's face snapshot on a billboard above the lid.
+- Weather ([`src/shared/weather.ts`](../../src/shared/weather.ts)): the top HUD icon follows
+  the live fall rate. Three stands on the south edge (opposite the tanks) take pops from
+  the backpack. Boost (`REQUEST_WEATHER_BOOST`) doubles the rain for 30 s and then waits
+  out a shared 60 s cooldown, for 150 pops. An extra cloud (`REQUEST_WEATHER_CLOUD`)
+  lasts 5 minutes and costs a quarter of the pops that one cloud emits at the base rate.
+  The mortar stand (`REQUEST_MORTAR_UPGRADE`) buys the next cooldown rank (100 pops,
+  doubling). [`weatherManager.ts`](../../src/server/managers/weatherManager.ts) owns
+  `SharedWeather`; the mortar rank lives on `PlayerBubbleStats`.
 - The pulse fires itself when off cooldown, with room in the pack and a pop in reach.
   Each level-up offers three upgrades (`getOfferedUpgrades`), picked with keys 1-3.
 - Pickup flight (`getFlightPoint` in `bubbleField.ts`): a pop hops to about head

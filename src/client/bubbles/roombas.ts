@@ -1,15 +1,17 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, getPopColorIndex } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedRoombas } from 'src/shared/components/definitions/shared.roombas'
-import { RoombaSettings as RS } from 'src/shared/gadgets'
+import { DYNAPUFF_FONT } from 'src/shared/fonts'
+import { getRoombaCost, RoombaSettings as RS } from 'src/shared/gadgets'
 import { sumCounts } from 'src/shared/tanks'
 import type { NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
+import { userProfileCache } from 'src/shared/utils/userProfileCache'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Tanks } from 'src/client/bubbles/tanks'
@@ -17,9 +19,10 @@ import { ClientMessaging } from 'src/client/clientMessaging'
 
 
 type RoombaView = {
-	body   : Entity
-	lid    : Entity
-	intake : Entity
+	body    : Entity
+	lid     : Entity
+	portrait: Entity
+	intake  : Entity
 	x      : number
 	z      : number
 	heading: number
@@ -33,6 +36,8 @@ type RoombaView = {
 // MARK: Vars
 const BODY_HEIGHT    = 0.22
 const LID_HEIGHT     = 0.06
+const PORTRAIT_SIZE  = 0.55
+const PORTRAIT_Y     = BODY_HEIGHT + LID_HEIGHT + 0.08 + PORTRAIT_SIZE / 2
 const EASE           = 8
 const TO_TANK_MS     = 900
 const TO_TANK_MAX    = 3
@@ -45,16 +50,20 @@ const HINT_COLOR     = Color4.fromHexString('#ff4d4dff')
 
 /**
  * Roomba shop and Roomba models. The kiosk on the west edge sells a Roomba
- * for `COST` pops from the backpack (E on the kiosk; the server checks
- * everything). Roombas follow `SharedRoombas`, easing toward each update.
+ * for pops from the backpack (E on the kiosk; the server checks everything).
+ * The price doubles with each Roomba the local player owns, so the kiosk's
+ * label and hover text show their own next price. Roombas follow `SharedRoombas`, easing toward each update.
  * When one picks pops up they fly into it, and for the local player's own
  * Roombas a few then fly on into the matching tanks.
  */
 export namespace Roombas {
 
-	const views   = new Map<number, RoombaView>()
-	let latest    : { id: number, owner: string, x: number, z: number, heading: number }[] = []
-	let didInit   = false
+	const views    = new Map<number, RoombaView>()
+	let latest     : { id: number, owner: string, x: number, z: number, heading: number }[] = []
+	let kiosk      : Entity | null = null
+	let shopLabel  : Entity | null = null
+	let shownOwned = -1
+	let didInit    = false
 
 
 	// MARK: init
@@ -82,6 +91,15 @@ export namespace Roombas {
 		let count = 0
 		for (const roomba of latest) if (isSameUserId(roomba.owner, userId)) count += 1
 		return count
+	}
+
+
+	// MARK: getNextCost
+	/**
+	 * Price of the local player's next Roomba.
+	 */
+	export function getNextCost(): number {
+		return getRoombaCost(getOwnedCount())
 	}
 
 
@@ -114,7 +132,9 @@ export namespace Roombas {
 
 	// MARK: update
 	function update(dt: number): void {
-		const seen = new Set<number>()
+		const seen  = new Set<number>()
+		const owned = getOwnedCount()
+		if (owned !== shownOwned) updateShop(owned)
 
 		for (const roomba of latest) {
 			seen.add(roomba.id)
@@ -133,6 +153,7 @@ export namespace Roombas {
 			if (seen.has(id)) continue
 			engine.removeEntity(view.body)
 			engine.removeEntity(view.lid)
+			engine.removeEntity(view.portrait)
 			engine.removeEntity(view.intake)
 			views.delete(id)
 		}
@@ -161,6 +182,9 @@ export namespace Roombas {
 
 		const lid      = Transform.getMutable(view.lid)
 		lid.position   = Vector3.create(view.x, BODY_HEIGHT + LID_HEIGHT / 2, view.z)
+
+		// Billboard owns the portrait's rotation, so only the position is copied
+		Transform.getMutable(view.portrait).position = Vector3.create(view.x, PORTRAIT_Y, view.z)
 
 		// Flights aim ZOOM_TARGET_LIFT above their target
 		Transform.getMutable(view.intake).position = Vector3.create(view.x, BODY_HEIGHT - BS.ZOOM_TARGET_LIFT, view.z)
@@ -191,18 +215,59 @@ export namespace Roombas {
 			castShadows      : false,
 		})
 
+		const portrait = engine.addEntity()
+		Transform.create(portrait, {
+			position: Vector3.create(x, PORTRAIT_Y, z),
+			scale   : Vector3.create(PORTRAIT_SIZE, PORTRAIT_SIZE, 1),
+		})
+		MeshRenderer.setPlane(portrait)
+		Billboard.create(portrait, { billboardMode: BillboardMode.BM_ALL })
+		Material.setPbrMaterial(portrait, {
+			albedoColor: accent,
+			roughness  : 1,
+			metallic   : 0,
+			castShadows: false,
+		})
+		userProfileCache.whenAvatarUrlAvailable(owner, () => applyPortrait(portrait, owner))
+
 		const intake = engine.addEntity()
 		Transform.create(intake, { position: Vector3.create(x, BODY_HEIGHT - BS.ZOOM_TARGET_LIFT, z) })
 
-		return { body, lid, intake, x, z, heading: 0, targetX: x, targetZ: z, targetH: 0, owner }
+		return { body, lid, portrait, intake, x, z, heading: 0, targetX: x, targetZ: z, targetH: 0, owner }
+	}
+
+
+	// MARK: applyPortrait
+	/** Paints the owner's face onto the plane, once the profile snapshot exists. */
+	function applyPortrait(
+		portrait: Entity,
+		owner   : string
+	): void {
+		let live = false
+		for (const view of views.values()) if (view.portrait === portrait) live = true
+		if (!live) return
+
+		const url = userProfileCache.getCachedAvatarUrl(owner)
+		if (!url) return
+
+		Material.setPbrMaterial(portrait, {
+			texture         : Material.Texture.Common({ src: url }),
+			emissiveTexture : Material.Texture.Common({ src: url }),
+			emissiveIntensity: 0.65,
+			emissiveColor   : Color3.White(),
+			albedoColor     : Color4.White(),
+			roughness       : 1,
+			metallic        : 0,
+			castShadows     : false,
+		})
 	}
 
 
 	// MARK: createShop
 	/** The kiosk: a glowing crate with a label; E on it buys a Roomba. */
 	function createShop(): void {
-		const size  = RS.SHOP_SIZE
-		const kiosk = engine.addEntity()
+		const size = RS.SHOP_SIZE
+		kiosk      = engine.addEntity()
 		Transform.create(kiosk, {
 			position: Vector3.create(RS.SHOP_X, size / 2, RS.SHOP_Z),
 			scale   : Vector3.create(size, size, size),
@@ -216,29 +281,47 @@ export namespace Roombas {
 			metallic         : 0.2,
 			roughness        : 0.5,
 		})
+
+		shopLabel = engine.addEntity()
+		Transform.create(shopLabel, { position: Vector3.create(RS.SHOP_X, size + 1.1, RS.SHOP_Z) })
+		TextShape.create(shopLabel, {
+			text        : 'ROOMBA SHOP',
+			fontSize    : 4,
+			textColor   : SHOP_COLOR,
+			outlineWidth: 0.2,
+			outlineColor: Color3.Black(),
+			font        : Font.F_SANS_SERIF,
+			fontSrc     : DYNAPUFF_FONT,
+		})
+		Billboard.create(shopLabel, { billboardMode: BillboardMode.BM_Y })
+		updateShop(0)
+	}
+
+
+	// MARK: updateShop
+	/** Shows the local player's next price (or sold out) on the kiosk. */
+	function updateShop(owned: number): void {
+		if (kiosk === null || shopLabel === null) return
+		shownOwned = owned
+
+		const soldOut = owned >= RS.MAX_PER_PLAYER
+		const cost    = getRoombaCost(owned)
+		TextShape.getMutable(shopLabel).text = soldOut
+			? `ROOMBA SHOP\n${owned} / ${RS.MAX_PER_PLAYER} owned`
+			: `ROOMBA SHOP\n${cost} pops  (${owned} / ${RS.MAX_PER_PLAYER})`
+
 		pointerEventsSystem.onPointerDown(
 			{
 				entity: kiosk,
 				opts  : {
 					button      : InputAction.IA_PRIMARY,
-					hoverText   : `Buy a Roomba (${RS.COST} pops)`,
+					hoverText   : soldOut ? 'You own every Roomba' : `Buy a Roomba (${cost} pops)`,
 					maxDistance : RS.SHOP_RANGE,
 					showFeedback: true,
 				},
 			},
 			() => tryBuy()
 		)
-
-		const label = engine.addEntity()
-		Transform.create(label, { position: Vector3.create(RS.SHOP_X, size + 1.1, RS.SHOP_Z) })
-		TextShape.create(label, {
-			text        : `ROOMBA SHOP\n${RS.COST} pops`,
-			fontSize    : 4,
-			textColor   : SHOP_COLOR,
-			outlineWidth: 0.2,
-			outlineColor: Color3.Black(),
-		})
-		Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
 	}
 
 
@@ -250,9 +333,10 @@ export namespace Roombas {
 			return
 		}
 
+		const cost    = getNextCost()
 		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
-		if (carried < RS.COST) {
-			Tanks.showHint(`A Roomba costs ${RS.COST} pops - you carry ${carried}`, HINT_COLOR)
+		if (carried < cost) {
+			Tanks.showHint(`A Roomba costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
 			return
 		}
 

@@ -9,6 +9,7 @@ import { sumCounts } from 'src/shared/tanks'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { AbilitySlot, PlayerAbilities, UpgradeOffer, UpgradeOption } from 'src/client/bubbles/playerAbilities'
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
+import { uiFont } from 'src/client/ui/font'
 
 
 // MARK: Vars
@@ -57,7 +58,7 @@ function keyBadge(
 				zIndex      : 5,
 			}}
 			uiBackground = {{ color: theme.colors.dark }}
-			uiText       = {{ value: label, fontSize: 12, color: theme.colors.light, textAlign: 'middle-center' }}
+			uiText       = {{ ...uiFont, value: label, fontSize: 12, color: theme.colors.light, textAlign: 'middle-center' }}
 		/>
 	)
 }
@@ -110,17 +111,17 @@ export class HudLayer extends Layer {
 				<UiEntity
 					key         = {`hud-card-${id}-label`}
 					uiTransform = {{ width: '100%', height: 22, margin: { top: 4 } }}
-					uiText      = {{ value: option.upgrade.label, fontSize: 14, color: theme.colors.light, textAlign: 'middle-center' }}
+					uiText      = {{ ...uiFont, value: option.upgrade.label, fontSize: 14, color: theme.colors.light, textAlign: 'middle-center' }}
 				/>
 				<UiEntity
 					key         = {`hud-card-${id}-change`}
 					uiTransform = {{ width: '100%', height: 20 }}
-					uiText      = {{ value: `${option.before}  >  ${option.after}`, fontSize: 13, color: theme.colors.success, textAlign: 'middle-center' }}
+					uiText      = {{ ...uiFont, value: `${option.before}  >  ${option.after}`, fontSize: 13, color: theme.colors.success, textAlign: 'middle-center' }}
 				/>
 				<UiEntity
 					key         = {`hud-card-${id}-rank`}
 					uiTransform = {{ width: '100%', height: 16 }}
-					uiText      = {{ value: `Rank ${option.rank} / ${option.upgrade.maxRank}`, fontSize: 11, color: theme.colors.tertiary, textAlign: 'middle-center' }}
+					uiText      = {{ ...uiFont, value: `Rank ${option.rank} / ${option.upgrade.maxRank}`, fontSize: 11, color: theme.colors.tertiary, textAlign: 'middle-center' }}
 				/>
 			</UiEntity>
 		)
@@ -142,7 +143,7 @@ export class HudLayer extends Layer {
 					key          = "hud-upgrades-title"
 					uiTransform  = {{ width: 'auto', height: 30, padding: { left: 16, right: 16 }, borderRadius: 15, margin: { bottom: 8 } }}
 					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA) }}
-					uiText       = {{ value: `LEVEL UP!  Choose an upgrade${extra}`, fontSize: 15, color: GOLD, textAlign: 'middle-center' }}
+					uiText       = {{ ...uiFont, value: `LEVEL UP!  Choose an upgrade${extra}`, fontSize: 15, color: GOLD, textAlign: 'middle-center' }}
 				/>
 				<UiEntity
 					key         = "hud-upgrades-cards"
@@ -184,7 +185,7 @@ export class HudLayer extends Layer {
 						<UiEntity
 							key         = {`hud-slot-${slot.id}-timer`}
 							uiTransform = {{ positionType: 'absolute', position: { top: 0, left: 0, right: 0, bottom: 0 } }}
-							uiText      = {{ value: `${slot.secondsLeft}`, fontSize: 22, color: theme.colors.light, textAlign: 'middle-center' }}
+							uiText      = {{ ...uiFont, value: `${slot.secondsLeft}`, fontSize: 22, color: theme.colors.light, textAlign: 'middle-center' }}
 						/>
 					)}
 					{slot.key !== '' && keyBadge(`hud-slot-${slot.id}-key`, slot.key, -4, -4)}
@@ -192,7 +193,7 @@ export class HudLayer extends Layer {
 				<UiEntity
 					key         = {`hud-slot-${slot.id}-label`}
 					uiTransform = {{ width: '100%', height: 18, margin: { top: 2 } }}
-					uiText      = {{ value: slot.label.toUpperCase(), fontSize: 11, color: theme.colors.light, textAlign: 'middle-center' }}
+					uiText      = {{ ...uiFont, value: slot.label.toUpperCase(), fontSize: 11, color: theme.colors.light, textAlign: 'middle-center' }}
 				/>
 			</UiEntity>
 		)
@@ -209,7 +210,7 @@ export class HudLayer extends Layer {
 				key          = "hud-banner"
 				uiTransform  = {{ width: 'auto', height: 52, padding: { left: 28, right: 28 }, margin: { bottom: 16 }, borderRadius: 26, borderWidth: 3, borderColor: banner.color }}
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
-				uiText       = {{ value: banner.text, fontSize: 24, color: banner.color, textAlign: 'middle-center' }}
+				uiText       = {{ ...uiFont, value: banner.text, fontSize: 24, color: banner.color, textAlign: 'middle-center' }}
 			/>
 		)
 	}
@@ -261,12 +262,12 @@ export class HudLayer extends Layer {
 						<UiEntity
 							key         = "hud-pack-title"
 							uiTransform = {{ width: '60%', height: '100%' }}
-							uiText      = {{ value: full ? 'PACK FULL - bank at the tanks' : 'BACKPACK', fontSize: 11, color: full ? FULL_RED : theme.colors.tertiary, textAlign: 'middle-left' }}
+							uiText      = {{ ...uiFont, value: full ? 'PACK FULL - bank at the tanks' : 'BACKPACK', fontSize: 11, color: full ? FULL_RED : theme.colors.tertiary, textAlign: 'middle-left' }}
 						/>
 						<UiEntity
 							key         = "hud-pack-count"
 							uiTransform = {{ width: '40%', height: '100%' }}
-							uiText      = {{ value: `${held} / ${capacity}`, fontSize: 11, color: theme.colors.light, textAlign: 'middle-right' }}
+							uiText      = {{ ...uiFont, value: `${held} / ${capacity}`, fontSize: 11, color: theme.colors.light, textAlign: 'middle-right' }}
 						/>
 					</UiEntity>
 					<UiEntity
@@ -328,12 +329,12 @@ export class HudLayer extends Layer {
 						<UiEntity
 							key         = "hud-progress-total"
 							uiTransform = {{ width: '50%', height: '100%' }}
-							uiText      = {{ value: `${total} XP`, fontSize: 12, color: theme.colors.light, textAlign: 'middle-left' }}
+							uiText      = {{ ...uiFont, value: `${total} XP`, fontSize: 12, color: theme.colors.light, textAlign: 'middle-left' }}
 						/>
 						<UiEntity
 							key         = "hud-progress-next"
 							uiTransform = {{ width: '50%', height: '100%' }}
-							uiText      = {{ value: `${left} to level ${info.level + 1}`, fontSize: 12, color: theme.colors.tertiary, textAlign: 'middle-right' }}
+							uiText      = {{ ...uiFont, value: `${left} to level ${info.level + 1}`, fontSize: 12, color: theme.colors.tertiary, textAlign: 'middle-right' }}
 						/>
 					</UiEntity>
 					<ProgressBar
@@ -365,12 +366,12 @@ export class HudLayer extends Layer {
 					<UiEntity
 						key         = "hud-progress-badge-caption"
 						uiTransform = {{ width: '100%', height: 12 }}
-						uiText      = {{ value: 'LV', fontSize: 9, color: ACCENT, textAlign: 'middle-center' }}
+						uiText      = {{ ...uiFont, value: 'LV', fontSize: 9, color: ACCENT, textAlign: 'middle-center' }}
 					/>
 					<UiEntity
 						key         = "hud-progress-badge-level"
 						uiTransform = {{ width: '100%', height: 22 }}
-						uiText      = {{ value: `${info.level}`, fontSize: 20, color: theme.colors.light, textAlign: 'middle-center' }}
+						uiText      = {{ ...uiFont, value: `${info.level}`, fontSize: 20, color: theme.colors.light, textAlign: 'middle-center' }}
 					/>
 				</UiEntity>
 			</UiEntity>
