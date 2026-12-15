@@ -16,7 +16,8 @@ export const BubbleSettings = {
 
 	// Clouds
 	CLOUD_COUNT            : 6,
-	CLOUD_HEIGHT           : 9,
+	/** Height of a cloud's centre above the floor. Pops start their fall here, inside the cloud. */
+	CLOUD_HEIGHT           : 10.2,
 	CLOUD_DROP_RADIUS      : 4,
 
 	// Bubbles

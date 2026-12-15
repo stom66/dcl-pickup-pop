@@ -75,7 +75,8 @@ const GRID_CELL          = 2
 const GRID_COLS          = Math.ceil(BS.ARENA_SIZE_X / GRID_CELL)
 const GRID_ROWS          = Math.ceil(BS.ARENA_SIZE_Z / GRID_CELL)
 const BUBBLE_Y           = BS.FLOOR_Y + BS.BUBBLE_DIAMETER / 2
-const FALL_TOP           = BS.FLOOR_Y + BS.CLOUD_HEIGHT - 0.5
+// Pops start at the cloud's centre, so they appear out of the cloud
+const FALL_TOP           = BS.FLOOR_Y + BS.CLOUD_HEIGHT
 const BUBBLE_SCALE       = Vector3.create(BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER)
 const ZOOM_FALLBACK_RISE = 3.0
 const PENDING_CHECK_MS   = 500

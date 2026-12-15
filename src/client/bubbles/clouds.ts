@@ -20,7 +20,7 @@ const PUFFS: { offset: Vector3, scale: Vector3 }[] = [
 	{ offset: Vector3.create(-0.8, 0.3,  2.4), scale: Vector3.create(4.8, 2.6, 4.0) },
 ]
 
-const CLOUD_Y     = BS.FLOOR_Y + BS.CLOUD_HEIGHT + 1.2
+const CLOUD_Y     = BS.FLOOR_Y + BS.CLOUD_HEIGHT
 const EXTRA_COLOR = Color4.create(0.82, 0.86, 0.95, 1)
 const TINT        = 0.85
 const START_SCALE = 0.15
