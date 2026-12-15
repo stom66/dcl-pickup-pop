@@ -4,7 +4,7 @@ import { BubbleSettings as BS, POP_COLORS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
-import { getRoombaCost, getRoombaSpeed, RoombaSettings as RS } from "src/shared/gadgets"
+import { getRoombaCost, getRoombaRefund, getRoombaSpeed, RoombaSettings as RS } from "src/shared/gadgets"
 import { getRoombaSpot, isNearShopSpot, ShopSettings } from "src/shared/shop"
 import { avoidTanks, getTankPosition, TankSettings } from "src/shared/tanks"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
@@ -33,7 +33,8 @@ type Roomba = {
  * drifts toward the nearest pop of its colour (or a random spot when none
  * are near, or its owner's backpack is full), takes those it passes over,
  * and sends them to its owner's backpack through `BubbleManager`. Positions
- * are written to the synced component a few times a second.
+ * are written to the synced component a few times a second. A Roomba sells
+ * back at its colour's computer for `getRoombaRefund` pops of its colour.
  */
 export namespace RoombaManager {
 
@@ -101,6 +102,58 @@ export namespace RoombaManager {
 
 		spawn(userId, color)
 		console.log('RoombaManager: buy:', userId, 'colour', color, 'now owns', owned + 1, 'paid', cost)
+	}
+
+
+	// MARK: sell
+	/**
+	 * Sells one of a player's Roombas of `color`, for a player standing at
+	 * that colour's shop computer: removes their newest one of that colour
+	 * and puts `getRoombaRefund` pops of the colour in their backpack.
+	 * Rejected for a bad colour, when they are too far away, own none of
+	 * that colour, or have too little room in the backpack for the refund.
+	 */
+	export function sell(
+		userId: string,
+		color : number
+	): void {
+		if (!PlayerProgressManager.isReady(userId)) {
+			console.log('RoombaManager: sell: rejected, progress not loaded', userId)
+			return
+		}
+		if (!Number.isInteger(color) || color < 0 || color >= POP_COLORS.length) {
+			console.error('RoombaManager: sell: bad colour', color)
+			return
+		}
+
+		const position = findPlayerPosition(userId)
+		if (position !== null && !isNearShopSpot(getRoombaSpot(color), position.x, position.z, ShopSettings.TOLERANCE)) {
+			console.log('RoombaManager: sell: rejected, too far from the shop', userId, color)
+			return
+		}
+
+		let index = -1
+		for (let i = roombas.length - 1; i >= 0; i--) {
+			if (roombas[i].color === color && isSameUserId(roombas[i].owner, userId)) {
+				index = i
+				break
+			}
+		}
+		if (index === -1) {
+			console.log('RoombaManager: sell: rejected, owns none of colour', userId, color)
+			return
+		}
+
+		const owned  = ownedCount(userId)
+		const refund = getRoombaRefund(owned)
+		if (!BubbleManager.refundCarried(userId, color, refund)) {
+			console.log('RoombaManager: sell: rejected, no room for the refund', userId, refund)
+			return
+		}
+
+		roombas.splice(index, 1)
+		dirty = true
+		console.log('RoombaManager: sell:', userId, 'colour', color, 'now owns', owned - 1, 'refunded', refund)
 	}
 
 

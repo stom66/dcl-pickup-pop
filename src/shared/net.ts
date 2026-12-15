@@ -27,9 +27,11 @@ export enum MessageType {
 	REQUEST_PLAYER_SCORE_CHANGE       = 'requestPlayerScoreChange',
 
 	REQUEST_ROOMBAS_BUY     = 'requestRoombasBuy',
+	REQUEST_ROOMBAS_SELL    = 'requestRoombasSell',
 	REQUEST_ROOMBAS_UPGRADE = 'requestRoombasUpgrade',
 
-	REQUEST_TANKS_TRADE = 'requestTanksTrade',
+	REQUEST_TANKS_TRADE         = 'requestTanksTrade',
+	REQUEST_TANKS_RANGE_UPGRADE = 'requestTanksRangeUpgrade',
 
 	REQUEST_ABILITIES_BUY = 'requestAbilitiesBuy',
 
@@ -93,10 +95,18 @@ const Messages = {
 		color: Schemas.Int,
 	}),
 
+	// Sells one of the sender's Roombas of one colour, refunded into the backpack
+	[MessageType.REQUEST_ROOMBAS_SELL]: Schemas.Map({
+		color: Schemas.Int,
+	}),
+
 	// Trades full tanks of one colour for one tank of the next, at the tank exchange
 	[MessageType.REQUEST_TANKS_TRADE]: Schemas.Map({
 		from: Schemas.Int,
 	}),
+
+	// Next tank deposit range rank, paid from the backpack at the tank range shop computer
+	[MessageType.REQUEST_TANKS_RANGE_UPGRADE]: Schemas.Map({}),
 
 	// Buys the Auto pulse or Zoop ability with pops from the backpack, at its stand
 	[MessageType.REQUEST_ABILITIES_BUY]: Schemas.Map({

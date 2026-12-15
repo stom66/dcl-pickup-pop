@@ -6,7 +6,7 @@ import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedRoombas } from 'src/shared/components/definitions/shared.roombas'
-import { getRoombaCost, getRoombaSpeed, getRoombaSpeedCost, RoombaSettings as RS } from 'src/shared/gadgets'
+import { getRoombaCost, getRoombaRefund, getRoombaSpeed, getRoombaSpeedCost, RoombaSettings as RS } from 'src/shared/gadgets'
 import { getRoombaSpot, ROOMBA_SPEED_SPOT, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import type { NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
@@ -43,6 +43,7 @@ type ShopView = {
 	computer : ShopComputer
 	labelText: string
 	hoverText: string
+	sellText : string
 }
 
 
@@ -78,8 +79,9 @@ const SPEED_COLOR    = Color4.fromHexString('#ffd23dff')
 
 /**
  * Roomba shops and Roomba models. A computer per colour on the shop's east
- * wall sells Roombas of that colour for pops from the backpack (click it; the
- * server checks everything), once the colour is unlocked. The price
+ * wall sells Roombas of that colour for pops from the backpack (E; the
+ * server checks everything), once the colour is unlocked, and buys one
+ * back (F) for half the latest price, paid in pops of its colour. The price
  * doubles with each Roomba the local player owns, of any colour, so every
  * computer shows their own next price. Each Roomba's lid glows in its colour.
  * Roombas follow `SharedRoombas`, easing toward each update. When one picks
@@ -121,6 +123,18 @@ export namespace Roombas {
 		const userId = getPlayer()?.userId
 		let count = 0
 		for (const roomba of latest) if (isSameUserId(roomba.owner, userId)) count += 1
+		return count
+	}
+
+
+	// MARK: getOwnedOfColor
+	/**
+	 * How many Roombas of `color` the local player owns.
+	 */
+	export function getOwnedOfColor(color: number): number {
+		const userId = getPlayer()?.userId
+		let count = 0
+		for (const roomba of latest) if (roomba.color === color && isSameUserId(roomba.owner, userId)) count += 1
 		return count
 	}
 
@@ -300,7 +314,7 @@ export namespace Roombas {
 	 * the colour, with a label; clicking it buys.
 	 */
 	function createShop(color: number): ShopView {
-		return { computer: createShopComputer(getRoombaSpot(color), popColor(color)), labelText: '', hoverText: '' }
+		return { computer: createShopComputer(getRoombaSpot(color), popColor(color)), labelText: '', hoverText: '', sellText: '' }
 	}
 
 
@@ -314,8 +328,11 @@ export namespace Roombas {
 		const unlocked = BubbleField.getLocalUnlocked()
 		const soldOut  = owned >= RS.MAX_PER_PLAYER
 		const cost     = getRoombaCost(owned)
+		const refund   = getRoombaRefund(owned)
 
 		shops.forEach((shop, color) => {
+			updateSell(shop, color, refund)
+
 			const name   = POP_COLORS[color].name.toUpperCase()
 			const locked = color >= unlocked
 			const text   = locked
@@ -348,6 +365,38 @@ export namespace Roombas {
 				() => tryBuy(color)
 			)
 		})
+	}
+
+
+	// MARK: updateSell
+	/**
+	 * Offers F to sell one of the local player's Roombas of `color` at its
+	 * computer while they own one, for `refund` pops. Writes only on change.
+	 */
+	function updateSell(
+		shop  : ShopView,
+		color : number,
+		refund: number
+	): void {
+		const has  = getOwnedOfColor(color) > 0
+		const text = has ? `Sell a ${POP_COLORS[color].name.toLowerCase()} Roomba (+${refund} pops)` : ''
+		if (text === shop.sellText) return
+		shop.sellText = text
+
+		pointerEventsSystem.removeOnPointerUp(shop.computer.model)
+		if (!has) return
+		pointerEventsSystem.onPointerUp(
+			{
+				entity: shop.computer.model,
+				opts  : {
+					button      : InputAction.IA_SECONDARY,
+					hoverText   : text,
+					maxDistance : ShopSettings.RANGE,
+					showFeedback: true,
+				},
+			},
+			() => trySell(color)
+		)
 	}
 
 
@@ -386,6 +435,29 @@ export namespace Roombas {
 		const shop = shops[color]
 		if (shop) ScreenParticles.spendTo(getComputerScreenPosition(shop.computer), cost)
 		Tanks.showHint(`${name} Roomba bought!`, popColor(color))
+	}
+
+
+	// MARK: trySell
+	/** Asks the server to sell a Roomba of `color`, or explains why not. */
+	function trySell(color: number): void {
+		const name = POP_COLORS[color].name
+		if (getOwnedOfColor(color) === 0) {
+			Tanks.showHint(`You have no ${name.toLowerCase()} Roomba to sell`, HINT_COLOR)
+			return
+		}
+
+		const refund = getRoombaRefund(getOwnedCount())
+		if (BubbleField.getLocalRoom() < refund) {
+			Tanks.showHint(`Make room in your backpack first - selling gives ${refund} pops`, HINT_COLOR)
+			return
+		}
+
+		ClientMessaging.requestRoombasSell(color)
+		const shop   = shops[color]
+		const screen = shop ? ScreenParticles.worldToScreen(getComputerScreenPosition(shop.computer)) : null
+		if (screen !== null) ScreenParticles.burst(screen)
+		Tanks.showHint(`${name} Roomba sold for ${refund} pops`, popColor(color))
 	}
 
 

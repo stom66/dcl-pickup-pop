@@ -9,11 +9,11 @@ import { SharedWeather } from "src/shared/components/definitions/shared.weather"
 import { AbilityId, getAbilityCost, getMortarCooldownMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
-import { ABILITY_SPOTS, isNearShopSpot, ROOMBA_SPEED_SPOT, ShopSettings } from "src/shared/shop"
+import { ABILITY_SPOTS, isNearShopSpot, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
 import { avoidTanks, ExchangeSettings, getTankPosition, isNearExchange, isNearTank, sumCounts, TankSettings } from "src/shared/tanks"
-import { canUpgrade, getPlayerStats, getUnspentPoints, getUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
+import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
-import { activeExtraUntil, getEffectiveSpawnRate, perCloudRate } from "src/shared/weather"
+import { activeExtraUntil, getEffectiveSpawnRate, getRateWander, perCloudRate } from "src/shared/weather"
 
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
@@ -176,8 +176,9 @@ export namespace BubbleManager {
 		const now     = Date.now()
 		const weather = ComponentStore.getOrNull(SharedWeather)
 		const extras  = activeExtraUntil(weather?.extraUntil, now)
-		const boosted = (weather?.boostUntil ?? 0) > now
-		const rate    = getEffectiveSpawnRate(getColorSpawnRate(spawnRate, activeColors), extras.length, boosted)
+		const boosted = Number(weather?.boostUntil ?? 0) > now
+		const burst   = Number(weather?.burstUntil ?? 0) > now
+		const rate    = getEffectiveSpawnRate(getColorSpawnRate(spawnRate, activeColors), extras.length, boosted, getRateWander(now), burst)
 
 		if (rate <= 0) {
 			spawnAccum = 0
@@ -860,6 +861,31 @@ export namespace BubbleManager {
 	}
 
 
+	// MARK: refundCarried
+	/**
+	 * Puts `amount` pops of `color` into a player's backpack, as a shop
+	 * refund. Returns false, changing nothing, when the backpack has too
+	 * little room for all of them.
+	 */
+	export function refundCarried(
+		userId: string,
+		color : number,
+		amount: number
+	): boolean {
+		if (!progressReady(userId)) return false
+		if (!Number.isInteger(color) || color < 0 || color >= POP_COLORS.length) return false
+		if (getBackpackRoom(userId) < amount) return false
+
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return false
+
+		const carried = readCounts(stats.carried)
+		carried[color] += amount
+		stats.carried  = carried
+		return true
+	}
+
+
 	// MARK: upgradeMortar
 	/**
 	 * Buys the next Zoop (mortar) cooldown rank with pops from the backpack,
@@ -935,6 +961,41 @@ export namespace BubbleManager {
 
 		stats.roombaSpeedRank = rank + 1
 		console.log('BubbleManager: upgradeRoombaSpeed:', userId, 'rank', rank + 1, 'speed', getRoombaSpeed(rank + 1))
+	}
+
+
+	// MARK: upgradeDepositRange
+	/**
+	 * Buys the next tank deposit range rank with pops from the backpack, for
+	 * a player at the tank range shop computer. The range check is skipped
+	 * when the server has no transform for them. Rejected when the rank is
+	 * maxed or the backpack is short.
+	 */
+	export function upgradeDepositRange(userId: string): void {
+		if (!progressReady(userId)) return
+
+		const position = findPlayerPosition(userId)
+		if (position !== null && !isNearShopSpot(TANK_RANGE_SPOT, position.x, position.z, ShopSettings.TOLERANCE)) {
+			console.log('BubbleManager: upgradeDepositRange: rejected, too far from the computer', userId)
+			return
+		}
+
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return
+
+		const ranks = readRanks(stats)
+		const rank  = ranks[UpgradeId.DEPOSIT_RANGE]
+		if (!canUpgrade(ranks, UpgradeId.DEPOSIT_RANGE)) {
+			console.log('BubbleManager: upgradeDepositRange: rejected, at max rank', userId)
+			return
+		}
+		if (!spendCarried(userId, getDepositRangeCost(rank))) {
+			console.log('BubbleManager: upgradeDepositRange: rejected, not enough pops', userId)
+			return
+		}
+
+		stats[RANK_FIELDS[UpgradeId.DEPOSIT_RANGE]] = rank + 1
+		console.log('BubbleManager: upgradeDepositRange:', userId, 'rank', rank + 1)
 	}
 
 
@@ -1034,6 +1095,10 @@ export namespace BubbleManager {
 		const level = getLevelInfo(ScoreBoard.getScore(userId)).level
 		if (getUnspentPoints(level, ranks) <= 0) {
 			console.log('BubbleManager: chooseUpgrade: rejected, no points', userId, id)
+			return
+		}
+		if (!isLevelUpUpgrade(id)) {
+			console.log('BubbleManager: chooseUpgrade: rejected, bought in the shop', userId, id)
 			return
 		}
 		if (!canUpgrade(ranks, id)) {

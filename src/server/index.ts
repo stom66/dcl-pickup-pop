@@ -147,7 +147,10 @@ export async function initServer(): Promise<void> {
 
 	PlayerProgressManager.setOnReady((userId) => {
 		if (!PlayerSessionManager.isActive(userId)) return
-		RoombaManager.ensureOwned(userId, PlayerProgressManager.get(userId).roombasByColor)
+		const progress = PlayerProgressManager.get(userId)
+		RoombaManager.ensureOwned(userId, progress.roombasByColor)
+		// Nothing saved yet: a first visit gets an early rain burst
+		if (progress.score === 0) WeatherManager.introBurst(userId)
 	})
 
 	engine.addSystem(seedPresentPlayers)

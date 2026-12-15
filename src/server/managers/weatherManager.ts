@@ -13,28 +13,51 @@ type WeatherState = {
 	boostUntil    : number
 	cooldownUntil : number
 	extraUntil    : number[]
+	burstUntil    : number
 }
 
 
 /**
  * Server owner of `SharedWeather`. The shop's two weather computers pay
  * with pops from the backpack for a shared rain boost and a shared extra
- * cloud.
+ * cloud. It also starts the random rain bursts, and one early burst for a
+ * brand new player.
  */
 export namespace WeatherManager {
 
-	let elapsed = 0
-	let didInit = false
+	let elapsed     = 0
+	let didInit     = false
+	let nextBurstAt = 0
 
 
 	// MARK: init
 	/**
-	 * Starts the system that drops expired extra clouds from the synced list.
+	 * Starts the system that drops expired extra clouds from the synced list
+	 * and starts rain bursts.
 	 */
 	export function init(): void {
 		if (didInit) return
-		didInit = true
+		didInit     = true
+		nextBurstAt = Date.now() + randomBetween(WS.BURST_GAP_MIN_MS, WS.BURST_GAP_MAX_MS)
 		engine.addSystem(tick, undefined, 'WeatherManager.tick')
+	}
+
+
+	// MARK: introBurst
+	/**
+	 * Brings the next rain burst forward to `INTRO_BURST_MS` from now, so a
+	 * brand new player meets one early. A burst that is running, or ended
+	 * within `INTRO_RECENT_MS`, already counts.
+	 */
+	export function introBurst(userId: string): void {
+		const now   = Date.now()
+		const state = read()
+		if (state.burstUntil > now - WS.INTRO_RECENT_MS) {
+			console.log('WeatherManager: introBurst: recent burst counts for', userId)
+			return
+		}
+		nextBurstAt = Math.min(nextBurstAt, now + WS.INTRO_BURST_MS)
+		console.log('WeatherManager: introBurst: next burst at', nextBurstAt, 'for', userId)
 	}
 
 
@@ -105,10 +128,31 @@ export namespace WeatherManager {
 
 		const now   = Date.now()
 		const state = read()
+		let changed = false
+
 		const alive = state.extraUntil.filter((until) => until > now)
-		if (alive.length === state.extraUntil.length) return
-		state.extraUntil = alive
-		write(state)
+		if (alive.length !== state.extraUntil.length) {
+			state.extraUntil = alive
+			changed          = true
+		}
+
+		if (now >= nextBurstAt && state.burstUntil <= now) {
+			state.burstUntil = now + randomBetween(WS.BURST_MIN_MS, WS.BURST_MAX_MS)
+			nextBurstAt      = state.burstUntil + randomBetween(WS.BURST_GAP_MIN_MS, WS.BURST_GAP_MAX_MS)
+			changed          = true
+			console.log('WeatherManager: tick: rain burst until', state.burstUntil, 'next at', nextBurstAt)
+		}
+
+		if (changed) write(state)
+	}
+
+
+	// MARK: randomBetween
+	function randomBetween(
+		min: number,
+		max: number
+	): number {
+		return Math.round(min + Math.random() * (max - min))
 	}
 
 
@@ -134,6 +178,7 @@ export namespace WeatherManager {
 			boostUntil   : Number(value?.boostUntil ?? 0),
 			cooldownUntil: Number(value?.cooldownUntil ?? 0),
 			extraUntil   : (value?.extraUntil ?? []).map((until) => Number(until)),
+			burstUntil   : Number(value?.burstUntil ?? 0),
 		}
 	}
 

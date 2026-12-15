@@ -1,0 +1,112 @@
+import { engine, InputAction, pointerEventsSystem, TextShape } from '@dcl/sdk/ecs'
+import { Color4 } from '@dcl/sdk/math'
+import { getPlayer } from '@dcl/sdk/players'
+
+import { ShopSettings, TANK_RANGE_SPOT } from 'src/shared/shop'
+import { sumCounts } from 'src/shared/tanks'
+import { canUpgrade, getDepositRangeCost, getUpgrade, getUpgradedStats, UpgradeId } from 'src/shared/upgrades'
+
+import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { Tanks } from 'src/client/bubbles/tanks'
+import { ClientMessaging } from 'src/client/clientMessaging'
+import { ScreenParticles } from 'src/client/ui/screenParticles'
+
+
+// MARK: Vars
+const SCREEN_COLOR = Color4.fromHexString('#5cffb0ff')
+const HINT_COLOR   = Color4.fromHexString('#ff4d4dff')
+const SCREEN_GLOW  = 1.2
+
+
+/**
+ * The tank range computer in the shop's UPGRADES bay. Each rank widens how
+ * far from a tank's wall walking onto its pad banks pops; ranks cost pops
+ * from the backpack, and the server checks the distance, cap and cost.
+ */
+export namespace TankRangeShop {
+
+	let computer: ShopComputer | null = null
+	let shown   = ''
+	let didInit = false
+
+
+	// MARK: init
+	/**
+	 * Builds the computer and starts the label system. Idempotent.
+	 */
+	export function init(): void {
+		if (didInit) return
+		didInit = true
+
+		computer = createShopComputer(TANK_RANGE_SPOT, SCREEN_COLOR)
+		setComputerScreenColor(computer, SCREEN_COLOR, SCREEN_GLOW)
+		engine.addSystem(update, undefined, 'TankRangeShop.update')
+	}
+
+
+	// MARK: update
+	/** Shows the local player's next rank and price. Writes only on change. */
+	function update(): void {
+		if (computer === null) return
+
+		const text = labelText()
+		if (text === shown) return
+		shown = text
+		TextShape.getMutable(computer.label).text = text
+		pointerEventsSystem.onPointerDown(
+			{
+				entity: computer.model,
+				opts  : {
+					button      : InputAction.IA_PRIMARY,
+					hoverText   : text.replace(/\n/g, '  ·  '),
+					maxDistance : ShopSettings.RANGE,
+					showFeedback: true,
+				},
+			},
+			() => tryUpgrade()
+		)
+	}
+
+
+	// MARK: labelText
+	function labelText(): string {
+		const upgrade = getUpgrade(UpgradeId.DEPOSIT_RANGE)
+		const ranks   = BubbleField.getRanks(getPlayer()?.userId)
+		const rank    = ranks[UpgradeId.DEPOSIT_RANGE]
+		const max     = upgrade?.maxRank ?? 0
+		const stats   = BubbleField.getLocalStats()
+
+		if (!canUpgrade(ranks, UpgradeId.DEPOSIT_RANGE)) return `TANK RANGE\n${stats.depositRange.toFixed(1)}m\nmaxed`
+
+		const next = getUpgradedStats(stats.level, ranks, stats.reachBonus, UpgradeId.DEPOSIT_RANGE)
+		return `TANK RANGE ${rank + 1} / ${max}\n${stats.depositRange.toFixed(1)}m > ${next.depositRange.toFixed(1)}m\n${getDepositRangeCost(rank)} pops`
+	}
+
+
+	// MARK: tryUpgrade
+	/** Asks the server for the next tank range rank, or explains why not. */
+	function tryUpgrade(): void {
+		if (computer === null) return
+
+		const ranks = BubbleField.getRanks(getPlayer()?.userId)
+		if (!canUpgrade(ranks, UpgradeId.DEPOSIT_RANGE)) {
+			Tanks.showHint('Your tank range is as long as it gets', HINT_COLOR)
+			return
+		}
+
+		const rank    = ranks[UpgradeId.DEPOSIT_RANGE]
+		const cost    = getDepositRangeCost(rank)
+		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
+		if (carried < cost) {
+			Tanks.showHint(`That upgrade costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			return
+		}
+
+		const stats = BubbleField.getLocalStats()
+		const next  = getUpgradedStats(stats.level, ranks, stats.reachBonus, UpgradeId.DEPOSIT_RANGE)
+		ClientMessaging.requestTanksRangeUpgrade()
+		ScreenParticles.spendTo(getComputerScreenPosition(computer), cost)
+		Tanks.showHint(`Tank range is now ${next.depositRange.toFixed(1)}m`, SCREEN_COLOR)
+	}
+}

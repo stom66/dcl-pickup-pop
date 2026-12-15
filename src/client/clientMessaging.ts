@@ -3,7 +3,7 @@ import { AbilityId } from 'src/shared/gadgets'
 import { MessageType, net } from 'src/shared/net'
 import { PlayerPreferencesState } from 'src/shared/playerPreferences'
 import { UpgradeId } from 'src/shared/upgrades'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestAbilitiesBuyPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 
 export namespace ClientMessaging {
@@ -58,6 +58,18 @@ export namespace ClientMessaging {
 
 		const payload: RequestRoombasBuyPayload = { color }
 		net.send(MessageType.REQUEST_ROOMBAS_BUY, payload)
+	}
+
+
+	// MARK: requestRoombasSell
+	/**
+	 * Asks the server to sell one of the local player's Roombas of one colour.
+	 */
+	export function requestRoombasSell(color: number): void {
+		console.log('ClientMessaging: requestRoombasSell:', color)
+
+		const payload: RequestRoombasSellPayload = { color }
+		net.send(MessageType.REQUEST_ROOMBAS_SELL, payload)
 	}
 
 
@@ -126,6 +138,16 @@ export namespace ClientMessaging {
 
 		const payload: RequestTanksTradePayload = { from }
 		net.send(MessageType.REQUEST_TANKS_TRADE, payload)
+	}
+
+
+	// MARK: requestTanksRangeUpgrade
+	/**
+	 * Asks the server to buy the next tank deposit range rank.
+	 */
+	export function requestTanksRangeUpgrade(): void {
+		console.log('ClientMessaging: requestTanksRangeUpgrade')
+		net.send(MessageType.REQUEST_TANKS_RANGE_UPGRADE, {})
 	}
 
 

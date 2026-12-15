@@ -1,12 +1,14 @@
 import { BubbleSettings } from 'src/shared/bubbles'
 import { isNearShopSpot, WEATHER_SPOTS } from 'src/shared/shop'
+import { hashPair, mulberry32 } from 'src/shared/utils/seededRandom'
 
 
 /**
  * The shared sky, and the two weather computers in the shop
  * (`WEATHER_SPOTS` in `shop.ts`). Boost doubles the rain for a short time.
  * A summoned cloud adds one cloud's share of the base spawn rate for
- * several minutes.
+ * several minutes. On top of that the rain drifts up and down by itself
+ * (`getRateWander`), and the server starts a short rain burst now and then.
  */
 export const WeatherSettings = {
 	BOOST_COST         : 150,
@@ -19,6 +21,24 @@ export const WeatherSettings = {
 	/** Share of a cloud's own output the buyer pays up front. */
 	CLOUD_COST_FRACTION: 0.25,
 	MAX_EXTRA_CLOUDS   : 6,
+
+	// Rain drift: a multiplier on the rate that eases to a new target every 30-60 s
+	WANDER_MIN         : 0.6,
+	WANDER_MAX         : 1.4,
+	WANDER_STEP_S      : 45,
+	WANDER_JITTER_S    : 7.5,
+
+	// Rain bursts: brief heavy rain at random
+	BURST_MULTIPLIER   : 2.5,
+	BURST_MIN_MS       : 15000,
+	BURST_MAX_MS       : 25000,
+	/** Gap from the end of one burst to the start of the next. */
+	BURST_GAP_MIN_MS   : 3 * 60 * 1000,
+	BURST_GAP_MAX_MS   : 6 * 60 * 1000,
+	/** A brand new player gets a burst this long after joining. */
+	INTRO_BURST_MS     : 90000,
+	/** A burst that ended this recently counts as the new player's burst. */
+	INTRO_RECENT_MS    : 60000,
 } as const
 
 
@@ -97,16 +117,60 @@ export function getExtraCloudCost(baseRate: number): number {
 // MARK: getEffectiveSpawnRate
 /**
  * Pops per second actually falling: the base rate, plus one cloud's share
- * for each extra cloud, doubled while a boost is running.
+ * for each extra cloud, scaled by the rain's drift, doubled while a boost is
+ * running and raised again during a rain burst.
  */
 export function getEffectiveSpawnRate(
 	baseRate  : number,
 	extraCount: number,
-	boosted   : boolean
+	boosted   : boolean,
+	wander    : number,
+	bursting  : boolean
 ): number {
 	const extras = Math.max(0, extraCount) * perCloudRate(baseRate)
-	const rate   = Math.max(0, baseRate) + extras
-	return boosted ? rate * WeatherSettings.BOOST_MULTIPLIER : rate
+	let rate     = (Math.max(0, baseRate) + extras) * Math.max(0, wander)
+	if (boosted)  rate *= WeatherSettings.BOOST_MULTIPLIER
+	if (bursting) rate *= WeatherSettings.BURST_MULTIPLIER
+	return rate
+}
+
+
+// MARK: getRateWander
+/**
+ * The rain's drift at a server timestamp: a multiplier between
+ * `WANDER_MIN` and `WANDER_MAX` that eases between targets set every
+ * 30-60 seconds. Worked out from the clock, so the server and every client
+ * agree without syncing it.
+ */
+export function getRateWander(serverTimeMs: number): number {
+	const step = WeatherSettings.WANDER_STEP_S
+	const t    = serverTimeMs / 1000
+	let k      = Math.floor(t / step)
+	if (wanderKnotTime(k) > t) k -= 1
+	else if (wanderKnotTime(k + 1) <= t) k += 1
+
+	const start = wanderKnotTime(k)
+	const end   = wanderKnotTime(k + 1)
+	const f     = Math.max(0, Math.min(1, (t - start) / (end - start)))
+	const ease  = f * f * (3 - 2 * f)
+	const a     = wanderKnotValue(k)
+	return a + (wanderKnotValue(k + 1) - a) * ease
+}
+
+
+// MARK: wanderKnotTime
+/** When the drift reaches its `k`th target, in seconds. */
+function wanderKnotTime(k: number): number {
+	const jitter = (mulberry32(hashPair(k, 0x5741))() * 2 - 1) * WeatherSettings.WANDER_JITTER_S
+	return k * WeatherSettings.WANDER_STEP_S + jitter
+}
+
+
+// MARK: wanderKnotValue
+/** The drift's `k`th target. */
+function wanderKnotValue(k: number): number {
+	const roll = mulberry32(hashPair(k, 0x5742))()
+	return WeatherSettings.WANDER_MIN + (WeatherSettings.WANDER_MAX - WeatherSettings.WANDER_MIN) * roll
 }
 
 

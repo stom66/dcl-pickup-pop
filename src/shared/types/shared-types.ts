@@ -33,6 +33,12 @@ export type RequestRoombasBuyPayload = {
 }
 
 
+// MARK: RequestRoombasSellPayload
+export type RequestRoombasSellPayload = {
+	color: number
+}
+
+
 // MARK: RequestTanksTradePayload
 export type RequestTanksTradePayload = {
 	from: number

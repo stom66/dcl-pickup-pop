@@ -6,7 +6,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { clockSync } from 'src/shared/utils/clockSync'
-import { activeExtraUntil, getEffectiveSpawnRate, getWeatherKind, getWeatherLabel, WeatherKind } from 'src/shared/weather'
+import { activeExtraUntil, getEffectiveSpawnRate, getRateWander, getWeatherKind, getWeatherLabel, WeatherKind } from 'src/shared/weather'
 
 
 // MARK: Vars
@@ -95,17 +95,19 @@ export class WeatherLayer extends Layer {
 
 	// MARK: body
 	protected body() {
-		const theme   = getTheme()
-		const now     = Date.now() - clockSync.getOffset()
-		const field   = ComponentStore.getOrNull(SharedBubbleField)
-		const sky     = ComponentStore.getOrNull(SharedWeather)
-		const base    = field?.spawnRate ?? 0
-		const extras  = activeExtraUntil(sky?.extraUntil, now)
+		const theme     = getTheme()
+		const now       = Date.now() - clockSync.getOffset()
+		const field     = ComponentStore.getOrNull(SharedBubbleField)
+		const sky       = ComponentStore.getOrNull(SharedWeather)
+		const base      = field?.spawnRate ?? 0
+		const extras    = activeExtraUntil(sky?.extraUntil, now)
 		const boostLeft = Math.max(0, Number(sky?.boostUntil ?? 0) - now)
-		const rate    = getEffectiveSpawnRate(base, extras.length, boostLeft > 0)
-		const kind    = getWeatherKind(rate)
+		const burstLeft = Math.max(0, Number(sky?.burstUntil ?? 0) - now)
+		const rate      = getEffectiveSpawnRate(base, extras.length, boostLeft > 0, getRateWander(now), burstLeft > 0)
+		const kind      = getWeatherKind(rate)
 
 		const detail = [formatRate(rate)]
+		if (burstLeft > 0) detail.push(`burst ${Math.ceil(burstLeft / 1000)}s`)
 		if (boostLeft > 0) detail.push(`2x ${Math.ceil(boostLeft / 1000)}s`)
 		if (extras.length === 1) detail.push('+1 cloud')
 		else if (extras.length > 1) detail.push(`+${extras.length} clouds`)

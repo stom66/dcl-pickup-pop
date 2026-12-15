@@ -11,7 +11,8 @@
  * The first costs `BASE_COST` and each one after costs double the last,
  * whatever its colour. Each one drifts around the hall, heads for nearby
  * pops of its own colour, and sends them to its owner's backpack, while
- * there is room in it. The server simulates them.
+ * there is room in it. The server simulates them. A Roomba sells back at
+ * its colour's computer for half the price of the player's latest one.
  */
 /**
  * Abilities bought in the shop (`ABILITY_SPOTS` in `shop.ts`). A new player has neither: Auto pulse pulls in nearby pops by itself
@@ -100,6 +101,19 @@ export const RoombaSettings = {
  */
 export function getRoombaCost(owned: number): number {
 	return RoombaSettings.BASE_COST * Math.pow(2, Math.max(0, Math.floor(owned)))
+}
+
+
+// MARK: getRoombaRefund
+/**
+ * Pops paid back for selling one Roomba when the player owns `owned`:
+ * half the price of their latest one, so buying and selling never gains
+ * pops. Zero when they own none.
+ */
+export function getRoombaRefund(owned: number): number {
+	const count = Math.floor(owned)
+	if (!(count > 0)) return 0
+	return Math.floor(getRoombaCost(count - 1) / 2)
 }
 
 

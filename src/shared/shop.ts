@@ -57,8 +57,9 @@ export const ABILITY_SPOTS: Record<AbilityId, ShopSpot> = {
 }
 
 
-/** Left wall, in the next bay east of the abilities. */
-export const ROOMBA_SPEED_SPOT: ShopSpot = { x: 147, z: NORTH_Z, yaw: 180 }
+/** Left wall, in the next bay east of the abilities, under UPGRADES: Roomba speed, then tank range. */
+export const ROOMBA_SPEED_SPOT: ShopSpot = { x: 145.2, z: NORTH_Z, yaw: 180 }
+export const TANK_RANGE_SPOT  : ShopSpot = { x: 148.8, z: NORTH_Z, yaw: 180 }
 
 
 /** Right wall, opposite the abilities. */

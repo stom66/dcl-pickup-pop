@@ -19,6 +19,7 @@ import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Roombas } from 'src/client/bubbles/roombas'
 import { ShopSigns } from 'src/client/bubbles/shopSigns'
 import { TankExchange } from 'src/client/bubbles/tankExchange'
+import { TankRangeShop } from 'src/client/bubbles/tankRangeShop'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { Vacuums } from 'src/client/bubbles/vacuums'
 import { WeatherStands } from 'src/client/bubbles/weatherStands'
@@ -118,6 +119,7 @@ export async function initClient() {
 		Vacuums.init()
 		WeatherStands.init()
 		AbilityShop.init()
+		TankRangeShop.init()
 		ShopSigns.init()
 		TankExchange.init()
 		GuideArrows.init()

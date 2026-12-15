@@ -25,6 +25,7 @@ type StandView = {
 
 // MARK: Vars
 const HINT_COLOR  = Color4.fromHexString('#ff4d4dff')
+const BURST_COLOR = Color4.fromHexString('#7fd8ffff')
 const OK_COLOR    = Color4.fromHexString('#ffd257ff')
 const SCREEN_GLOW = 1.2
 const COLORS: Record<StandId, Color4> = {
@@ -40,7 +41,8 @@ const COLORS: Record<StandId, Color4> = {
 export namespace WeatherStands {
 
 	const views: StandView[] = []
-	let didInit = false
+	let didInit   = false
+	let seenBurst = 0
 
 
 	// MARK: init
@@ -58,6 +60,7 @@ export namespace WeatherStands {
 
 	// MARK: update
 	function update(): void {
+		announceBurst()
 		for (const view of views) {
 			const text = labelFor(view.id)
 			if (text === view.shown) continue
@@ -181,6 +184,21 @@ export namespace WeatherStands {
 	function cloudCost(): number {
 		const rate = ComponentStore.getOrNull(SharedBubbleField)?.spawnRate ?? 0
 		return getExtraCloudCost(rate)
+	}
+
+
+	// MARK: announceBurst
+	/**
+	 * Shows a banner for a few seconds when a new rain burst starts.
+	 */
+	function announceBurst(): void {
+		const until = Number(ComponentStore.getOrNull(SharedWeather)?.burstUntil ?? 0)
+		if (until === seenBurst) return
+		seenBurst = until
+
+		const left = until - serverNow()
+		if (left <= 0) return
+		Tanks.showHint(`RAIN BURST!   ${WS.BURST_MULTIPLIER}x pops`, BURST_COLOR, Math.min(left, 5000))
 	}
 
 

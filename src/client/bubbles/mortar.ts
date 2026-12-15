@@ -1,4 +1,4 @@
-import { EasingFunction, engine, Entity, InputAction, inputSystem, Material, MeshRenderer, PointerEventType, Transform, Tween } from '@dcl/sdk/ecs'
+import { EasingFunction, engine, Entity, InputAction, inputSystem, Material, MeshRenderer, PointerEvents, PointerEventType, Transform, Tween } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
@@ -112,7 +112,7 @@ export namespace Mortar {
 	function update(): void {
 		const now = Date.now()
 
-		if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)) {
+		if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN) && !pressedOnSecondaryTarget()) {
 			if (aiming) setAiming(false)
 			else if (now >= readyAt && shell === null && BubbleField.localOwns('mortar')) setAiming(true)
 		}
@@ -123,6 +123,26 @@ export namespace Mortar {
 		}
 
 		if (shell !== null) updateShell(now)
+	}
+
+
+	// MARK: pressedOnSecondaryTarget
+	/**
+	 * True when this frame's F press landed on an entity that uses F itself
+	 * (such as selling at a Roomba computer) within its reach, so the press
+	 * belongs to that entity and does not aim the Zoop.
+	 */
+	function pressedOnSecondaryTarget(): boolean {
+		const command = inputSystem.getInputCommand(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)
+		const hit     = command?.hit
+		if (!hit || hit.entityId === undefined) return false
+
+		const events = PointerEvents.getOrNull(hit.entityId as Entity)?.pointerEvents ?? []
+		return events.some((event) => {
+			const info = event.eventInfo
+			if (info?.button !== InputAction.IA_SECONDARY) return false
+			return info.maxDistance === undefined || hit.length <= info.maxDistance
+		})
 	}
 
 

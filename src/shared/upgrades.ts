@@ -1,6 +1,7 @@
 /**
  * Player stats and the upgrades that raise them. Each level-up gives one
- * upgrade point; the player spends it on one of three offered upgrades. Stats come only from
+ * upgrade point; the player spends it on one of three offered upgrades.
+ * Shop upgrades (`shop: true`) are bought with pops instead. Stats come only from
  * these ranks (plus the debug reach bonus), so both runtimes compute the same
  * values from the synced `PlayerBubbleStats` component and the score.
  */
@@ -40,6 +41,8 @@ export type UpgradeDefinition = {
 	maxRank: number
 	/** Formats the stat this upgrade changes, for "before -> after" text. */
 	format : (stats: PlayerStats) => string
+	/** Bought with pops at a shop computer, never offered on level-up. */
+	shop?  : boolean
 }
 
 
@@ -61,7 +64,7 @@ export type PlayerStats = {
 export const UpgradeSettings = {
 	// Pickup reach (circle diameter, metres)
 	BASE_PICKUP_DIAMETER   : 2,
-	REACH_PER_RANK         : 0.5,
+	REACH_PER_RANK         : 1,
 
 	// Movement (client defaults: jog 8, run 10)
 	BASE_JOG_SPEED         : 8,
@@ -70,16 +73,18 @@ export const UpgradeSettings = {
 
 	// Pulse ability (E)
 	BASE_PULSE_RADIUS      : 6,
-	PULSE_RADIUS_PER_RANK  : 1,
+	PULSE_RADIUS_PER_RANK  : 1.5,
 	BASE_PULSE_COOLDOWN_MS : 8000,
-	PULSE_COOLDOWN_PER_RANK: 500,
+	PULSE_COOLDOWN_PER_RANK: 750,
 
 	// Backpack (pops carried before banking); doubles with each rank
 	BASE_BACKPACK          : 50,
 
-	// Tank interaction distance, metres from the tank wall
+	// Tank interaction distance, metres from the tank wall; ranks bought at the tank range computer
 	BASE_DEPOSIT_RANGE     : 2.5,
 	DEPOSIT_RANGE_PER_RANK : 1.5,
+	/** First tank range rank's price in pops; doubles each rank. */
+	DEPOSIT_RANGE_BASE_COST: 100,
 
 	// Upgrade cards offered per level-up
 	OFFER_COUNT            : 3,
@@ -112,14 +117,14 @@ export const UPGRADES: UpgradeDefinition[] = [
 		label  : 'Pulse radius',
 		icon   : 'echo-ripples',
 		maxRank: 10,
-		format : (stats) => `${stats.pulseRadius.toFixed(0)}m`,
+		format : (stats) => `${trimNumber(stats.pulseRadius)}m`,
 	},
 	{
 		id     : UpgradeId.PULSE_COOLDOWN,
 		label  : 'Pulse cooldown',
 		icon   : 'stopwatch',
 		maxRank: 8,
-		format : (stats) => `${(stats.pulseCooldownMs / 1000).toFixed(1)}s`,
+		format : (stats) => `${trimNumber(stats.pulseCooldownMs / 1000)}s`,
 	},
 	{
 		id     : UpgradeId.BACKPACK,
@@ -134,8 +139,16 @@ export const UPGRADES: UpgradeDefinition[] = [
 		icon   : 'radar-sweep',
 		maxRank: 8,
 		format : (stats) => `${stats.depositRange.toFixed(1)}m`,
+		shop   : true,
 	},
 ]
+
+
+// MARK: trimNumber
+/** A number with at most two decimals and no trailing zeros, such as 7.25 or 7.5. */
+function trimNumber(value: number): string {
+	return `${Math.round(value * 100) / 100}`
+}
 
 
 // MARK: createEmptyRanks
@@ -179,11 +192,14 @@ export function getUpgrade(id: string): UpgradeDefinition | undefined {
 
 // MARK: getSpentPoints
 /**
- * Upgrade points already spent.
+ * Upgrade points already spent. Shop upgrades are paid in pops, so their
+ * ranks do not count.
  */
 export function getSpentPoints(ranks: UpgradeRanks): number {
 	let spent = 0
-	for (const upgrade of UPGRADES) spent += ranks[upgrade.id] ?? 0
+	for (const upgrade of UPGRADES) {
+		if (upgrade.shop !== true) spent += ranks[upgrade.id] ?? 0
+	}
 	return spent
 }
 
@@ -213,6 +229,27 @@ export function canUpgrade(
 }
 
 
+// MARK: isLevelUpUpgrade
+/**
+ * True for the upgrades bought with level-up points, false for shop
+ * upgrades and unknown ids.
+ */
+export function isLevelUpUpgrade(id: UpgradeId): boolean {
+	const upgrade = getUpgrade(id)
+	return upgrade !== undefined && upgrade.shop !== true
+}
+
+
+// MARK: getDepositRangeCost
+/**
+ * Price in pops of the next tank range rank after `rank`:
+ * `DEPOSIT_RANGE_BASE_COST` doubled once per rank owned (100, 200, 400, ...).
+ */
+export function getDepositRangeCost(rank: number): number {
+	return UpgradeSettings.DEPOSIT_RANGE_BASE_COST * Math.pow(2, Math.max(0, Math.floor(rank)))
+}
+
+
 // MARK: isPulseUpgrade
 /**
  * True for the upgrades that improve Auto pulse; they are only offered
@@ -228,13 +265,14 @@ export function isPulseUpgrade(id: UpgradeId): boolean {
  * The upgrades offered for the next point: `OFFER_COUNT` of the unmaxed
  * ones, shuffled with the number of points already spent as the seed, so the
  * offer stays the same until the player picks. The first `BACKPACK_OFFERS`
- * offers always include the backpack. Pulse upgrades need `ownsPulse`.
+ * offers always include the backpack. Pulse upgrades need `ownsPulse`;
+ * shop upgrades are never offered.
  */
 export function getOfferedUpgrades(
 	ranks    : UpgradeRanks,
 	ownsPulse: boolean
 ): UpgradeDefinition[] {
-	const open  = UPGRADES.filter((upgrade) => canUpgrade(ranks, upgrade.id) && (ownsPulse || !isPulseUpgrade(upgrade.id)))
+	const open  = UPGRADES.filter((upgrade) => upgrade.shop !== true && canUpgrade(ranks, upgrade.id) && (ownsPulse || !isPulseUpgrade(upgrade.id)))
 	const spent = getSpentPoints(ranks)
 	let seed    = (spent + 1) * 2654435761
 

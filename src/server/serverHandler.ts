@@ -4,7 +4,7 @@ import { isAdmin } from 'src/shared/data/admins'
 import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { IS_DEV } from 'src/shared/settings'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestAbilitiesBuyPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 import { GameStateManager } from 'src/server/gameStates/gameStateManager'
 import { BubbleManager } from 'src/server/managers/bubbleManager'
@@ -43,8 +43,14 @@ export namespace serverHandler {
 		net.onMessage(MessageType.REQUEST_ROOMBAS_BUY, (data, context) => {
 			handleRequestRoombasBuy(data, context)
 		})
+		net.onMessage(MessageType.REQUEST_ROOMBAS_SELL, (data, context) => {
+			handleRequestRoombasSell(data, context)
+		})
 		net.onMessage(MessageType.REQUEST_TANKS_TRADE, (data, context) => {
 			handleRequestTanksTrade(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_TANKS_RANGE_UPGRADE, (_data, context) => {
+			handleRequestTanksRangeUpgrade(context)
 		})
 		net.onMessage(MessageType.REQUEST_ABILITIES_BUY, (data, context) => {
 			handleRequestAbilitiesBuy(data, context)
@@ -195,6 +201,24 @@ export namespace serverHandler {
 	}
 
 
+	// MARK: handleRequestRoombasSell
+	/**
+	 * Sells one of the sender's Roombas of one colour. The manager checks the
+	 * colour, the shop distance, ownership and the room for the refund.
+	 */
+	export function handleRequestRoombasSell(
+		data   : RequestRoombasSellPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestRoombasSell: missing sender')
+			return
+		}
+		RoombaManager.sell(userId, data?.color)
+	}
+
+
 	// MARK: handleRequestTanksTrade
 	/**
 	 * Trades the sender's full tanks of one colour for one of the next. The
@@ -210,6 +234,21 @@ export namespace serverHandler {
 			return
 		}
 		BubbleManager.tradeTanks(userId, data?.from)
+	}
+
+
+	// MARK: handleRequestTanksRangeUpgrade
+	/**
+	 * Buys the sender's next tank deposit range rank. The manager checks the
+	 * computer distance, the rank cap and the cost.
+	 */
+	export function handleRequestTanksRangeUpgrade(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestTanksRangeUpgrade: missing sender')
+			return
+		}
+		BubbleManager.upgradeDepositRange(userId)
 	}
 
 
