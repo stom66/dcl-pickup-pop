@@ -4,9 +4,10 @@ import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
+import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedRoombas } from 'src/shared/components/definitions/shared.roombas'
-import { getRoombaCost, RoombaSettings as RS } from 'src/shared/gadgets'
-import { getRoombaSpot, ShopSettings } from 'src/shared/shop'
+import { getRoombaCost, getRoombaSpeed, getRoombaSpeedCost, RoombaSettings as RS } from 'src/shared/gadgets'
+import { getRoombaSpot, ROOMBA_SPEED_SPOT, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import type { NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
@@ -15,6 +16,7 @@ import { userProfileCache } from 'src/shared/utils/userProfileCache'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { createRoombaKit, placeRoombaKit, removeRoombaKit, ROOMBA_KIT_PARTS, RoombaKit, setRoombaKitRank } from 'src/client/bubbles/roombaKit'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 
@@ -24,6 +26,7 @@ type RoombaView = {
 	lid     : Entity
 	portrait: Entity
 	intake  : Entity
+	kit     : RoombaKit
 	x       : number
 	z       : number
 	heading : number
@@ -39,6 +42,12 @@ type ShopView = {
 	computer : ShopComputer
 	labelText: string
 	hoverText: string
+}
+
+
+type SpeedShopView = {
+	computer: ShopComputer
+	shown   : string
 }
 
 
@@ -63,6 +72,7 @@ const TO_OWNER_MAX   = 6
 const BODY_COLOR     = Color4.fromHexString('#2b2f38ff')
 const LOCKED_COLOR   = Color4.create(0.35, 0.37, 0.4, 1)
 const HINT_COLOR     = Color4.fromHexString('#ff4d4dff')
+const SPEED_COLOR    = Color4.fromHexString('#ffd23dff')
 
 
 /**
@@ -80,6 +90,7 @@ export namespace Roombas {
 	const views    = new Map<number, RoombaView>()
 	const shops    : ShopView[] = []
 	let latest     : RoombaState[] = []
+	let speedShop  : SpeedShopView | null = null
 	let didInit    = false
 
 
@@ -92,6 +103,8 @@ export namespace Roombas {
 		didInit = true
 
 		for (let color = 0; color < POP_COLORS.length; color++) shops.push(createShop(color))
+		speedShop = { computer: createShopComputer(ROOMBA_SPEED_SPOT, SPEED_COLOR), shown: '' }
+		setComputerScreenColor(speedShop.computer, SPEED_COLOR, 1.2)
 		ComponentStore.onChange(SharedRoombas, (data) => {
 			latest = (data?.roombas ?? []).map((roomba) => ({ ...roomba }))
 		})
@@ -140,6 +153,7 @@ export namespace Roombas {
 	// MARK: update
 	function update(dt: number): void {
 		updateShops()
+		updateSpeedShop()
 
 		const seen = new Set<number>()
 		for (const roomba of latest) {
@@ -161,6 +175,7 @@ export namespace Roombas {
 			engine.removeEntity(view.lid)
 			engine.removeEntity(view.portrait)
 			engine.removeEntity(view.intake)
+			removeRoombaKit(view.kit)
 			views.delete(id)
 		}
 	}
@@ -188,6 +203,10 @@ export namespace Roombas {
 
 		const lid      = Transform.getMutable(view.lid)
 		lid.position   = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT + LID_HEIGHT / 2, view.z)
+
+		// The kit is rebuilt only when the owner's speed rank changes
+		placeRoombaKit(view.kit, body.position, rotation)
+		setRoombaKitRank(view.kit, speedRankOf(view.owner), BODY_HEIGHT)
 
 		// Billboard owns the portrait's rotation, so only the position is copied
 		Transform.getMutable(view.portrait).position = Vector3.create(view.x, BS.FLOOR_Y + PORTRAIT_Y, view.z)
@@ -240,7 +259,11 @@ export namespace Roombas {
 		const intake = engine.addEntity()
 		Transform.create(intake, { position: Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT - BS.ZOOM_TARGET_LIFT, z) })
 
-		return { body, lid, portrait, intake, x, z, heading: 0, targetX: x, targetZ: z, targetH: 0, owner, color }
+		const kit = createRoombaKit(accent)
+		placeRoombaKit(kit, Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT / 2, z), Quaternion.Identity())
+		setRoombaKitRank(kit, speedRankOf(owner), BODY_HEIGHT)
+
+		return { body, lid, portrait, intake, kit, x, z, heading: 0, targetX: x, targetZ: z, targetH: 0, owner, color }
 	}
 
 
@@ -360,6 +383,72 @@ export namespace Roombas {
 
 		ClientMessaging.requestRoombasBuy(color)
 		Tanks.showHint(`${name} Roomba bought!`, popColor(color))
+	}
+
+
+	// MARK: updateSpeedShop
+	/**
+	 * Shows the local player's next Roomba speed rank, its price and the
+	 * part it adds on the speed computer. Writes only on change.
+	 */
+	function updateSpeedShop(): void {
+		if (speedShop === null) return
+		const shop  = speedShop
+		const rank  = speedRankOf(getPlayer()?.userId)
+		const text  = getOwnedCount() === 0
+			? 'ROOMBA SPEED\nbuy a Roomba first'
+			: rank >= RS.MAX_SPEED_RANK
+				? `ROOMBA SPEED\n${RS.MAX_SPEED_RANK} / ${RS.MAX_SPEED_RANK}\nmaxed`
+				: `ROOMBA SPEED ${rank + 1} / ${RS.MAX_SPEED_RANK}\n${getRoombaSpeedCost(rank)} pops\nadds ${ROOMBA_KIT_PARTS[rank]}`
+		if (text === shop.shown) return
+		shop.shown = text
+		TextShape.getMutable(shop.computer.label).text = text
+		pointerEventsSystem.onPointerDown(
+			{
+				entity: shop.computer.model,
+				opts  : {
+					button      : InputAction.IA_PRIMARY,
+					hoverText   : text.replace(/\n/g, '  ·  '),
+					maxDistance : ShopSettings.RANGE,
+					showFeedback: true,
+				},
+			},
+			() => trySpeed()
+		)
+	}
+
+
+	// MARK: trySpeed
+	/** Asks the server for the next Roomba speed rank, or explains why not. */
+	function trySpeed(): void {
+		if (getOwnedCount() === 0) {
+			Tanks.showHint('Buy a Roomba before upgrading its speed', HINT_COLOR)
+			return
+		}
+		const rank = speedRankOf(getPlayer()?.userId)
+		if (rank >= RS.MAX_SPEED_RANK) {
+			Tanks.showHint('Your Roombas are as fast as they get', HINT_COLOR)
+			return
+		}
+
+		const cost    = getRoombaSpeedCost(rank)
+		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
+		if (carried < cost) {
+			Tanks.showHint(`That upgrade costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			return
+		}
+
+		ClientMessaging.requestRoombasUpgrade()
+		const speed = Math.round(getRoombaSpeed(rank + 1) / getRoombaSpeed(0) * 100)
+		Tanks.showHint(`Roombas got ${ROOMBA_KIT_PARTS[rank]}! Now ${speed}% speed`, SPEED_COLOR)
+	}
+
+
+	// MARK: speedRankOf
+	/** A player's Roomba speed rank, 0 when unknown. */
+	function speedRankOf(userId: string | undefined): number {
+		if (!userId) return 0
+		return ComponentStore.getOrNull(PlayerBubbleStats, userId)?.roombaSpeedRank ?? 0
 	}
 
 

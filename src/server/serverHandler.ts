@@ -49,6 +49,9 @@ export namespace serverHandler {
 		net.onMessage(MessageType.REQUEST_ABILITIES_BUY, (data, context) => {
 			handleRequestAbilitiesBuy(data, context)
 		})
+		net.onMessage(MessageType.REQUEST_ROOMBAS_UPGRADE, (_data, context) => {
+			handleRequestRoombasUpgrade(context)
+		})
 		net.onMessage(MessageType.REQUEST_MORTAR_UPGRADE, (_data, context) => {
 			handleRequestMortarUpgrade(context)
 		})
@@ -225,6 +228,21 @@ export namespace serverHandler {
 			return
 		}
 		BubbleManager.buyAbility(userId, data?.ability)
+	}
+
+
+	// MARK: handleRequestRoombasUpgrade
+	/**
+	 * Buys the sender's next Roomba speed rank. The manager checks the
+	 * computer distance, Roomba ownership, the rank cap and the cost.
+	 */
+	export function handleRequestRoombasUpgrade(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestRoombasUpgrade: missing sender')
+			return
+		}
+		BubbleManager.upgradeRoombaSpeed(userId)
 	}
 
 

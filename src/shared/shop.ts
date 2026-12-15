@@ -40,6 +40,10 @@ export const ShopSettings = {
 } as const
 
 
+/** The doorway from the hall into the shop, in the hall's east wall, on the ground. */
+export const SHOP_DOOR = { x: 126.55, z: 36 }
+
+
 // Wall faces inside the side room, less room for a computer in front of each
 const NORTH_Z = 53.1
 const SOUTH_Z = 10.9
@@ -51,6 +55,10 @@ export const ABILITY_SPOTS: Record<AbilityId, ShopSpot> = {
 	pulse : { x: 137.2, z: NORTH_Z, yaw: 180 },
 	mortar: { x: 140.8, z: NORTH_Z, yaw: 180 },
 }
+
+
+/** Left wall, in the next bay east of the abilities. */
+export const ROOMBA_SPEED_SPOT: ShopSpot = { x: 147, z: NORTH_Z, yaw: 180 }
 
 
 /** Right wall, opposite the abilities. */
@@ -68,6 +76,7 @@ export const ROOMBA_SPOTS: ShopSpot[] = [37.8, 34.2, 29.8, 26.2, 21.8, 18.2].map
 export const SHOP_SIGNS: ShopSign[] = [
 	{ text: 'SHOP',      x: 125.6, y: 6.9, z: 36,   yaw: 90,  width: 3.4 },
 	{ text: 'ABILITIES', x: 139,   y: 5.6, z: 53.9, yaw: 0,   width: 5.4 },
+	{ text: 'UPGRADES',  x: 147,   y: 5.6, z: 53.9, yaw: 0,   width: 5 },
 	{ text: 'ROOMBAS',   x: 157.9, y: 5.6, z: 28,   yaw: 90,  width: 4.6 },
 	{ text: 'WEATHER',   x: 139,   y: 5.6, z: 10.1, yaw: 180, width: 4.6 },
 ]
@@ -97,4 +106,27 @@ export function isNearShopSpot(
 	const dz    = z - spot.z
 	const reach = ShopSettings.RANGE + extra
 	return dx * dx + dz * dz <= reach * reach
+}
+
+
+// MARK: isInShop
+/**
+ * True when x is east of the door's wall, inside the shop.
+ */
+export function isInShop(x: number): boolean {
+	return x > SHOP_DOOR.x
+}
+
+
+// MARK: getShopSpotFront
+/**
+ * The point on the floor `distance` metres in front of a shop computer's
+ * screen, where a player stands to use it.
+ */
+export function getShopSpotFront(
+	spot    : ShopSpot,
+	distance: number
+): { x: number, z: number } {
+	const yaw = spot.yaw * Math.PI / 180
+	return { x: spot.x + Math.sin(yaw) * distance, z: spot.z + Math.cos(yaw) * distance }
 }

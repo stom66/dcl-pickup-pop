@@ -22,6 +22,7 @@ export type PlayerProgressState = {
 	ownsPulse         : boolean
 	ownsMortar        : boolean
 	mortarCooldownRank: number
+	roombaSpeedRank   : number
 	carried           : number[]
 	tankFill          : number[]
 	tanksLaunched     : number
@@ -48,6 +49,7 @@ export function createDefaultPlayerProgress(): PlayerProgressState {
 		ownsPulse         : false,
 		ownsMortar        : false,
 		mortarCooldownRank: 0,
+		roombaSpeedRank   : 0,
 		carried           : emptyCounts(),
 		tankFill          : emptyCounts(),
 		tanksLaunched     : 0,
@@ -101,6 +103,7 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		ownsPulse         : record.ownsPulse === true,
 		ownsMortar        : record.ownsMortar === true,
 		mortarCooldownRank: readInt(record.mortarCooldownRank, 0, MortarSettings.MAX_COOLDOWN_RANK),
+		roombaSpeedRank   : readInt(record.roombaSpeedRank, 0, RoombaSettings.MAX_SPEED_RANK),
 		carried           : carried,
 		tankFill          : readCounts(record.tankFill),
 		tanksLaunched     : readInt(record.tanksLaunched, 0, Number.MAX_SAFE_INTEGER),
@@ -125,6 +128,7 @@ export function samePlayerProgress(
 	if (a.backpackRank !== b.backpackRank || a.depositRangeRank !== b.depositRangeRank) return false
 	if (a.mortarCooldownRank !== b.mortarCooldownRank || a.tanksLaunched !== b.tanksLaunched) return false
 	if (a.ownsPulse !== b.ownsPulse || a.ownsMortar !== b.ownsMortar) return false
+	if (a.roombaSpeedRank !== b.roombaSpeedRank) return false
 	if (a.unlockedColors !== b.unlockedColors) return false
 	if (!sameCounts(a.launchesByColor, b.launchesByColor)) return false
 	return sameCounts(a.carried, b.carried) && sameCounts(a.tankFill, b.tankFill) && sameCounts(a.popsByColor, b.popsByColor)

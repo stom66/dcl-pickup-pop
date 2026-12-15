@@ -61,6 +61,16 @@ export namespace ClientMessaging {
 	}
 
 
+	// MARK: requestRoombasUpgrade
+	/**
+	 * Asks the server to buy the next Roomba speed rank.
+	 */
+	export function requestRoombasUpgrade(): void {
+		console.log('ClientMessaging: requestRoombasUpgrade')
+		net.send(MessageType.REQUEST_ROOMBAS_UPGRADE, {})
+	}
+
+
 	// MARK: requestMortarUpgrade
 	/**
 	 * Asks the server to buy the next mortar cooldown rank.

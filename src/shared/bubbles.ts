@@ -25,9 +25,9 @@ export const BubbleSettings = {
 
 	// Spawning (server)
 	DEFAULT_SPAWN_RATE     : 10,
-	DEFAULT_MAX_BUBBLES    : 5000,
+	DEFAULT_MAX_BUBBLES    : 15000,
 	SPAWN_RATE_PRESETS     : [0, 10, 25, 50, 100, 250, 500, 1000],
-	MAX_BUBBLE_PRESETS     : [1000, 2500, 5000, 10000, 25000, 50000],
+	MAX_BUBBLE_PRESETS     : [1000, 2500, 5000, 10000, 15000, 25000, 50000],
 	MAX_SPAWN_RATE         : 5000,
 	MAX_BUBBLES_LIMIT      : 100000,
 	SPAWN_BATCH_INTERVAL_MS: 200,
@@ -40,8 +40,10 @@ export const BubbleSettings = {
 
 	// Pickup
 	FIRST_LEVEL_COUNT      : 100,
-	/** Each level needs this many times the XP of the one before. */
+	/** Each level needs this many times the XP of the one before, up to `LEVEL_MAX_STEP` more. */
 	LEVEL_GROWTH           : 1.5,
+	/** Most extra XP a level needs over the one before, so later levels grow evenly. */
+	LEVEL_MAX_STEP         : 250,
 	COLLECT_TOLERANCE      : 3,
 	LAND_TOLERANCE_MS      : 300,
 	COLLECT_FLUSH_MS       : 100,
@@ -226,9 +228,10 @@ export function unpackColor(packed: number): number {
 
 // MARK: getLevelInfo
 /**
- * Converts a total pickup count to a level. Level 1 needs
- * `FIRST_LEVEL_COUNT` pickups, and each level after that needs
- * `LEVEL_GROWTH` times as many as the one before (100, 150, 225, ...).
+ * Converts a total XP count to a level. Level 1 needs `FIRST_LEVEL_COUNT`
+ * XP, and each level after that needs `LEVEL_GROWTH` times as much as the
+ * one before, but never more than `LEVEL_MAX_STEP` extra: 100, 150, 225,
+ * 338, 507, 757, then 250 more each level.
  */
 export function getLevelInfo(total: number): LevelInfo {
 	let level     = 1
@@ -237,7 +240,7 @@ export function getLevelInfo(total: number): LevelInfo {
 
 	while (remaining >= target) {
 		remaining -= target
-		target     = Math.round(target * BubbleSettings.LEVEL_GROWTH)
+		target     = Math.min(Math.round(target * BubbleSettings.LEVEL_GROWTH), target + BubbleSettings.LEVEL_MAX_STEP)
 		level     += 1
 	}
 

@@ -3,6 +3,8 @@ import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { FONT_AWESOME_SOLID, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
+import { AbilityId, getAbilityCost } from 'src/shared/gadgets'
+import { ABILITY_SPOTS, getShopSpotFront, isInShop, SHOP_DOOR } from 'src/shared/shop'
 import { getTankPosition, TankSettings as TS } from 'src/shared/tanks'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -23,23 +25,47 @@ const ARROW_SCALE       = 2.6
 const ARROW_Y           = BS.FLOOR_Y + 0.12
 const ARROW_COLOR       = Color4.fromHexString('#3dff6eff')
 const ARRIVE_DISTANCE   = 3
-// The trail ends on the floor in front of the tank, toward the middle of the hall
+// The bank trail ends on the floor in front of the tank, toward the middle of the hall
 const TARGET_FORWARD    = TS.RADIUS + 1.5
+// An ability trail ends where the player stands to use the computer
+const SHOP_FORWARD      = 1.8
 const FULL_HINT_MS      = 5000
+const ABILITY_HINT_MS   = 7000
 const HIDDEN_SCALE      = Vector3.create(0, 0, 0)
+// Points either side of the shop door; a trail between the hall and the shop passes through both
+const DOOR_HALL         = { x: SHOP_DOOR.x - 3, z: SHOP_DOOR.z }
+const DOOR_SHOP         = { x: SHOP_DOOR.x + 3, z: SHOP_DOOR.z }
+const ABILITY_ORDER     : AbilityId[] = ['pulse', 'mortar']
+const ABILITY_HINTS     : Record<AbilityId, string> = {
+	pulse : "YOU'VE UNLOCKED YOUR FIRST ABILITY: AUTO PULSE!   FOLLOW THE ARROWS TO THE SHOP",
+	mortar: "YOU'VE UNLOCKED ZOOP!   FOLLOW THE ARROWS TO THE SHOP",
+}
+const ABILITY_COLORS    : Record<AbilityId, Color4> = {
+	pulse : Color4.fromHexString('#7fe7ffff'),
+	mortar: Color4.fromHexString('#ff7a3dff'),
+}
 
 
 /**
- * Floor arrows for a new player: while they only have red unlocked and
- * their backpack is full, a trail of chevrons on the floor leads from
- * them to the red tank, and the banner tells them to bank there. The trail
- * curves out of the direction they face, like the guidance trail in the
- * Kaiju scene, and is local to each player.
+ * Floor arrows that lead the local player somewhere, one goal at a time,
+ * like the guidance trail in the Kaiju scene:
+ *
+ * 1. While they only have red unlocked and their backpack is full, to the
+ *    red tank, with a banner telling them to bank there.
+ * 2. Otherwise, once their backpack can hold an ability's price and they
+ *    do not own it yet, to that ability's computer in the shop, Auto pulse
+ *    first. The banner announces each ability once a session, when it
+ *    first becomes affordable.
+ *
+ * The trail curves out of the direction the player faces, and passes
+ * through the shop door when the player and the goal are on different
+ * sides of it. Each player sees only their own.
  */
-export namespace BankArrows {
+export namespace GuideArrows {
 
 	const markers    : Entity[] = []
 	const pathSamples: PathSample[] = []
+	const announced  = new Set<AbilityId>()
 	let smoothPlayer : Point | null = null
 	let wasFull      = false
 	let didInit      = false
@@ -52,7 +78,7 @@ export namespace BankArrows {
 	export function init(): void {
 		if (didInit) return
 		didInit = true
-		engine.addSystem(update, undefined, 'BankArrows.update')
+		engine.addSystem(update, undefined, 'GuideArrows.update')
 	}
 
 
@@ -62,44 +88,48 @@ export namespace BankArrows {
 		const player = Transform.getOrNull(engine.PlayerEntity)
 		if (full && !wasFull) Tanks.showHint('YOUR BACKPACK IS FULL!   BANK THEM AT THE RED TANK', ARROW_COLOR, FULL_HINT_MS)
 		wasFull = full
+		if (!full) announceAbilities()
 
-		if (!full || player === null) {
+		const target = full ? getBankTarget() : getAbilityTarget()
+		if (target === null || player === null) {
 			smoothPlayer = null
 			hideFrom(0)
 			return
 		}
 
-		const tank   = getTankPosition(0)
-		const target = { x: tank.x, z: tank.z - TARGET_FORWARD }
-		const blend  = Math.min(1, 1 - Math.exp(-Math.max(0, dt) * 12))
+		const blend = Math.min(1, 1 - Math.exp(-Math.max(0, dt) * 12))
 		if (smoothPlayer === null) smoothPlayer = { x: player.position.x, z: player.position.z }
 		else {
 			smoothPlayer.x += (player.position.x - smoothPlayer.x) * blend
 			smoothPlayer.z += (player.position.z - smoothPlayer.z) * blend
 		}
 
-		const start    = smoothPlayer
-		const dx       = target.x - start.x
-		const dz       = target.z - start.z
-		const distance = Math.hypot(dx, dz)
-		if (distance < ARRIVE_DISTANCE) {
+		const start = smoothPlayer
+		const route = getRoute(start, target)
+		if (route.length === 1 && Math.hypot(target.x - start.x, target.z - start.z) < ARRIVE_DISTANCE) {
 			hideFrom(0)
 			return
 		}
 
-		const direction = { x: dx / distance, z: dz / distance }
+		// The curve runs to the first point of the route; any further points are straight lines
+		const first     = route[0]
+		const dx        = first.x - start.x
+		const dz        = first.z - start.z
+		const distance  = Math.max(0.001, Math.hypot(dx, dz))
+		const direction = route.length > 1 ? unit(route[1].x - first.x, route[1].z - first.z) : { x: dx / distance, z: dz / distance }
 		const facing    = Vector3.rotate(Vector3.Forward(), player.rotation)
 		const facingLen = Math.hypot(facing.x, facing.z)
 		let heading     = facingLen > 0.001 ? { x: facing.x / facingLen, z: facing.z / facingLen } : direction
-		if (heading.x * direction.x + heading.z * direction.z < 0.15) heading = direction
+		if (heading.x * dx + heading.z * dz < 0.15 * distance) heading = { x: dx / distance, z: dz / distance }
 
 		const side     = { x: -heading.z, z: heading.x }
 		const bend     = Math.max(-1, Math.min(1, side.x * direction.x + side.z * direction.z)) * Math.min(distance * 0.16, 16)
 		const lead     = Math.min(distance * 0.28, 20)
 		const approach = Math.min(distance * 0.22, 16)
 		const controlA = { x: start.x + heading.x * lead, z: start.z + heading.z * lead }
-		const controlB = { x: target.x - direction.x * approach + side.x * bend, z: target.z - direction.z * approach + side.z * bend }
-		const length   = buildPath(start, controlA, controlB, target)
+		const controlB = { x: first.x - direction.x * approach + side.x * bend, z: first.z - direction.z * approach + side.z * bend }
+		let length     = buildPath(start, controlA, controlB, first)
+		for (let index = 1; index < route.length; index++) length = appendLine(route[index])
 
 		// Fixed distances from the player keep nearby chevrons still as the path shortens
 		const count = Math.min(MAX_ARROW_COUNT, Math.max(0, Math.floor((length - ARROW_SPACING * 0.5) / ARROW_SPACING)))
@@ -122,6 +152,70 @@ export namespace BankArrows {
 		if (BubbleField.getLocalUnlocked() !== 1) return false
 		if (BubbleField.getLocalStats().backpackCapacity <= 0) return false
 		return BubbleField.getLocalRoom() <= 0
+	}
+
+
+	// MARK: isAbilityDue
+	/** True when the backpack can hold an ability's price and the player does not own it. */
+	function isAbilityDue(id: AbilityId): boolean {
+		if (BubbleField.localOwns(id)) return false
+		return BubbleField.getLocalStats().backpackCapacity >= getAbilityCost(id)
+	}
+
+
+	// MARK: announceAbilities
+	/** Shows the banner for an ability the first time this session it becomes affordable. */
+	function announceAbilities(): void {
+		for (const id of ABILITY_ORDER) {
+			if (announced.has(id) || !isAbilityDue(id)) continue
+			announced.add(id)
+			Tanks.showHint(ABILITY_HINTS[id], ABILITY_COLORS[id], ABILITY_HINT_MS)
+			return
+		}
+	}
+
+
+	// MARK: getBankTarget
+	function getBankTarget(): Point {
+		const tank = getTankPosition(0)
+		return { x: tank.x, z: tank.z - TARGET_FORWARD }
+	}
+
+
+	// MARK: getAbilityTarget
+	/** In front of the first ability's computer that is affordable and not owned, or null. */
+	function getAbilityTarget(): Point | null {
+		for (const id of ABILITY_ORDER) {
+			if (isAbilityDue(id)) return getShopSpotFront(ABILITY_SPOTS[id], SHOP_FORWARD)
+		}
+		return null
+	}
+
+
+	// MARK: getRoute
+	/** The points a trail passes after leaving the player: through the shop door when it must. */
+	function getRoute(
+		from: Point,
+		to  : Point
+	): Point[] {
+		const fromShop = isInShop(from.x)
+		if (fromShop === isInShop(to.x)) return [to]
+
+		// A player already at the doorway skips its near side, so the trail never doubles back
+		const near = fromShop ? DOOR_SHOP : DOOR_HALL
+		const far  = fromShop ? DOOR_HALL : DOOR_SHOP
+		if (Math.hypot(near.x - from.x, near.z - from.z) < ARRIVE_DISTANCE) return [far, to]
+		return [near, far, to]
+	}
+
+
+	// MARK: unit
+	function unit(
+		x: number,
+		z: number
+	): Point {
+		const length = Math.hypot(x, z) || 1
+		return { x: x / length, z: z / length }
 	}
 
 
@@ -184,6 +278,16 @@ export namespace BankArrows {
 			pathSamples.push({ x: point.x, z: point.z, dist: length })
 			previous    = point
 		}
+		return length
+	}
+
+
+	// MARK: appendLine
+	/** Adds a straight run from the end of the path to `point`. Returns the new length. */
+	function appendLine(point: Point): number {
+		const last   = pathSamples[pathSamples.length - 1]
+		const length = last.dist + Math.hypot(point.x - last.x, point.z - last.z)
+		pathSamples.push({ x: point.x, z: point.z, dist: length })
 		return length
 	}
 

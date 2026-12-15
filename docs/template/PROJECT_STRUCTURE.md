@@ -185,7 +185,7 @@ The game for this scene. Rules and tuning live in
 - Server: [`BubbleManager`](../../src/server/managers/bubbleManager.ts) keeps bubbles in
   memory only, spawns them under the clouds at the admin-set rate, validates pickup
   requests against the server-read player position, and adds pickups to
-  `SharedScoreBoard`. Level and pickup radius are derived from that score.
+  `SharedScoreBoard`. Level is derived from that score; pickup reach comes from Reach upgrade ranks.
 - Sync: one main-entity component, `SharedBubbleField` (settings, counters, `epoch`).
   Bubbles travel as batched `NOTIFY_BUBBLES_*` messages, never as synced entities.
   A new `epoch` makes clients drop their bubbles and request a snapshot.
@@ -243,9 +243,12 @@ The game for this scene. Rules and tuning live in
   fill label floats in front of it, toward the middle of the hall. Tanks are built in code (not the
   composite) because the server uses their positions. Score is XP: one per pop plus
   launch bonuses. While a player has only red and a full backpack,
-  [`bankArrows.ts`](../../src/client/bubbles/bankArrows.ts) draws a trail of Font Awesome
+  [`guideArrows.ts`](../../src/client/bubbles/guideArrows.ts) draws a trail of Font Awesome
   chevrons on the floor to the red tank (the Kaiju scene's guidance trail) and the
-  banner tells them to bank.
+  banner tells them to bank. Otherwise, once the backpack can hold an ability's price
+  (Auto pulse 800, Zoop 3,200) and the player does not own it, the banner announces it
+  once a session and the trail leads to its shop computer, through the shop door
+  (`SHOP_DOOR`) when the player is in the hall.
 - Tank exchange (`ExchangeSettings` in `tanks.ts`,
   [`tankExchange.ts`](../../src/client/bubbles/tankExchange.ts)): a screen on the
   shop's west wall, north of the door from the hall, shows the local player's full tanks per colour
@@ -291,6 +294,14 @@ The game for this scene. Rules and tuning live in
   [`roombas.ts`](../../src/client/bubbles/roombas.ts) draws the Roomba computers, the Roombas with
   a lid in their colour, each owner's face snapshot on a billboard above the lid, and
   flies the owner's pickups on from the Roomba to them.
+  A speed computer on the shop's north wall (`ROOMBA_SPEED_SPOT`, under "UPGRADES")
+  sells six speed ranks (`REQUEST_ROOMBAS_UPGRADE`, `BubbleManager.upgradeRoombaSpeed`)
+  for all of a player's Roombas, from 200 pops doubling; the rank is
+  `PlayerBubbleStats.roombaSpeedRank`, saved with the player's progress, and
+  `getRoombaSpeed` gives the speed the server moves them at. Each rank adds a part
+  to the owner's Roombas ([`roombaKit.ts`](../../src/client/bubbles/roombaKit.ts)): a
+  go-faster stripe, a second stripe, a spoiler, an exhaust, twin exhausts, then back
+  wheels on one axle.
 - Weather ([`src/shared/weather.ts`](../../src/shared/weather.ts)): the top HUD icon follows
   the live fall rate. Two computers on the shop's south wall take pops from
   the backpack. Boost (`REQUEST_WEATHER_BOOST`) doubles the rain for 30 s and then waits
@@ -308,7 +319,7 @@ The game for this scene. Rules and tuning live in
   [`findPlayerPosition`](../../src/server/utils/playerPosition.ts).
 - The shop ([`src/shared/shop.ts`](../../src/shared/shop.ts)) is the side room, through
   the door at the east end of the hall, under a "SHOP" sign. Everything for sale is a
-  small computer against a wall: abilities on the left (north) wall as you walk in,
+  small computer against a wall: abilities and the Roomba speed upgrade on the left (north) wall as you walk in,
   a Roomba computer per colour on the far (east) wall, weather on the right (south)
   wall, and the tank exchange screen on the west wall beside the door. `ABILITY_SPOTS`,
   `ROOMBA_SPOTS` and `WEATHER_SPOTS` place them between the wall columns; the server
@@ -323,7 +334,7 @@ The game for this scene. Rules and tuning live in
   height, then zips into the collector's chest with a wobble.
 - Stats panel ([`ui.playerStats.tsx`](../../src/client/ui/layouts/ui.playerStats.tsx)):
   top-right menu button beside Settings. The Debug button moved one slot left.
-- Pulse ability (E): pulls in bubbles within the pulse radius behind an expanding
+- Auto pulse (no key; bought in the shop): pulls in bubbles within the pulse radius behind an expanding
   wave. `REQUEST_BUBBLES_PULSE` is checked against the same radius and the cooldown.
 - HUD ([`ui.hud.tsx`](../../src/client/ui/layouts/ui.hud.tsx)): ability hotbar with a
   radial cooldown (`ProgressBarRadial`), stats line, and level progress meter.

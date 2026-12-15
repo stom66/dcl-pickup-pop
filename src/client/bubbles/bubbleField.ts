@@ -1,4 +1,4 @@
-import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, GltfContainer, GltfNodeModifiers, Material, MaterialTransparencyMode, MeshRenderer, PlayerIdentityData, Transform, Tween } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, GltfContainer, GltfNodeModifiers, Material, MaterialTransparencyMode, MeshRenderer, PlayerIdentityData, Transform, Tween, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
@@ -77,16 +77,19 @@ const GRID_ROWS          = Math.ceil(BS.ARENA_SIZE_Z / GRID_CELL)
 const BUBBLE_Y           = BS.FLOOR_Y + BS.BUBBLE_DIAMETER / 2
 const FALL_TOP           = BS.FLOOR_Y + BS.CLOUD_HEIGHT - 0.5
 const BUBBLE_SCALE       = Vector3.create(BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER)
-const HIDDEN_SCALE       = Vector3.create(0, 0, 0)
 const ZOOM_FALLBACK_RISE = 3.0
 const PENDING_CHECK_MS   = 500
 const CULL_INTERVAL_MS   = 200
 const ROOMBA_ZOOM_MS     = 350
 
-// Fixed entity pool: created once in batches after init, never grown or shrunk
-const POOL_SIZE          = 25000
-const POOL_PER_COLOR     = Math.ceil(POOL_SIZE / POP_COLORS.length)
-const POOL_BATCH         = 2500
+// Entity pool. Each colour is pre-built to POOL_WARM_PER_COLOR over the first
+// frames, then grows on demand until the total reaches POOL_LIMIT. Entities
+// are never destroyed; pooled ones are hidden with VisibilityComponent.
+// POOL_LIMIT covers the default pop cap (all of one colour, since a new
+// player only has red) plus room for flights.
+const POOL_LIMIT          = BS.DEFAULT_MAX_BUBBLES + 1500
+const POOL_WARM_PER_COLOR = 500
+const POOL_BATCH          = 500
 const POP_GLTF_PREFIX    = 'assets/gltf/pops/pop_'
 const POP_SPRITE         = 'assets/images/pop-sprite.png'
 
@@ -105,9 +108,10 @@ const EMISSIVE_INTENSITY      = 0.3
  * to a low-poly glTF or the sphere primitive for comparison. Falling uses a Tween, removed on landing so the renderer
  * stops evaluating it. Landed pops beyond the draw distance hold no entity
  * at all (debug option; the default draws every pop); the grid still tracks
- * them for pickups. The entity pool is fixed at `POOL_SIZE`, built over the
- * first frames after init and never resized: popped pops are scaled to zero
- * and returned. Pops beyond the pool are not drawn.
+ * them for pickups. The entity pool is pre-warmed over the
+ * first frames after init and grows on demand up to `POOL_LIMIT`; pooled
+ * entities are hidden with VisibilityComponent (scaling 25k entities to zero
+ * still cost the renderer). Pops beyond the limit are not drawn.
  *
  * Pickups are predicted locally: a bubble inside the local player's circle
  * zooms to them at once, and its id goes to the server in a batch. If the
@@ -282,7 +286,6 @@ export namespace BubbleField {
 			const z = fromZ + (Math.random() - 0.5) * scatter
 			const transform = Transform.getMutable(entity)
 			transform.position = Vector3.create(x, y, z)
-			transform.scale    = HIDDEN_SCALE
 
 			zoomers.push({
 				entity,
@@ -479,7 +482,7 @@ export namespace BubbleField {
 
 		checkUnlocked()
 
-		if (poolBuilt < POOL_PER_COLOR * POP_COLORS.length) buildPoolBatch()
+		if (poolBuilt < POOL_WARM_PER_COLOR * POP_COLORS.length) buildPoolBatch()
 
 		startDueFalls(now)
 		landDueBubbles(now)
@@ -529,6 +532,7 @@ export namespace BubbleField {
 			const transform = Transform.getMutable(entity)
 			transform.position = start
 			transform.scale    = BUBBLE_SCALE
+			setShown(entity, true)
 
 			Tween.createOrReplace(entity, {
 				mode          : Tween.Mode.Move({ start, end }),
@@ -787,6 +791,7 @@ export namespace BubbleField {
 		const transform = Transform.getMutable(entity)
 		transform.position = Vector3.create(view.x, startY, view.z)
 		transform.scale    = BUBBLE_SCALE
+		setShown(entity, true)
 
 		zoomers.push({
 			entity,
@@ -827,6 +832,7 @@ export namespace BubbleField {
 		for (let i = zoomers.length - 1; i >= 0; i--) {
 			const zoomer = zoomers[i]
 			if (now < zoomer.startedAt) continue
+			setShown(zoomer.entity, true)
 
 			const t      = Math.min(1, (now - zoomer.startedAt) / zoomer.duration)
 			const target = zoomer.target !== null ? Transform.getOrNull(zoomer.target) : null
@@ -925,6 +931,7 @@ export namespace BubbleField {
 		const transform = Transform.getMutable(entity)
 		transform.position = Vector3.create(view.x, BUBBLE_Y, view.z)
 		transform.scale    = BUBBLE_SCALE
+		setShown(entity, true)
 		view.entity = entity
 	}
 
@@ -1123,37 +1130,48 @@ export namespace BubbleField {
 
 	// MARK: buildPoolBatch
 	/**
-	 * Creates the next `POOL_BATCH` pool entities, spread evenly over the
-	 * colours, so building the fixed pool does not land in one frame.
+	 * Creates the next `POOL_BATCH` warm pool entities, spread evenly over the
+	 * colours, so pre-warming does not land in one frame.
 	 */
 	function buildPoolBatch(): void {
-		const total = POOL_PER_COLOR * POP_COLORS.length
+		const total = POOL_WARM_PER_COLOR * POP_COLORS.length
 		const end   = Math.min(total, poolBuilt + POOL_BATCH)
 		for (; poolBuilt < end; poolBuilt++) {
 			const colorIndex = poolBuilt % POP_COLORS.length
-			const entity     = engine.addEntity()
-			Transform.create(entity, { position: Vector3.Zero(), rotation: Quaternion.Identity(), scale: HIDDEN_SCALE })
-			applyMesh(entity, colorIndex)
-			entityColor.set(entity, colorIndex)
-			pools[colorIndex].push(entity)
-			entityCount += 1
+			if (entityCount >= POOL_LIMIT) { poolBuilt = total; break }
+			pools[colorIndex].push(createPoolEntity(colorIndex))
 		}
-		if (poolBuilt === total) console.log('BubbleField: buildPoolBatch: pool ready,', total, 'entities')
+		if (poolBuilt === total) console.log('BubbleField: buildPoolBatch: pool warm,', entityCount, 'entities')
+	}
+
+
+	// MARK: createPoolEntity
+	/** Creates a hidden pop entity of a colour. The caller pools or uses it. */
+	function createPoolEntity(colorIndex: number): Entity {
+		const entity = engine.addEntity()
+		Transform.create(entity, { position: Vector3.Zero(), rotation: Quaternion.Identity(), scale: BUBBLE_SCALE })
+		VisibilityComponent.create(entity, { visible: false })
+		applyMesh(entity, colorIndex)
+		entityColor.set(entity, colorIndex)
+		entityCount += 1
+		return entity
 	}
 
 
 	// MARK: acquireEntity
 	/**
-	 * Takes a pooled entity of a colour. The pool is fixed; when a colour runs
-	 * out this returns null and the pop is not drawn (pickups still work).
+	 * Takes a hidden pooled entity of a colour, creating one when the colour's
+	 * pool is empty. Once `POOL_LIMIT` entities exist this returns null and the
+	 * pop is not drawn (pickups still work). The caller shows it.
 	 */
 	function acquireEntity(colorIndex: number): Entity | null {
 		const pooled = pools[colorIndex].pop()
 		if (pooled !== undefined) return pooled
+		if (entityCount < POOL_LIMIT) return createPoolEntity(colorIndex)
 
 		if (!poolWarned) {
 			poolWarned = true
-			console.log('BubbleField: acquireEntity: pool empty for colour', colorIndex, '- extra pops are not drawn')
+			console.log('BubbleField: acquireEntity: pool limit', POOL_LIMIT, 'reached for colour', colorIndex, '- extra pops are not drawn')
 		}
 		return null
 	}
@@ -1163,8 +1181,19 @@ export namespace BubbleField {
 	/** Hides an entity and returns it to its colour's pool. Pooled entities never hold a Tween. */
 	function releaseEntity(entity: Entity): void {
 		Tween.deleteFrom(entity)
-		Transform.getMutable(entity).scale = HIDDEN_SCALE
+		setShown(entity, false)
 		pools[entityColor.get(entity) ?? 0].push(entity)
+	}
+
+
+	// MARK: setShown
+	/** Shows or hides a pop entity, writing the component only when it changes. */
+	function setShown(
+		entity: Entity,
+		shown : boolean
+	): void {
+		if (VisibilityComponent.getOrNull(entity)?.visible === shown) return
+		VisibilityComponent.createOrReplace(entity, { visible: shown })
 	}
 
 

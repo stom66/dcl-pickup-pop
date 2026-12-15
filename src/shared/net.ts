@@ -26,7 +26,8 @@ export enum MessageType {
 	REQUEST_PLAYER_UPGRADE_CHOOSE     = 'requestPlayerUpgradeChoose',
 	REQUEST_PLAYER_SCORE_CHANGE       = 'requestPlayerScoreChange',
 
-	REQUEST_ROOMBAS_BUY = 'requestRoombasBuy',
+	REQUEST_ROOMBAS_BUY     = 'requestRoombasBuy',
+	REQUEST_ROOMBAS_UPGRADE = 'requestRoombasUpgrade',
 
 	REQUEST_TANKS_TRADE = 'requestTanksTrade',
 
@@ -101,6 +102,9 @@ const Messages = {
 	[MessageType.REQUEST_ABILITIES_BUY]: Schemas.Map({
 		ability: Schemas.String,
 	}),
+
+	// Next Roomba speed rank, paid from the backpack at the Roomba speed computer
+	[MessageType.REQUEST_ROOMBAS_UPGRADE]: Schemas.Map({}),
 
 	// Next mortar cooldown rank, paid from the backpack at the Zoop shop computer
 	[MessageType.REQUEST_MORTAR_UPGRADE]: Schemas.Map({}),

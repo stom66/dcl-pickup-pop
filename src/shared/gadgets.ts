@@ -83,6 +83,13 @@ export const RoombaSettings = {
 	/** Keeps Roombas off the hall walls. */
 	EDGE_MARGIN     : 2,
 	SIZE            : 0.8,
+
+	// Speed ranks, bought in the shop; one rank covers all of a player's Roombas
+	MAX_SPEED_RANK  : 6,
+	/** Metres per second added by each speed rank. */
+	SPEED_STEP      : 0.4,
+	/** Price of the first speed rank; each one after costs double. */
+	SPEED_BASE_COST : 200,
 } as const
 
 
@@ -93,6 +100,26 @@ export const RoombaSettings = {
  */
 export function getRoombaCost(owned: number): number {
 	return RoombaSettings.BASE_COST * Math.pow(2, Math.max(0, Math.floor(owned)))
+}
+
+
+// MARK: getRoombaSpeed
+/**
+ * A Roomba's speed in metres per second for its owner's speed rank.
+ */
+export function getRoombaSpeed(rank: number): number {
+	const steps = Math.max(0, Math.min(RoombaSettings.MAX_SPEED_RANK, Math.floor(rank) || 0))
+	return RoombaSettings.SPEED + steps * RoombaSettings.SPEED_STEP
+}
+
+
+// MARK: getRoombaSpeedCost
+/**
+ * Price of the next speed rank when a player has `rank`:
+ * `SPEED_BASE_COST` doubled once per rank owned (200, 400, 800, ...).
+ */
+export function getRoombaSpeedCost(rank: number): number {
+	return RoombaSettings.SPEED_BASE_COST * Math.pow(2, Math.max(0, Math.floor(rank)))
 }
 
 

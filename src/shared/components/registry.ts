@@ -237,6 +237,7 @@ export const registry: ComponentRegistration[] = [
 			ownsPulse         : false,
 			ownsMortar        : false,
 			mortarCooldownRank: 0,
+			roombaSpeedRank   : 0,
 			popsByColor       : [],
 			carried           : [],
 			tankFill          : [],

@@ -2,8 +2,9 @@ import { engine } from "@dcl/sdk/ecs"
 
 import { BubbleSettings as BS, POP_COLORS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
+import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
-import { getRoombaCost, RoombaSettings as RS } from "src/shared/gadgets"
+import { getRoombaCost, getRoombaSpeed, RoombaSettings as RS } from "src/shared/gadgets"
 import { getRoombaSpot, isNearShopSpot, ShopSettings } from "src/shared/shop"
 import { avoidTanks, getTankPosition, TankSettings } from "src/shared/tanks"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
@@ -222,7 +223,8 @@ export namespace RoombaManager {
 		}
 
 		if (dist > 0.01) {
-			const move   = Math.min(dist, RS.SPEED * step)
+			const rank   = ComponentStore.getOrNull(PlayerBubbleStats, roomba.owner)?.roombaSpeedRank ?? 0
+			const move   = Math.min(dist, getRoombaSpeed(rank) * step)
 			roomba.x    += (dx / dist) * move
 			roomba.z    += (dz / dist) * move
 			roomba.heading = Math.atan2(dx, dz)

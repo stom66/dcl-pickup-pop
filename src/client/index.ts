@@ -8,10 +8,10 @@ import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
 import { AbilityShop } from 'src/client/bubbles/abilityShop'
-import { BankArrows } from 'src/client/bubbles/bankArrows'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Clouds } from 'src/client/bubbles/clouds'
 import { FrameRate } from 'src/client/bubbles/frameRate'
+import { GuideArrows } from 'src/client/bubbles/guideArrows'
 import { Mortar } from 'src/client/bubbles/mortar'
 import { PickupRings } from 'src/client/bubbles/pickupRings'
 import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
@@ -120,7 +120,7 @@ export async function initClient() {
 		AbilityShop.init()
 		ShopSigns.init()
 		TankExchange.init()
-		BankArrows.init()
+		GuideArrows.init()
 		onGameLoaded()
 	})
 

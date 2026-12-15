@@ -4,14 +4,15 @@ import { BubbleSettings as BS, clampX, clampZ, getCloudPosition, getExtraCloudPo
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
+import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
-import { AbilityId, getAbilityCost, getMortarCooldownMs, getMortarUpgradeCost, isAbilityId, MortarSettings } from "src/shared/gadgets"
+import { AbilityId, getAbilityCost, getMortarCooldownMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
-import { ABILITY_SPOTS, isNearShopSpot, ShopSettings } from "src/shared/shop"
+import { ABILITY_SPOTS, isNearShopSpot, ROOMBA_SPEED_SPOT, ShopSettings } from "src/shared/shop"
 import { avoidTanks, ExchangeSettings, getTankPosition, isNearExchange, isNearTank, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getPlayerStats, getUnspentPoints, getUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
-import { normalizeUserId } from "src/shared/utils/userId"
+import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 import { activeExtraUntil, getEffectiveSpawnRate, perCloudRate } from "src/shared/weather"
 
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
@@ -894,6 +895,46 @@ export namespace BubbleManager {
 
 		stats.mortarCooldownRank = rank + 1
 		console.log('BubbleManager: upgradeMortar:', userId, 'rank', rank + 1, 'cooldown', getMortarCooldownMs(rank + 1))
+	}
+
+
+	// MARK: upgradeRoombaSpeed
+	/**
+	 * Buys the next Roomba speed rank with pops from the backpack, for a
+	 * player at the Roomba speed computer who owns at least one Roomba. The
+	 * rank covers all of their Roombas. The range check is skipped when the
+	 * server has no transform for them. Rejected when the rank is maxed or
+	 * the backpack is short.
+	 */
+	export function upgradeRoombaSpeed(userId: string): void {
+		if (!progressReady(userId)) return
+
+		const position = findPlayerPosition(userId)
+		if (position !== null && !isNearShopSpot(ROOMBA_SPEED_SPOT, position.x, position.z, ShopSettings.TOLERANCE)) {
+			console.log('BubbleManager: upgradeRoombaSpeed: rejected, too far from the computer', userId)
+			return
+		}
+
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return
+
+		const roombas = ComponentStore.getOrNull(SharedRoombas)?.roombas ?? []
+		if (!roombas.some((roomba) => isSameUserId(roomba.owner, userId))) {
+			console.log('BubbleManager: upgradeRoombaSpeed: rejected, owns no Roomba', userId)
+			return
+		}
+		const rank = stats.roombaSpeedRank ?? 0
+		if (rank >= RoombaSettings.MAX_SPEED_RANK) {
+			console.log('BubbleManager: upgradeRoombaSpeed: rejected, at max rank', userId)
+			return
+		}
+		if (!spendCarried(userId, getRoombaSpeedCost(rank))) {
+			console.log('BubbleManager: upgradeRoombaSpeed: rejected, not enough pops', userId)
+			return
+		}
+
+		stats.roombaSpeedRank = rank + 1
+		console.log('BubbleManager: upgradeRoombaSpeed:', userId, 'rank', rank + 1, 'speed', getRoombaSpeed(rank + 1))
 	}
 
 

@@ -24,6 +24,8 @@ export const PlayerBubbleStats = engine.defineComponent(
 		ownsMortar        : Schemas.Boolean,
 		/** Ranks bought at the Zoop shop computer. Each one shortens the Zoop (mortar) cooldown. */
 		mortarCooldownRank: Schemas.Int,
+		/** Speed ranks bought in the shop, for all of this player's Roombas; see `RoombaSettings`. */
+		roombaSpeedRank   : Schemas.Int,
 		/** Pops in the backpack now, per `POP_COLORS` index. */
 		carried           : Schemas.Array(Schemas.Int),
 		/** Pops banked in each colour's tank toward its next launch. */
