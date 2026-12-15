@@ -1,15 +1,16 @@
 import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { getPlayer } from '@dcl/sdk/players'
-import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, getTheme, resolveTypographySize, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
+import ReactEcs, { UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
+import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Pulse, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getTheme, resolveTypographySize, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
 import { getLevelInfo, POP_COLORS } from 'src/shared/bubbles'
 import { sumCounts } from 'src/shared/tanks'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
-import { AbilitySlot, PlayerAbilities, UpgradeOffer, UpgradeOption } from 'src/client/bubbles/playerAbilities'
+import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, UpgradePick } from 'src/client/bubbles/playerAbilities'
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
+import { ScreenParticles } from 'src/client/ui/screenParticles'
 
 
 // MARK: Vars
@@ -22,6 +23,10 @@ const KEY_SIZE       = 22
 const CARD_WIDTH     = 132
 const CARD_HEIGHT    = 132
 const CARD_GAP       = 10
+const CARD_NUDGE     = 1.08
+const PICK_SCALE     = 1.6
+const PICK_DROP      = 420
+const PICK_EXIT_RISE = 900
 const PANEL_ALPHA    = 0.82
 const ACCENT         = Color4.fromHexString('#7fd8ff')
 const GOLD           = Color4.fromHexString('#ffd257')
@@ -53,6 +58,27 @@ function fitFontSize(px: number): number {
 	const platform = resolveTypographySize(1)
 	const bonus    = scaleThemeFontSize(px) - resolveTypographySize(px)
 	return Math.max(px * 0.5, px - bonus / platform)
+}
+
+
+// MARK: progress
+/** How far `t` is through the window from `start` to `end`, clamped to 0-1. */
+function progress(
+	t    : number,
+	start: number,
+	end  : number
+): number {
+	return Math.min(1, Math.max(0, (t - start) / (end - start)))
+}
+
+
+// MARK: faded
+/** `color` with its alpha multiplied by `fade`. */
+function faded(
+	color: Color4,
+	fade : number
+): Color4 {
+	return Color4.create(color.r, color.g, color.b, color.a * fade)
 }
 
 
@@ -143,11 +169,18 @@ export class HudLayer extends Layer {
 	}
 
 
-	// MARK: upgradeCard
-	/** One upgrade: key, icon, name, the stat before and after, and its rank. */
-	private upgradeCard(
+	// MARK: cardFace
+	/**
+	 * The face of one upgrade card: key, icon, name, the stat before and
+	 * after, and its rank. `scale` grows the box and its text together and
+	 * `fade` fades it; `place` adds layout, such as an absolute position.
+	 */
+	private cardFace(
 		option : UpgradeOption,
-		waiting: boolean
+		waiting: boolean,
+		scale  : number,
+		fade   : number,
+		place  : UiTransformProps
 	): ReactEcs.JSX.Element {
 		const theme = getTheme()
 		const id    = option.upgrade.id
@@ -156,44 +189,44 @@ export class HudLayer extends Layer {
 			<UiEntity
 				key          = {`hud-card-${id}`}
 				uiTransform  = {{
-					width         : CARD_WIDTH,
-					height        : CARD_HEIGHT,
+					width         : CARD_WIDTH * scale,
+					height        : CARD_HEIGHT * scale,
 					flexDirection : 'column',
 					alignItems    : 'center',
 					justifyContent: 'center',
-					margin        : { left: CARD_GAP / 2, right: CARD_GAP / 2 },
-					borderRadius  : 14,
+					borderRadius  : 14 * scale,
 					borderWidth   : 2,
-					borderColor   : waiting ? theme.colors.secondary : GOLD,
+					borderColor   : faded(waiting ? theme.colors.secondary : GOLD, fade),
 					pointerFilter : 'block',
+					...place,
 				}}
-				uiBackground = {{ color: alpha(theme.colors.body, waiting ? 0.5 : 0.92) }}
+				uiBackground = {{ color: alpha(theme.colors.body, (waiting ? 0.5 : 0.92) * fade) }}
 				onMouseDown  = {() => PlayerAbilities.chooseUpgrade(id)}
 			>
-				{keyBadge(`hud-card-${id}-key`, option.key, 6, 6)}
-				<GameIcon key={`hud-card-${id}-icon`} icon={option.upgrade.icon} fontSize={34} fontColor={GOLD} />
+				{scale === 1 && fade === 1 && keyBadge(`hud-card-${id}-key`, option.key, 6, 6)}
+				<GameIcon key={`hud-card-${id}-icon`} icon={option.upgrade.icon} fontSize={34 * scale} fontColor={faded(GOLD, fade)} />
 				<Text
 					key         = {`hud-card-${id}-label`}
-					uiTransform = {{ width: '100%', height: 22, margin: { top: 4 }, minHeight: 0, alignSelf: 'center' }}
+					uiTransform = {{ width: '100%', height: 22 * scale, margin: { top: 4 * scale }, minHeight: 0, alignSelf: 'center' }}
 					value       = {option.upgrade.label}
-					fontSize    = {fitFontSize(14)}
-					fontColor   = {theme.colors.light}
+					fontSize    = {fitFontSize(14 * scale)}
+					fontColor   = {faded(theme.colors.light, fade)}
 					textAlign   = "middle-center"
 				/>
 				<Text
 					key         = {`hud-card-${id}-change`}
-					uiTransform = {{ width: '100%', height: 20, minHeight: 0, alignSelf: 'center' }}
+					uiTransform = {{ width: '100%', height: 20 * scale, minHeight: 0, alignSelf: 'center' }}
 					value       = {`${option.before}  >  ${option.after}`}
-					fontSize    = {fitFontSize(13)}
-					fontColor   = {theme.colors.success}
+					fontSize    = {fitFontSize(13 * scale)}
+					fontColor   = {faded(theme.colors.success, fade)}
 					textAlign   = "middle-center"
 				/>
 				<Text
 					key         = {`hud-card-${id}-rank`}
-					uiTransform = {{ width: '100%', height: 16, minHeight: 0, alignSelf: 'center' }}
+					uiTransform = {{ width: '100%', height: 16 * scale, minHeight: 0, alignSelf: 'center' }}
 					value       = {`Rank ${option.rank} / ${option.upgrade.maxRank}`}
-					fontSize    = {fitFontSize(11)}
-					fontColor   = {theme.colors.tertiary}
+					fontSize    = {fitFontSize(11 * scale)}
+					fontColor   = {faded(theme.colors.tertiary, fade)}
 					textAlign   = "middle-center"
 				/>
 			</UiEntity>
@@ -201,11 +234,105 @@ export class HudLayer extends Layer {
 	}
 
 
+	// MARK: upgradeCard
+	/**
+	 * One offered upgrade. Pulses with the kit `Pulse` while `idle` (left
+	 * unpicked for a while).
+	 */
+	private upgradeCard(
+		option : UpgradeOption,
+		waiting: boolean,
+		idle   : boolean
+	): ReactEcs.JSX.Element {
+		const id = option.upgrade.id
+
+		return (
+			<Pulse
+				key           = {`hud-card-${id}-pulse`}
+				id            = {`hud-card-${id}-pulse`}
+				playing       = {idle}
+				looping       = {true}
+				duration      = {0.35}
+				burstCount    = {2}
+				burstInterval = {1.5}
+				scaleMin      = {1}
+				scaleMax      = {CARD_NUDGE}
+				uiTransform   = {{ margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
+			>
+				{this.cardFace(option, waiting, 1, 1, {})}
+			</Pulse>
+		)
+	}
+
+
+	// MARK: pickedCard
+	/**
+	 * One card during the pick animation (`PickTiming`). It keeps its slot
+	 * in the row and draws its face at an offset, so the row never reflows.
+	 * The picked card grows and rises to the middle of the screen, then
+	 * flies off the top; the others drop off the bottom and fade.
+	 */
+	private pickedCard(
+		option: UpgradeOption,
+		index : number,
+		pick  : UpgradePick,
+		rise  : number
+	): ReactEcs.JSX.Element {
+		const id     = option.upgrade.id
+		const t      = pick.elapsedMs
+		const chosen = id === pick.chosen
+
+		let dx    = 0
+		let dy    = 0
+		let scale = 1
+		let fade  = 1
+
+		if (chosen) {
+			const startX = (index - (pick.options.length - 1) / 2) * (CARD_WIDTH + CARD_GAP)
+			const grow   = easingFunctions.easeOutBack(progress(t, PickTiming.RISE_START, PickTiming.CELEBRATE))
+			const exit   = easingFunctions.easeInBack(progress(t, PickTiming.EXIT_START, PickTiming.END))
+			dx    = -startX * grow
+			dy    = rise * grow + PICK_EXIT_RISE * exit
+			scale = 1 + (PICK_SCALE - 1) * grow
+		} else {
+			const drop = easingFunctions.easeInBack(progress(t, 0, PickTiming.DROP_END))
+			dy   = -PICK_DROP * drop
+			fade = 1 - Math.min(1, Math.max(0, drop))
+		}
+
+		const width  = CARD_WIDTH * scale
+		const height = CARD_HEIGHT * scale
+
+		return (
+			<UiEntity
+				key         = {`hud-card-${id}-slot`}
+				uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 }, zIndex: chosen ? 10 : 0 }}
+			>
+				{this.cardFace(option, false, scale, fade, {
+					positionType: 'absolute',
+					position    : { left: (CARD_WIDTH - width) / 2 + dx, top: (CARD_HEIGHT - height) / 2 - dy },
+				})}
+			</UiEntity>
+		)
+	}
+
+
 	// MARK: upgradePanel
-	/** Level-up header and the upgrade cards. */
-	private upgradePanel(offer: UpgradeOffer): ReactEcs.JSX.Element {
+	/**
+	 * Level-up header and the upgrade cards, or, while `pick` is set, the
+	 * pick animation drawn from the cards as they were when picked.
+	 */
+	private upgradePanel(
+		offer: UpgradeOffer,
+		pick : UpgradePick | null,
+		rise : number
+	): ReactEcs.JSX.Element {
 		const theme = getTheme()
 		const extra = offer.points > 1 ? `   (${offer.points} to spend)` : ''
+		const fade  = pick === null ? 1 : 1 - progress(pick.elapsedMs, 0, PickTiming.DROP_END)
+		const cards = pick === null
+			? offer.options.map((option) => this.upgradeCard(option, offer.waiting, offer.idle))
+			: pick.options.map((option, index) => this.pickedCard(option, index, pick, rise))
 
 		return (
 			<UiEntity
@@ -215,17 +342,17 @@ export class HudLayer extends Layer {
 				<Text
 					key          = "hud-upgrades-title"
 					uiTransform  = {{ width: 'auto', height: 30, padding: { left: 16, right: 16 }, borderRadius: 15, margin: { bottom: 8 }, minHeight: 0, alignSelf: 'center' }}
-					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA) }}
+					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA * fade) }}
 					value        = {`LEVEL UP!  Choose an upgrade${extra}`}
 					fontSize     = {fitFontSize(15)}
-					fontColor    = {GOLD}
+					fontColor    = {faded(GOLD, fade)}
 					textAlign    = "middle-center"
 				/>
 				<UiEntity
 					key         = "hud-upgrades-cards"
 					uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center' }}
 				>
-					{offer.options.map((option) => this.upgradeCard(option, offer.waiting))}
+					{cards}
 				</UiEntity>
 			</UiEntity>
 		)
@@ -503,12 +630,18 @@ export class HudLayer extends Layer {
 	// MARK: body
 	protected body() {
 		const offer  = PlayerAbilities.getUpgradeOffer()
+		const pick   = PlayerAbilities.getUpgradePick()
 		const total  = BubbleField.getLocalTotal()
 		const banner = Tanks.getBanner()
 		const full   = getPlayer() !== null && BubbleField.getLocalCarriedTotal() >= Math.max(1, BubbleField.getLocalStats().backpackCapacity)
 		const canvas = isMobile() ? CANVAS_HEIGHT.mobile : CANVAS_HEIGHT.desktop
 		// Keeps BACKPACK FULL about a third of the way up, higher when the stack is taller
 		const minimum = Math.round(canvas / 3) - ROOT_MARGIN - FULL_GAP
+		const slots   = PlayerAbilities.getSlots()
+		// How far the picked card rises to reach the middle of the screen, from its place above the hotbar
+		const below   = ROOT_MARGIN + BADGE_SIZE + PACK_HEIGHT + 6 + (slots.length > 0 ? SLOT_SIZE + 20 : 0) + 8 + 14 + CARD_HEIGHT / 2
+		const rise    = Math.max(0, canvas / 2 - below)
+		ScreenParticles.setPackAnchor(ROOT_MARGIN + BADGE_SIZE + PACK_HEIGHT / 2, HUD_WIDTH, canvas)
 
 		return [
 			<UiEntity
@@ -521,12 +654,12 @@ export class HudLayer extends Layer {
 					uiTransform = {{ width: 'auto', height: 'auto', minHeight: full ? minimum : 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}
 				>
 					{banner !== null && this.bannerRow(banner)}
-					{offer.options.length > 0 && this.upgradePanel(offer)}
+					{(pick !== null || offer.options.length > 0) && this.upgradePanel(offer, pick, rise)}
 					<UiEntity
 						key         = "hud-hotbar"
 						uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
 					>
-						{PlayerAbilities.getSlots().map((slot) => this.hotbarSlot(slot))}
+						{slots.map((slot) => this.hotbarSlot(slot))}
 					</UiEntity>
 					{this.packRow()}
 					{this.progressRow(total)}

@@ -9,9 +9,10 @@ import { ABILITY_SPOTS, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
-import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { ScreenParticles } from 'src/client/ui/screenParticles'
 
 
 type ShopView = {
@@ -124,6 +125,7 @@ export namespace AbilityShop {
 		}
 
 		ClientMessaging.requestAbilitiesBuy(id)
+		spendAt(id, cost)
 		Tanks.showHint(id === 'pulse' ? 'Auto pulse bought! It pulls in nearby pops by itself' : 'Zoop bought! Press F to aim, click to fire', OK_COLOR)
 	}
 
@@ -144,6 +146,7 @@ export namespace AbilityShop {
 		}
 
 		ClientMessaging.requestMortarUpgrade()
+		spendAt('mortar', cost)
 		Tanks.showHint(`Zoop cooldown is now ${seconds(getMortarCooldownMs(rank + 1))}`, OK_COLOR)
 	}
 
@@ -166,6 +169,17 @@ export namespace AbilityShop {
 		const userId = getPlayer()?.userId
 		if (!userId) return 0
 		return ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0
+	}
+
+
+	// MARK: spendAt
+	/** Pops fly from the backpack bar into the computer that sells `id`. */
+	function spendAt(
+		id  : AbilityId,
+		cost: number
+	): void {
+		const view = views.find((entry) => entry.id === id)
+		if (view) ScreenParticles.spendTo(getComputerScreenPosition(view.computer), cost)
 	}
 
 

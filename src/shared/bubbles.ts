@@ -1,3 +1,6 @@
+import { getCloudPathTime } from 'src/shared/cloudPace'
+
+
 /**
  * Shared bubble-rain rules: tuning values, cloud paths, level maths, and the
  * packed position format. Both runtimes import this, so it must stay free of
@@ -56,7 +59,7 @@ export const BubbleSettings = {
 	ZOOM_WOBBLE            : 0.18,
 
 	// Pulse ability (E); radius and cooldown are stats, see upgrades.ts
-	PULSE_WAVE_SPEED       : 20,
+	PULSE_WAVE_SPEED       : 70,
 	PULSE_ZOOM_DURATION_MS : 340,
 	PULSE_EARLY_MS         : 500,
 	PULSE_WINDOW_MS        : 1000,
@@ -124,16 +127,21 @@ const CLOUD_PATHS: CloudPath[] = [
 ]
 
 
+// Pace ids for summoned clouds start here, clear of the colour indexes
+const EXTRA_PACE_ID = 1000
+
+
 // MARK: getCloudPosition
 /**
- * Returns the cloud's ground-plane centre at a server timestamp.
+ * Returns the cloud's ground-plane centre at a server timestamp. Its pace
+ * along the path varies over time, see `cloudPace.ts`.
  */
 export function getCloudPosition(
 	index       : number,
 	serverTimeMs: number
 ): { x: number, z: number } {
 	const path = CLOUD_PATHS[index % CLOUD_PATHS.length]
-	const t    = serverTimeMs / 1000
+	const t    = getCloudPathTime(index, serverTimeMs)
 	return {
 		x: path.centerX + Math.sin(t * path.speedX + path.phase) * path.ampX,
 		z: path.centerZ + Math.cos(t * path.speedZ + path.phase * 1.3) * path.ampZ,
@@ -153,7 +161,7 @@ export function getExtraCloudPosition(
 	const slot  = Math.abs(Math.floor(seed / 1000)) % CLOUD_PATHS.length
 	const path  = CLOUD_PATHS[slot]
 	const phase = path.phase + ((Math.abs(seed) % 997) / 997) * Math.PI * 2
-	const t     = serverTimeMs / 1000
+	const t     = getCloudPathTime(EXTRA_PACE_ID + (Math.abs(seed) % 997), serverTimeMs)
 	return {
 		x: clampX(path.centerX + Math.sin(t * path.speedX * 0.85 + phase) * path.ampX * 0.75 + 6),
 		z: clampZ(path.centerZ + Math.cos(t * path.speedZ * 0.85 + phase * 1.3) * path.ampZ * 0.75 - 4),

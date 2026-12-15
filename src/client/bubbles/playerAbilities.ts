@@ -11,14 +11,30 @@ import { Mortar } from 'src/client/bubbles/mortar'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { ScreenParticles } from 'src/client/ui/screenParticles'
 
 
 // MARK: Vars
-const WAVE_COLOR       = Color4.fromHexString('#bff4ffff')
-const WAVE_Y           = BS.FLOOR_Y + 0.06
-const HIDDEN_SCALE     = Vector3.create(0, 0, 0)
+const WAVE_COLOR        = Color4.fromHexString('#bff4ffff')
+const WAVE_Y            = BS.FLOOR_Y + 0.06
+const HIDDEN_SCALE      = Vector3.create(0, 0, 0)
 const CHOICE_RETRY_MS   = 1000
 const CHOICE_GIVE_UP_MS = 8000
+const OFFER_NUDGE_MS    = 10000
+const WAVE_SETTLE_MS    = 180
+
+/**
+ * The pick animation, in ms from the pick: the other cards drop away, the
+ * picked card grows and rises to the middle of the screen, celebrates, then
+ * flies off the top. Drawn by the HUD; the chime plays at `CELEBRATE`.
+ */
+export const PickTiming = {
+	DROP_END  : 260,
+	RISE_START: 60,
+	CELEBRATE : 440,
+	EXIT_START: 800,
+	END       : 1100,
+}
 
 // Number keys 1-3 pick the offered upgrade in that position
 const CHOICE_ACTIONS = [
@@ -43,6 +59,16 @@ export type UpgradeOffer = {
 	options: UpgradeOption[]
 	/** True while a pick is on its way to the server. */
 	waiting: boolean
+	/** True once the cards have gone unpicked for `OFFER_NUDGE_MS`; the HUD pulses them. */
+	idle   : boolean
+}
+
+
+/** The cards as they were when one was picked, while the pick animation plays. */
+export type UpgradePick = {
+	options  : UpgradeOption[]
+	chosen   : UpgradeId
+	elapsedMs: number
 }
 
 
@@ -78,6 +104,9 @@ export namespace PlayerAbilities {
 	let choiceToken     = 0
 	let choiceStartedAt = 0
 	let choiceSentAt    = 0
+	let offerSince      = 0
+	let offerPoints     = 0
+	let pick            : { options: UpgradeOption[], chosen: UpgradeId, startedAt: number } | null = null
 	let didInit         = false
 
 
@@ -108,7 +137,7 @@ export namespace PlayerAbilities {
 	 */
 	export function getUpgradeOffer(): UpgradeOffer {
 		const points = BubbleField.getLocalUnspentPoints()
-		if (points <= 0) return { points: 0, options: [], waiting: false }
+		if (points <= 0) return { points: 0, options: [], waiting: false, idle: false }
 
 		const userId = getPlayer()?.userId
 		const ranks  = BubbleField.getRanks(userId)
@@ -124,7 +153,9 @@ export namespace PlayerAbilities {
 				after : upgrade.format(getUpgradedStats(stats.level, ranks, bonus, upgrade.id)),
 			}))
 
-		return { points, options, waiting: pendingChoice !== null }
+		const waiting = pendingChoice !== null
+		const idle    = !waiting && pick === null && offerSince > 0 && Date.now() - offerSince >= OFFER_NUDGE_MS
+		return { points, options, waiting, idle }
 	}
 
 
@@ -136,7 +167,13 @@ export namespace PlayerAbilities {
 	 * pick is still pending.
 	 */
 	export function chooseUpgrade(id: UpgradeId): void {
-		if (pendingChoice !== null || BubbleField.getLocalUnspentPoints() <= 0) return
+		if (pendingChoice !== null || pick !== null || BubbleField.getLocalUnspentPoints() <= 0) return
+
+		pick = { options: getUpgradeOffer().options, chosen: id, startedAt: Date.now() }
+		timers.setTimeout(() => {
+			PopAudio.playChime()
+			ScreenParticles.burst({ x: 0.5, y: 0.5 })
+		}, PickTiming.CELEBRATE)
 
 		const userId = getPlayer()?.userId
 		pendingChoice   = id
@@ -144,6 +181,23 @@ export namespace PlayerAbilities {
 		choiceToken     = choiceToken >= 0x7ffffffe ? 1 : choiceToken + 1
 		choiceStartedAt = Date.now()
 		sendChoice()
+	}
+
+
+	// MARK: getUpgradePick
+	/**
+	 * The pick animation in progress, or null once it has finished. The HUD
+	 * draws it in place of the live offer.
+	 */
+	export function getUpgradePick(): UpgradePick | null {
+		if (pick === null) return null
+
+		const elapsedMs = Date.now() - pick.startedAt
+		if (elapsedMs >= PickTiming.END) {
+			pick = null
+			return null
+		}
+		return { options: pick.options, chosen: pick.chosen, elapsedMs }
 	}
 
 
@@ -167,7 +221,6 @@ export namespace PlayerAbilities {
 		const rank   = BubbleField.getRanks(userId)[pendingChoice] ?? 0
 		if (rank > pendingRank) {
 			pendingChoice = null
-			PopAudio.playChime()
 			return
 		}
 
@@ -216,9 +269,27 @@ export namespace PlayerAbilities {
 	}
 
 
+	// MARK: trackOffer
+	/**
+	 * Notes when the upgrade cards appeared, and restarts that clock after
+	 * each pick, so `getUpgradeOffer` can flag cards left unpicked.
+	 */
+	function trackOffer(): void {
+		const points = BubbleField.getLocalUnspentPoints()
+		if (points <= 0) {
+			offerSince = 0
+		} else if (offerSince === 0 || points < offerPoints || pendingChoice !== null || pick !== null) {
+			offerSince = Date.now()
+		}
+		offerPoints = points
+	}
+
+
 	// MARK: update
 	function update(): void {
 		settleChoice()
+		trackOffer()
+		if (pick !== null && Date.now() - pick.startedAt >= PickTiming.END) pick = null
 
 		const stats = BubbleField.getLocalStats()
 		if (stats.jogSpeed !== appliedJog) applySpeed(stats)
@@ -260,17 +331,21 @@ export namespace PlayerAbilities {
 		pulseReadyAt = now + stats.pulseCooldownMs
 
 		const caught = BubbleField.pulse(stats.pulseRadius)
-		showWave(player.position.x, player.position.z, stats.pulseRadius)
+		showWave(player.position.y, stats.pickupDiameter, stats.pulseRadius)
 		console.log('PlayerAbilities: tryPulse: caught', caught, 'radius', stats.pulseRadius)
 	}
 
 
 	// MARK: showWave
-	/** Expanding ring that matches the speed bubbles are pulled at. */
+	/**
+	 * The pickup ring swelling out to the pulse radius at the speed pops are
+	 * pulled at, then settling back. Parented to the player so it moves with
+	 * them, like their own pickup ring.
+	 */
 	function showWave(
-		x     : number,
-		z     : number,
-		radius: number
+		playerY       : number,
+		pickupDiameter: number,
+		radius        : number
 	): void {
 		if (waveEntity === null) {
 			waveEntity = engine.addEntity()
@@ -279,23 +354,35 @@ export namespace PlayerAbilities {
 			applyRingMaterial(waveEntity, WAVE_COLOR, 2)
 		}
 
+		const start    = Math.max(0.1, Math.min(pickupDiameter, radius * 2))
 		const diameter = radius * 2
-		const duration = (radius / BS.PULSE_WAVE_SPEED) * 1000 + 120
+		const duration = Math.max(1, ((radius - start / 2) / BS.PULSE_WAVE_SPEED) * 1000) + 120
+		const entity   = waveEntity
 
-		Transform.getMutable(waveEntity).position = Vector3.create(x, WAVE_Y, z)
-		Tween.createOrReplace(waveEntity, {
-			mode          : Tween.Mode.Scale({ start: Vector3.create(1, 1, 1), end: Vector3.create(diameter, diameter, 1) }),
+		const transform = Transform.getMutable(entity)
+		transform.parent   = engine.PlayerEntity
+		transform.position = Vector3.create(0, WAVE_Y - playerY, 0)
+		Tween.createOrReplace(entity, {
+			mode          : Tween.Mode.Scale({ start: Vector3.create(start, start, 1), end: Vector3.create(diameter, diameter, 1) }),
 			duration,
 			easingFunction: EasingFunction.EF_LINEAR,
 			currentTime   : 0,
 			playing       : true,
 		})
 
-		// The cooldown is far longer than the wave, so waves never overlap
-		const entity = waveEntity
+		// Settle back to the pickup ring, then hide. The cooldown is far longer, so waves never overlap
+		timers.setTimeout(() => {
+			Tween.createOrReplace(entity, {
+				mode          : Tween.Mode.Scale({ start: Vector3.create(diameter, diameter, 1), end: Vector3.create(start, start, 1) }),
+				duration      : WAVE_SETTLE_MS,
+				easingFunction: EasingFunction.EF_EASEINQUAD,
+				currentTime   : 0,
+				playing       : true,
+			})
+		}, duration)
 		timers.setTimeout(() => {
 			Tween.deleteFrom(entity)
 			Transform.getMutable(entity).scale = HIDDEN_SCALE
-		}, duration + 80)
+		}, duration + WAVE_SETTLE_MS + 40)
 	}
 }

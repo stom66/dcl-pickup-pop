@@ -15,10 +15,11 @@ import { isSameUserId } from 'src/shared/utils/userId'
 import { userProfileCache } from 'src/shared/utils/userProfileCache'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
-import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { createRoombaKit, placeRoombaKit, removeRoombaKit, ROOMBA_KIT_PARTS, RoombaKit, setRoombaKitRank } from 'src/client/bubbles/roombaKit'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { ScreenParticles } from 'src/client/ui/screenParticles'
 
 
 type RoombaView = {
@@ -382,6 +383,8 @@ export namespace Roombas {
 		}
 
 		ClientMessaging.requestRoombasBuy(color)
+		const shop = shops[color]
+		if (shop) ScreenParticles.spendTo(getComputerScreenPosition(shop.computer), cost)
 		Tanks.showHint(`${name} Roomba bought!`, popColor(color))
 	}
 
@@ -439,6 +442,7 @@ export namespace Roombas {
 		}
 
 		ClientMessaging.requestRoombasUpgrade()
+		if (speedShop !== null) ScreenParticles.spendTo(getComputerScreenPosition(speedShop.computer), cost)
 		const speed = Math.round(getRoombaSpeed(rank + 1) / getRoombaSpeed(0) * 100)
 		Tanks.showHint(`Roombas got ${ROOMBA_KIT_PARTS[rank]}! Now ${speed}% speed`, SPEED_COLOR)
 	}

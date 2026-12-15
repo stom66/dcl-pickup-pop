@@ -6,6 +6,7 @@ import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsL
 import { HudLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
 import { ObjectivesLayer } from 'src/client/ui/layouts/ui.objectives'
+import { ParticlesLayer } from 'src/client/ui/layouts/ui.particles'
 import { PlayerSettingsLayer, PlayerSettingsPanelLayer } from 'src/client/ui/layouts/ui.playerSettings'
 import { PlayerStatsLayer, PlayerStatsPanelLayer } from 'src/client/ui/layouts/ui.playerStats'
 import { VersionLayer } from 'src/client/ui/layouts/ui.version'
@@ -23,6 +24,7 @@ export function SetupUI() {
 		new WeatherLayer(),
 		new VersionLayer(),
 		new HudLayer(),
+		new ParticlesLayer(),
 		new ObjectivesLayer(),
 		new PlayerSettingsLayer(),
 		new PlayerSettingsPanelLayer(),

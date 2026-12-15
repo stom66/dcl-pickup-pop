@@ -96,6 +96,17 @@ export function setComputerScreenColor(
 }
 
 
+// MARK: getComputerScreenPosition
+/**
+ * World position of the middle of a computer's screen, where spent pops
+ * fly to.
+ */
+export function getComputerScreenPosition(computer: ComputerScreen): Vector3 {
+	const transform = Transform.get(computer.model)
+	return Vector3.add(transform.position, Vector3.rotate(Vector3.multiply(SCREEN_CENTER, transform.scale), transform.rotation))
+}
+
+
 // MARK: createShopComputer
 /**
  * A computer at a shop spot with an empty billboard label above it, in
