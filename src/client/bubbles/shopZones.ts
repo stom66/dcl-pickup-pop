@@ -15,6 +15,8 @@ type ShopZone = {
 	sizeZ: number
 	/** Degrees about Y: which way the label's top points (0 north, toward the wall the player faces). */
 	yaw  : number
+	/** Degrees about Y for the whole marking. Omitted keeps the rectangle aligned to the room. */
+	spin?: number
 	color: Color4
 }
 
@@ -29,18 +31,24 @@ const TEXT_SIZE   = 4
 const TEXT_INSET  = 1
 const FLAT        = Quaternion.fromEulerDegrees(90, 0, 0)
 
+// The ascension marking sits in front of the corner terminal, turned with it
+const ASCENSION_ZONE_FRONT = 2.4
+const ASCENSION_ZONE_SIZE  = 4
+const ascensionFacing      = AS.TERMINAL_YAW * Math.PI / 180
+const ASCENSION_ZONE_X     = AS.TERMINAL_X + Math.sin(ascensionFacing) * ASCENSION_ZONE_FRONT
+const ASCENSION_ZONE_Z     = AS.TERMINAL_Z + Math.cos(ascensionFacing) * ASCENSION_ZONE_FRONT
+
 /**
- * The marked floor zones in the shop, one per wall of computers. The
- * abilities and upgrades share the north wall west of the Ascension
- * terminal; the Roomba counter stands across the east end, its zone in
- * front of it; weather and Roomba lights are on the south wall.
+ * The marked floor zones in the shop, one per wall. Abilities and the
+ * tank-range upgrade share the north wall; Ascension is turned into the
+ * northeast corner; Roombas (the counter and the upgrade computer) fill
+ * the east end; weather is on the south wall.
  */
 const ZONES: ShopZone[] = [
-	{ text: 'ABILITIES  &  UPGRADES', x: 143,           z: 50.4, sizeX: 15.6, sizeZ: 4.6,  yaw: 0,   color: Color4.fromHexString('#7fe7ffff') },
-	{ text: 'ASCENSION',              x: AS.TERMINAL_X, z: 50.4, sizeX: 4.6,  sizeZ: 4.6,  yaw: 0,   color: Color4.fromHexString('#ffd257ff') },
-	{ text: 'ROOMBAS',                x: 149.6,         z: 28,   sizeX: 4.6,  sizeZ: 16.8, yaw: 90,  color: Color4.fromHexString('#7cf27cff') },
-	{ text: 'WEATHER',                x: 139,           z: 13.6, sizeX: 7.6,  sizeZ: 4.6,  yaw: 180, color: Color4.fromHexString('#9fa8ffff') },
-	{ text: 'LIGHTS',                 x: 145.2,         z: 13.6, sizeX: 4.6,  sizeZ: 4.6,  yaw: 180, color: Color4.fromHexString('#fff27cff') },
+	{ text: 'ABILITIES  &  UPGRADES', x: 143,              z: 50.4,             sizeX: 15.6,                sizeZ: 4.6,                 yaw: 0,   color: Color4.fromHexString('#7fe7ffff') },
+	{ text: 'ASCENSION',              x: ASCENSION_ZONE_X, z: ASCENSION_ZONE_Z, sizeX: ASCENSION_ZONE_SIZE, sizeZ: ASCENSION_ZONE_SIZE, yaw: 45,  spin: 45, color: Color4.fromHexString('#ffd257ff') },
+	{ text: 'ROOMBAS',                x: 149.6,            z: 30.2,             sizeX: 4.6,                 sizeZ: 21.2,                yaw: 90,  color: Color4.fromHexString('#7cf27cff') },
+	{ text: 'WEATHER',                x: 139,              z: 13.6,             sizeX: 7.6,                 sizeZ: 4.6,                 yaw: 180, color: Color4.fromHexString('#9fa8ffff') },
 ]
 
 
@@ -70,10 +78,15 @@ export namespace ShopZones {
 	function createZone(zone: ShopZone): void {
 		const y    = BS.FLOOR_Y + FLOOR_LIFT
 		const glow = Color3.create(zone.color.r, zone.color.g, zone.color.b)
+		const root = engine.addEntity()
+		Transform.create(root, {
+			position: Vector3.create(zone.x, y, zone.z),
+			rotation: Quaternion.fromEulerDegrees(0, zone.spin ?? 0, 0),
+		})
 
 		const fill = engine.addEntity()
 		Transform.create(fill, {
-			position: Vector3.create(zone.x, y, zone.z),
+			parent  : root,
 			rotation: FLAT,
 			scale   : Vector3.create(zone.sizeX, zone.sizeZ, 1),
 		})
@@ -100,7 +113,8 @@ export namespace ShopZones {
 		for (const edge of edges) {
 			const strip = engine.addEntity()
 			Transform.create(strip, {
-				position: Vector3.create(zone.x + edge.x, y + 0.005, zone.z + edge.z),
+				parent  : root,
+				position: Vector3.create(edge.x, 0.005, edge.z),
 				scale   : Vector3.create(edge.sx, 0.02, edge.sz),
 			})
 			MeshRenderer.setBox(strip)

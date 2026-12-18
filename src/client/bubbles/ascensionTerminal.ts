@@ -34,15 +34,20 @@ const SHOT_HOLD_MS  = 4500
 const BANNER_MS     = 7000
 const SETTLE_MS     = 4000
 const CLOSE_EXTRA   = 2
-// The wall heading over the terminal, matching the shop's other headings
-const SIGN_Y        = 5.6
-const SIGN_BACK     = 0.8
-const SIGN_WIDTH    = 5.4
+// The heading turns with the terminal and sits just in front of it,
+// far enough into the room that the board clears both walls.
+const SIGN_YAW   = (AS.TERMINAL_YAW + 180) % 360
+const SIGN_FRONT = 0.8
+const signFacing = AS.TERMINAL_YAW * Math.PI / 180
+const SIGN_X     = AS.TERMINAL_X + Math.sin(signFacing) * SIGN_FRONT
+const SIGN_Y     = 5.6
+const SIGN_Z     = AS.TERMINAL_Z + Math.cos(signFacing) * SIGN_FRONT
+const SIGN_WIDTH = 5
 
 
 /**
- * The Ascension terminal: a computer on the shop's north wall
- * (`AscensionSettings`). It reads "unavailable until ascension unlocked"
+ * The Ascension terminal: a computer turned into the shop's northeast
+ * corner (`AscensionSettings`). It reads "unavailable until ascension unlocked"
  * until the run has launched `UNLOCK_LAUNCHES` tanks of the last colour;
  * the launch that unlocks it plays a shot of the terminal with a banner.
  * Clicking it then opens the ascension panel (`ui.ascension.tsx`), which
@@ -69,7 +74,7 @@ export namespace AscensionTerminal {
 		didInit = true
 
 		computer = createShopComputer({ x: AS.TERMINAL_X, z: AS.TERMINAL_Z, yaw: AS.TERMINAL_YAW }, GOLD)
-		ShopSigns.createSign({ text: 'ASCENSION', x: AS.TERMINAL_X, y: SIGN_Y, z: AS.TERMINAL_Z + SIGN_BACK, yaw: 0, width: SIGN_WIDTH })
+		ShopSigns.createSign({ text: 'ASCENSION', x: SIGN_X, y: SIGN_Y, z: SIGN_Z, yaw: SIGN_YAW, width: SIGN_WIDTH })
 		pointerEventsSystem.onPointerDown(
 			{
 				entity: computer.model,
@@ -200,8 +205,13 @@ export namespace AscensionTerminal {
 		if (seenReady) return
 		seenReady = true
 
-		const from = Vector3.create(AS.TERMINAL_X - 4, BS.FLOOR_Y + 3, AS.TERMINAL_Z - 9)
-		const at   = Vector3.create(AS.TERMINAL_X, BS.FLOOR_Y + 1.6, AS.TERMINAL_Z)
+		const facing = AS.TERMINAL_YAW * Math.PI / 180
+		const from   = Vector3.create(
+			AS.TERMINAL_X + Math.sin(facing) * 8,
+			BS.FLOOR_Y + 3,
+			AS.TERMINAL_Z + Math.cos(facing) * 8,
+		)
+		const at     = Vector3.create(AS.TERMINAL_X, BS.FLOOR_Y + 1.6, AS.TERMINAL_Z)
 		UnlockCamera.playShot(from, at, SHOT_HOLD_MS, () => {
 			Tanks.showHint('ASCENSION UNLOCKED!   THE TERMINAL IN THE SHOP IS OPEN', GOLD, BANNER_MS)
 			PopAudio.playUnlock()

@@ -294,11 +294,14 @@ The game for this scene. Rules and tuning live in
   [`roombas.ts`](../../src/client/bubbles/roombas.ts) draws the Roomba computers, the Roombas with
   a lid in their colour, each owner's face snapshot on a billboard above the lid, and
   flies the owner's pickups on from the Roomba to them.
-  A speed computer on the shop's north wall (`ROOMBA_SPEED_SPOT`, under "UPGRADES")
-  sells six speed ranks (`REQUEST_ROOMBAS_UPGRADE`, `BubbleManager.upgradeRoombaSpeed`)
-  for all of a player's Roombas, from 200 pops doubling; the rank is
-  `PlayerBubbleStats.roombaSpeedRank`, saved with the player's progress, and
-  `getRoombaSpeed` gives the speed the server moves them at. Each rank adds a part
+  A speed computer on the shop's east wall, just north of the Roomba counter
+  (`ROOMBA_SPEED_SPOT`), sells six speed ranks (`REQUEST_ROOMBAS_UPGRADE`,
+  `BubbleManager.upgradeRoombaSpeed`) for all of a player's Roombas, from 200 pops
+  doubling, then Roomba lights as the seventh upgrade (`REQUEST_ROOMBAS_LIGHTS`,
+  `BubbleManager.buyRoombaLights`, 1,600 pops, once). The rank is
+  `PlayerBubbleStats.roombaSpeedRank` and lights are `roombaLights`, both saved
+  with the player's progress, and `getRoombaSpeed` gives the speed the server moves
+  them at. Each speed rank adds a part
   to the owner's Roombas ([`roombaKit.ts`](../../src/client/bubbles/roombaKit.ts)): a
   go-faster stripe, a second stripe, a spoiler, an exhaust, twin exhausts, then back
   wheels on one axle.
@@ -306,7 +309,7 @@ The game for this scene. Rules and tuning live in
   the live fall rate. Two computers on the shop's south wall take pops from
   the backpack. Boost (`REQUEST_WEATHER_BOOST`) doubles the rain for 30 s and then waits
   out a shared 60 s cooldown that starts when the boost ends, for 150 pops. An extra cloud (`REQUEST_WEATHER_CLOUD`)
-  lasts 5 minutes and costs a quarter of the pops that one cloud emits at the base rate.
+  lasts 5 minutes. The first costs 200 pops (`CLOUD_BASE_COST`), and each extra cloud already in the sky doubles the price of the next.
   The abilities are on the shop's north wall
   ([`abilityShop.ts`](../../src/client/bubbles/abilityShop.ts)): one computer each for Auto pulse (800 pops) and
   Zoop (3,200) once each through `REQUEST_ABILITIES_BUY`
@@ -319,9 +322,11 @@ The game for this scene. Rules and tuning live in
   [`findPlayerPosition`](../../src/server/utils/playerPosition.ts).
 - The shop ([`src/shared/shop.ts`](../../src/shared/shop.ts)) is the side room, through
   the door at the east end of the hall, under a "SHOP" sign. Everything for sale is a
-  small computer against a wall: abilities and the Roomba speed upgrade on the left (north) wall as you walk in,
-  a Roomba computer per colour on the far (east) wall, weather on the right (south)
-  wall, and the tank exchange screen on the west wall beside the door. `ABILITY_SPOTS`,
+  small computer against a wall. Walking in (facing east): abilities, tank range and
+  the Ascension terminal are on the left (north) wall, the terminal turned 45 degrees
+  into the northeast corner; the Roomba counter and its upgrade computer are on the
+  far (east) wall; weather is on the right (south) wall; leaderboards and achievements
+  are on the west wall, facing the main hall. `ABILITY_SPOTS`,
   `ROOMBA_SPOTS` and `WEATHER_SPOTS` place them between the wall columns; the server
   range checks use the same spots (`isNearShopSpot`). `SHOP_SIGNS` holds the door sign
   and a heading over each wall ([`shopSigns.ts`](../../src/client/bubbles/shopSigns.ts)).

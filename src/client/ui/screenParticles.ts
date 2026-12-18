@@ -134,11 +134,14 @@ export namespace ScreenParticles {
 	// MARK: confetti
 	/**
 	 * Confetti in the pop colours bursting from `at` and drifting down as it
-	 * fades. Pieces are squares and circles of mixed sizes.
+	 * fades. Pieces are squares and circles of mixed sizes. `drop` is how
+	 * far below `at` the pieces are pushed, in screen heights; 0 keeps the
+	 * burst centred on `at`.
 	 */
 	export function confetti(
 		at   : ScreenPoint,
-		count: number = BURST_COUNT
+		count: number = BURST_COUNT,
+		drop : number = 0.06,
 	): void {
 		const now    = Date.now()
 		const aspect = getAspect()
@@ -146,6 +149,7 @@ export namespace ScreenParticles {
 		for (let i = 0; i < count; i++) {
 			const angle    = Math.random() * Math.PI * 2
 			const distance = 0.08 + Math.random() * 0.16
+			const fall     = drop > 0 ? drop + Math.random() * drop : 0
 			add({
 				icon    : Math.random() < 0.6 ? 'square' : 'circle',
 				color   : POP_TINTS[i % POP_TINTS.length],
@@ -154,7 +158,7 @@ export namespace ScreenParticles {
 				duration: 800 + Math.random() * 500,
 				from    : at,
 				// Biased downward, so it reads as falling confetti rather than sparks
-				to      : { x: at.x + Math.cos(angle) * distance / aspect, y: at.y + Math.sin(angle) * distance * 0.7 + 0.06 + Math.random() * 0.06 },
+				to      : { x: at.x + Math.cos(angle) * distance / aspect, y: at.y + Math.sin(angle) * distance * 0.7 + fall },
 				toWorld : null,
 				toPack  : false,
 				bend    : (Math.random() * 2 - 1) * 0.05,
@@ -183,7 +187,7 @@ export namespace ScreenParticles {
 			add({
 				icon    : 'circle',
 				color   : tints[Math.floor(Math.random() * tints.length)],
-				size    : 16 + Math.random() * 10,
+				size    : 48 + Math.random() * 30,
 				startAt : now + i * 35,
 				duration: 560 + Math.random() * 200,
 				from    : { x: 0.5 + (Math.random() * 2 - 1) * pack.halfWidth, y: pack.centerY },
@@ -219,7 +223,7 @@ export namespace ScreenParticles {
 			add({
 				icon    : 'circle',
 				color,
-				size    : 11 + Math.random() * 7,
+				size    : 33 + Math.random() * 21,
 				startAt : now + i * 42,
 				duration: 720 + Math.random() * 140,
 				from,

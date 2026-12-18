@@ -6,12 +6,12 @@ import type { StandId } from 'src/shared/weather'
 /**
  * The shop ("SHOP & UPGRADES"): the side room through the door at the east
  * end of the hall. Most things for sale have a small computer against a
- * wall. Walking in through the door (facing east), abilities and upgrades
- * are on the left (north) wall, the Roomba counter stands across the far
- * (east) end with a Roomba per colour on a podium behind it, and the
- * weather controls and Roomba lights are on the right (south) wall. The
- * tank exchange screen hangs on the west wall, north of the door
- * (`ExchangeSettings`). Computers sit between the wall columns.
+ * wall. Walking in through the door (facing east): abilities, tank range
+ * and the Ascension terminal are on the left (north) wall, the terminal
+ * turned into the northeast corner; the Roomba counter and the Roomba
+ * upgrade computer are across the far (east) end; weather is on the right
+ * (south) wall. Leaderboards and achievements are on the west wall, which
+ * faces the main hall. Computers sit between the wall columns.
  */
 export type ShopSpot = {
 	/** Centre of the computer on the ground, in scene metres. */
@@ -73,13 +73,8 @@ export const ABILITY_SPOTS: Record<AbilityId, ShopSpot> = {
 }
 
 
-/** Left wall, in the next bay east of the abilities, under UPGRADES: Roomba speed, then tank range. */
-export const ROOMBA_SPEED_SPOT: ShopSpot = { x: 145.2, z: NORTH_Z, yaw: 180 }
-export const TANK_RANGE_SPOT  : ShopSpot = { x: 148.8, z: NORTH_Z, yaw: 180 }
-
-
-/** Right wall, in the bay opposite the upgrades: Roomba lights. */
-export const ROOMBA_LIGHTS_SPOT: ShopSpot = { x: 145.2, z: SOUTH_Z, yaw: 0 }
+/** Left wall, in the bay east of the abilities, under UPGRADES: tank range. */
+export const TANK_RANGE_SPOT: ShopSpot = { x: 147.8, z: NORTH_Z, yaw: 180 }
 
 
 /** Right wall, opposite the abilities. */
@@ -126,15 +121,27 @@ export const ROOMBA_SPOTS: ShopSpot[] = [0, 1, 2, 3, 4, 5].map((index) => ({
 }))
 
 
+/**
+ * The Roomba upgrade computer, on the east wall just north of the counter,
+ * facing west into the room. Six speed ranks, then lights as the seventh
+ * upgrade. One computer covers every Roomba the player owns.
+ */
+export const ROOMBA_SPEED_SPOT: ShopSpot = {
+	x  : RoombaCounterSettings.WALL_X - 0.8,
+	z  : RoombaCounterSettings.CENTER_Z + RoombaCounterSettings.COUNTER_LENGTH / 2 + 2.4,
+	yaw: -90,
+}
+
+
 /** The door sign, on the hall side, and a heading over each wall's computers. */
 export const SHOP_SIGNS: ShopSign[] = [
 	// Half a metre into the hall, so the board clears the east wall
-	{ text: 'SHOP & UPGRADES', x: 125.1, y: 6.9, z: 36, yaw: 90, width: 10.4 },
-	{ text: 'ABILITIES', x: 139,   y: 5.6, z: 53.9, yaw: 0,   width: 5.4 },
-	{ text: 'UPGRADES',  x: 147,   y: 5.6, z: 53.9, yaw: 0,   width: 5 },
-	{ text: 'ROOMBAS',   x: 157.9, y: 5.6, z: 28,   yaw: 90,  width: 4.6 },
-	{ text: 'WEATHER',   x: 139,   y: 5.6, z: 10.1, yaw: 180, width: 4.6 },
-	{ text: 'LIGHTS',    x: 145.2, y: 5.6, z: 10.1, yaw: 180, width: 3.8 },
+	{ text: 'SHOP & UPGRADES', x: 125.1,                        y: 6.9, z: 36,                  yaw: 90,  width: 10.4 },
+	{ text: 'ABILITIES',       x: 139,                          y: 5.6, z: 53.9,                yaw: 0,   width: 5.4 },
+	{ text: 'UPGRADES',        x: TANK_RANGE_SPOT.x,            y: 5.6, z: 53.9,                yaw: 0,   width: 4.6 },
+	{ text: 'ROOMBAS',         x: RoombaCounterSettings.WALL_X, y: 5.6, z: 28,                  yaw: 90,  width: 4.6 },
+	{ text: 'UPGRADES',        x: RoombaCounterSettings.WALL_X, y: 5.6, z: ROOMBA_SPEED_SPOT.z, yaw: 90,  width: 4.6 },
+	{ text: 'WEATHER',         x: 139,                          y: 5.6, z: 10.1,                yaw: 180, width: 4.6 },
 ]
 
 

@@ -25,17 +25,18 @@ const WAVE_SETTLE_MS    = 180
 
 /**
  * The pick animation, in ms from the pick: the other cards drop away, the
- * picked card grows and rises to the middle of the screen (`ARRIVE`). The
- * pulse and the confetti both start the moment it gets there (`PULSE_START`
- * and `CELEBRATE`), and after a beat it flies off the top. The card is
- * drawn centred on the screen; the sparkle sound plays at `CELEBRATE`.
+ * picked card grows and rises to the middle of the screen. The rise eases
+ * out past the middle and settles at `ARRIVE`; confetti and the sparkle
+ * fire at `CELEBRATE`, when the card first reaches the middle. The pulse
+ * runs from `PULSE_START` to `PULSE_END`, and after a beat the card flies
+ * off the top.
  */
 export const PickTiming = {
 	DROP_END   : 260,
 	RISE_START : 60,
 	ARRIVE     : 520,
 	PULSE_START: 520,
-	CELEBRATE  : 520,
+	CELEBRATE  : 230,
 	PULSE_END  : 900,
 	EXIT_START : 1600,
 	END        : 1950,
@@ -180,7 +181,7 @@ export namespace PlayerAbilities {
 		pick = { options: getUpgradeOffer().options, chosen: id, startedAt: Date.now() }
 		timers.setTimeout(() => {
 			PopAudio.playUpgrade()
-			ScreenParticles.confetti({ x: 0.5, y: 0.5 }, PICK_CONFETTI)
+			ScreenParticles.confetti({ x: 0.5, y: 0.5 }, PICK_CONFETTI, 0)
 		}, PickTiming.CELEBRATE)
 
 		const userId = getPlayer()?.userId

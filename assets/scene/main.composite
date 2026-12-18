@@ -142,7 +142,7 @@
             "parent": 0
           }
         },
-        "5827": {
+        "5828": {
           "json": {
             "position": {
               "x": 64,
@@ -227,11 +227,11 @@
             "invisibleMeshesCollisionMask": 0
           }
         },
-        "5827": {
+        "5828": {
           "json": {
             "src": "assets/gltf/factory/factory-shell.gltf",
             "visibleMeshesCollisionMask": 0,
-            "invisibleMeshesCollisionMask": 3
+            "invisibleMeshesCollisionMask": 0
           }
         }
       }
@@ -269,7 +269,7 @@
             "value": "factory-gantry.gltf"
           }
         },
-        "5827": {
+        "5828": {
           "json": {
             "value": "factory-shell.gltf"
           }
@@ -355,7 +355,7 @@
                   517,
                   521,
                   522,
-                  5827
+                  5828
                 ]
               },
               {
@@ -383,7 +383,7 @@
                 "children": []
               },
               {
-                "entity": 5827,
+                "entity": 5828,
                 "children": []
               }
             ]
@@ -420,7 +420,7 @@
         "522": {
           "json": {}
         },
-        "5827": {
+        "5828": {
           "json": {}
         }
       }

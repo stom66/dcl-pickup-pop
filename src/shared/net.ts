@@ -144,10 +144,10 @@ const Messages = {
 		on   : Schemas.Boolean,
 	}),
 
-	// Next Roomba speed rank, paid from the backpack at the Roomba speed computer
+	// Next Roomba speed rank, paid from the backpack at the Roomba upgrade computer
 	[MessageType.REQUEST_ROOMBAS_UPGRADE]: Schemas.Map({}),
 
-	// Roomba lights, bought once from the backpack at the Roomba lights computer
+	// Roomba lights, the seventh Roomba upgrade, paid from the backpack at the same computer
 	[MessageType.REQUEST_ROOMBAS_LIGHTS]: Schemas.Map({}),
 
 	// Next mortar cooldown rank, paid from the backpack at the Zoop shop computer

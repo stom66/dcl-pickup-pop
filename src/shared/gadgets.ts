@@ -95,7 +95,7 @@ export const RoombaSettings = {
 	/** Price of the first speed rank; each one after costs double. */
 	SPEED_BASE_COST : 200,
 
-	/** Price of Roomba lights, bought once in the shop: a band round the base of every one of the player's Roombas, glowing in its pop colour. */
+	/** Price of Roomba lights, the seventh Roomba upgrade, bought once at the upgrade computer after the speed ranks: a band round the base of every one of the player's Roombas, glowing in its pop colour. */
 	LIGHTS_COST     : 1600,
 } as const
 

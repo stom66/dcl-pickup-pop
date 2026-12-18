@@ -96,12 +96,11 @@
 ### 4.7 The Shop
 
 - The side room through the door at the east end of the hall, under a SHOP & UPGRADES sign. Most things for sale are a small computer against a wall, with a glowing screen and a heading above it:
-  - **ABILITIES and UPGRADES** (left wall): Auto pulse, Zoop, the Roomba speed upgrade and Tank range.
-  - **ROOMBAS** (far end): a counter across the room with a podium per colour behind it. On each podium a display Roomba hovers, bobbing and slowly turning, over a glowing ring, with sparks rising in a shallow cone. Players buy (E) or sell (F) by clicking the display over the counter. A colour not yet unlocked shows its Roomba see-through, with a padlock floating in front.
+  - **ABILITIES and UPGRADES** (left wall): Auto pulse, Zoop and Tank range. The Ascension terminal sits in the northeast corner, turned 45 degrees so it faces into the room (section 4.12).
+  - **ROOMBAS** (far end): a counter across the room with a podium per colour behind it, and the Roomba upgrade computer just north of the counter. On each podium a display Roomba hovers, bobbing and slowly turning, over a glowing ring, with sparks rising in a shallow cone. Players buy (E) or sell (F) by clicking the display over the counter. A colour not yet unlocked shows its Roomba see-through, with a padlock floating in front. The upgrade computer sells six speed ranks, then lights as the seventh (1,600 pops, once): every one of the player's Roombas gets a band round its base glowing in its pop colour (emissive only, no light sources).
   - **WEATHER** (right wall): Boost and Extra cloud.
-  - **LIGHTS** (right wall, next to weather): Roomba lights (1,600 pops, once): every one of the player's Roombas gets a band round its base glowing in its pop colour (emissive only, no light sources).
-  - **ASCENSION** (left wall, the bay east of UPGRADES): the Ascension terminal (section 4.12).
-- Each wall's zone is marked on the floor: a softly lit, outlined area with its name (ABILITIES & UPGRADES, ASCENSION, ROOMBAS, WEATHER, LIGHTS).
+  - **LEADERBOARDS and ACHIEVEMENTS** (west wall, facing the main hall).
+- Each wall's zone is marked on the floor: a softly lit, outlined area with its name (ABILITIES & UPGRADES, ASCENSION, ROOMBAS, WEATHER).
 - When the shop opens for a player, the camera watches the doors slide open ("THE SHOP IS OPEN!"), then flies in through the doorway to the Roomba counter ("YOU CAN NOW BUY A ROOMBA!").
 - Unlocks (a colour, the shop, Roomba lights, Ascension) play a fanfare. A chosen level-up card rises to the middle of the screen, holds for a second, pulses once and bursts into confetti with a sparkle sound, then flies off the top.
 - All prices are paid in pops from the backpack, so bigger purchases also need Backpack ranks.
@@ -119,14 +118,14 @@
 - Roombas can be sold back at their colour's computer (F) for half the price of the most recent one bought, which lowers the price of the next.
 - Each Roomba shows its owner's face on a billboard above its coloured lid.
 - Roombas work only while their owner is in the scene.
-- **Roomba speed** (built, in playtest): six ranks for all of a player's Roombas, from 200 pops doubling. Each rank adds 0.4 m/s (1.6 to 4 m/s) and a visible part: a stripe, a second stripe, a spoiler, an exhaust, twin exhausts, back wheels.
+- **Roomba upgrades** (built, in playtest): one computer beside the Roomba counter. Six speed ranks for all of a player's Roombas, from 200 pops doubling. Each rank adds 0.4 m/s (1.6 to 4 m/s) and a visible part: a stripe, a second stripe, a spoiler, an exhaust, twin exhausts, back wheels. The seventh upgrade is lights (1,600 pops, once).
 - Roombas are placeholder cubes today.
 
 ### 4.10 Weather
 
 - The shared sky. A weather icon at the top of the HUD follows the live fall rate (sun, cloud, dark cloud, dark clouds, lightning).
 - **Boost** (150 pops): doubles the rain for everyone for 30 s, then a shared 60 s cooldown.
-- **Extra cloud**: one more cloud for 5 minutes, up to six; it costs a quarter of the pops it will drop at the base rate.
+- **Extra cloud**: one more cloud for 5 minutes, up to six. The first costs 200 pops, and each extra cloud already in the sky doubles the price of the next (400, 800, ...). When one expires the price drops with it.
 
 ### 4.11 Persistence
 

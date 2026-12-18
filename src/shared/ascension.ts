@@ -18,12 +18,13 @@ export const AscensionSettings = {
 	/** Launches of the last colour in one run that unlock the terminal. */
 	UNLOCK_LAUNCHES: 3,
 	/**
-	 * The terminal: a shop computer on the north wall, in the bay east of
-	 * UPGRADES (see `shop.ts`), its screen facing into the room (south).
+	 * The terminal, in the shop's northeast corner. Turned 45 degrees so
+	 * its screen faces into the room (southwest), about 1.4 m clear of the
+	 * north and east walls, so it sits evenly in the corner.
 	 */
-	TERMINAL_X     : 153.6,
-	TERMINAL_Z     : 53.1,
-	TERMINAL_YAW   : 180,
+	TERMINAL_X     : 156.5,
+	TERMINAL_Z     : 52.5,
+	TERMINAL_YAW   : 225,
 	/** Metres from the terminal within which a click works, and the server's latency slack. */
 	RANGE          : 4,
 	TOLERANCE      : 3,

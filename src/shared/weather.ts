@@ -18,8 +18,8 @@ export const WeatherSettings = {
 	BOOST_MULTIPLIER   : 2,
 
 	CLOUD_MS           : 5 * 60 * 1000,
-	/** Share of a cloud's own output the buyer pays up front. */
-	CLOUD_COST_FRACTION: 0.25,
+	/** Pops for an extra cloud when none are up. Each cloud already in the sky doubles it. */
+	CLOUD_BASE_COST    : 200,
 	MAX_EXTRA_CLOUDS   : 6,
 
 	// Rain drift: a multiplier on the rate that eases to a new target every 30-60 s
@@ -117,12 +117,13 @@ export function perCloudRate(baseRate: number): number {
 
 // MARK: getExtraCloudCost
 /**
- * Pops charged for one extra cloud: a quarter of what that cloud emits
- * over its life at the current base rate (the boost is not included).
+ * Pops charged for the next extra cloud. The first costs
+ * `CLOUD_BASE_COST`, and each extra cloud already in the sky doubles it
+ * (200, 400, 800, ...). `active` is how many are up right now.
  */
-export function getExtraCloudCost(baseRate: number): number {
-	const pops = perCloudRate(baseRate) * (WeatherSettings.CLOUD_MS / 1000)
-	return Math.max(1, Math.round(pops * WeatherSettings.CLOUD_COST_FRACTION))
+export function getExtraCloudCost(active: number): number {
+	const n = Math.max(0, Math.floor(active) || 0)
+	return WeatherSettings.CLOUD_BASE_COST * Math.pow(2, n)
 }
 
 

@@ -3,7 +3,6 @@ import { Color4 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
-import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { ShopSettings, WEATHER_SPOTS } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
@@ -187,8 +186,9 @@ export namespace WeatherStands {
 
 	// MARK: cloudCost
 	function cloudCost(): number {
-		const rate = ComponentStore.getOrNull(SharedBubbleField)?.spawnRate ?? 0
-		return getExtraCloudCost(rate)
+		const now = serverNow()
+		const sky = ComponentStore.getOrNull(SharedWeather)
+		return getExtraCloudCost(activeExtraUntil(sky?.extraUntil, now).length)
 	}
 
 

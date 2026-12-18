@@ -11,7 +11,7 @@ import { AbilityId, getAbilityCost, getMortarBlastRadius, getMortarCooldownMs, g
 import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/shared/metrics/playerStats"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
-import { ABILITY_SPOTS, isNearShopSpot, isShopOpen, ROOMBA_LIGHTS_SPOT, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
+import { ABILITY_SPOTS, isNearShopSpot, isShopOpen, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
 import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearPipeValve, isNearTank, isPipeOn, PipeSettings, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
@@ -1200,7 +1200,7 @@ export namespace BubbleManager {
 	// MARK: upgradeRoombaSpeed
 	/**
 	 * Buys the next Roomba speed rank with pops from the backpack, for a
-	 * player at the Roomba speed computer who owns at least one Roomba. The
+	 * player at the Roomba upgrade computer who owns at least one Roomba. The
 	 * rank covers all of their Roombas. The range check is skipped when the
 	 * server has no transform for them. Rejected when the rank is maxed or
 	 * the backpack is short.
@@ -1239,17 +1239,18 @@ export namespace BubbleManager {
 
 	// MARK: buyRoombaLights
 	/**
-	 * Buys Roomba lights with pops from the backpack, for a player at the
-	 * Roomba lights computer who owns at least one Roomba. Bought once; it
+	 * Buys Roomba lights with pops from the backpack, the seventh Roomba
+	 * upgrade, for a player at the Roomba upgrade computer who owns at
+	 * least one Roomba and has finished the speed ranks. Bought once; it
 	 * covers all of their Roombas. The range check is skipped when the
 	 * server has no transform for them. Rejected when they have them
-	 * already or the backpack is short.
+	 * already, the speed ranks are unfinished, or the backpack is short.
 	 */
 	export function buyRoombaLights(userId: string): void {
 		if (!progressReady(userId)) return
 
 		const position = findPlayerPosition(userId)
-		if (position !== null && !isNearShopSpot(ROOMBA_LIGHTS_SPOT, position.x, position.z, ShopSettings.TOLERANCE)) {
+		if (position !== null && !isNearShopSpot(ROOMBA_SPEED_SPOT, position.x, position.z, ShopSettings.TOLERANCE)) {
 			console.log('BubbleManager: buyRoombaLights: rejected, too far from the computer', userId)
 			return
 		}
@@ -1264,6 +1265,10 @@ export namespace BubbleManager {
 		const roombas = ComponentStore.getOrNull(SharedRoombas)?.roombas ?? []
 		if (!roombas.some((roomba) => isSameUserId(roomba.owner, userId))) {
 			console.log('BubbleManager: buyRoombaLights: rejected, owns no Roomba', userId)
+			return
+		}
+		if ((stats.roombaSpeedRank ?? 0) < RoombaSettings.MAX_SPEED_RANK) {
+			console.log('BubbleManager: buyRoombaLights: rejected, speed ranks come first', userId)
 			return
 		}
 		if (!spendCarried(userId, RoombaSettings.LIGHTS_COST)) {

@@ -94,9 +94,9 @@ export namespace WeatherManager {
 
 	// MARK: summonCloud
 	/**
-	 * Adds one cloud for `CLOUD_MS`. The price is a quarter of the pops
-	 * that cloud emits at the current base rate. Rejected when the sky is
-	 * already full or the buyer cannot pay.
+	 * Adds one cloud for `CLOUD_MS`. The price starts at `CLOUD_BASE_COST`
+	 * and doubles for each extra cloud already in the sky. Rejected when
+	 * the sky is already full or the buyer cannot pay.
 	 */
 	export function summonCloud(userId: string): void {
 		if (!near(userId, 'cloud')) return
@@ -109,7 +109,7 @@ export namespace WeatherManager {
 			return
 		}
 
-		const cost = getExtraCloudCost(BubbleManager.getSpawnRate())
+		const cost = getExtraCloudCost(state.extraUntil.length)
 		if (!BubbleManager.spendCarried(userId, cost)) {
 			console.log('WeatherManager: summonCloud: rejected, not enough pops', userId, cost)
 			return

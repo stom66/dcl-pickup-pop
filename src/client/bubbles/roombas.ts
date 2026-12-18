@@ -7,7 +7,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedRoombas } from 'src/shared/components/definitions/shared.roombas'
 import { getRoombaCap, getRoombaCost, getRoombaRefund, getRoombaSpeed, getRoombaSpeedCost, RoombaSettings as RS } from 'src/shared/gadgets'
-import { ROOMBA_LIGHTS_SPOT, ROOMBA_SPEED_SPOT, ShopSettings } from 'src/shared/shop'
+import { ROOMBA_SPEED_SPOT, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import type { NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
@@ -93,8 +93,8 @@ const LIGHT_GLOW     = 3
  * unlocked, and buys one back (F) for half the latest price, paid in pops
  * of its colour. The price doubles with each Roomba the local player owns,
  * of any colour, so every display shows their own next price. Each Roomba's
- * lid glows in its colour; with Roomba lights (bought once at its computer)
- * each also gets a band round its base glowing in its colour.
+ * lid glows in its colour; with Roomba lights (the seventh upgrade at the
+ * Roomba computer) each also gets a band round its base glowing in its colour.
  * Roombas follow `SharedRoombas`, easing toward each update. When one picks
  * pops up they fly into it, and for the local player's own Roombas a few
  * then fly on to the player, since they land in the backpack.
@@ -105,7 +105,6 @@ export namespace Roombas {
 	const shops    : ShopView[] = []
 	let latest     : RoombaState[] = []
 	let speedShop  : SpeedShopView | null = null
-	let lightsShop : SpeedShopView | null = null
 	let didInit    = false
 
 
@@ -120,8 +119,6 @@ export namespace Roombas {
 		for (let color = 0; color < POP_COLORS.length; color++) shops.push(createShop(color))
 		speedShop = { computer: createShopComputer(ROOMBA_SPEED_SPOT, SPEED_COLOR), shown: '' }
 		setComputerScreenColor(speedShop.computer, SPEED_COLOR, 1.2)
-		lightsShop = { computer: createShopComputer(ROOMBA_LIGHTS_SPOT, LIGHTS_COLOR), shown: '' }
-		setComputerScreenColor(lightsShop.computer, LIGHTS_COLOR, 1.2)
 		ComponentStore.onChange(SharedRoombas, (data) => {
 			latest = (data?.roombas ?? []).map((roomba) => ({ ...roomba }))
 		})
@@ -183,7 +180,6 @@ export namespace Roombas {
 	function update(dt: number): void {
 		updateShops()
 		updateSpeedShop()
-		updateLightsShop()
 
 		const seen = new Set<number>()
 		for (const roomba of latest) {
@@ -534,21 +530,28 @@ export namespace Roombas {
 
 	// MARK: updateSpeedShop
 	/**
-	 * Shows the local player's next Roomba speed rank, its price and the
-	 * part it adds on the speed computer. Writes only on change.
+	 * Shows the local player's next Roomba upgrade on the upgrade computer:
+	 * speed ranks one to six, then lights as number seven. Writes only on
+	 * change.
 	 */
 	function updateSpeedShop(): void {
 		if (speedShop === null) return
-		const shop  = speedShop
-		const rank  = speedRankOf(getPlayer()?.userId)
-		const text  = getOwnedCount() === 0
-			? 'ROOMBA SPEED\nbuy a Roomba first'
-			: rank >= RS.MAX_SPEED_RANK
-				? `ROOMBA SPEED\n${RS.MAX_SPEED_RANK} / ${RS.MAX_SPEED_RANK}\nmaxed`
-				: `ROOMBA SPEED ${rank + 1} / ${RS.MAX_SPEED_RANK}\n${getRoombaSpeedCost(rank)} pops\nadds ${ROOMBA_KIT_PARTS[rank]}`
+		const shop   = speedShop
+		const rank   = speedRankOf(getPlayer()?.userId)
+		const lights = hasLights(getPlayer()?.userId)
+		const total  = RS.MAX_SPEED_RANK + 1
+		const speed  = rank < RS.MAX_SPEED_RANK
+		const text   = getOwnedCount() === 0
+			? 'ROOMBA UPGRADE\nbuy a Roomba first'
+			: speed
+				? `ROOMBA UPGRADE ${rank + 1} / ${total}\n${getRoombaSpeedCost(rank)} pops\nadds ${ROOMBA_KIT_PARTS[rank]}`
+				: lights
+					? `ROOMBA UPGRADE\n${total} / ${total}\nmaxed`
+					: `ROOMBA UPGRADE ${total} / ${total}\n${RS.LIGHTS_COST} pops\nadds lights`
 		if (text === shop.shown) return
 		shop.shown = text
 		TextShape.getMutable(shop.computer.label).text = text
+		setComputerScreenColor(shop.computer, speed || getOwnedCount() === 0 ? SPEED_COLOR : LIGHTS_COLOR, 1.2)
 		pointerEventsSystem.onPointerDown(
 			{
 				entity: shop.computer.model,
@@ -559,7 +562,10 @@ export namespace Roombas {
 					showFeedback: true,
 				},
 			},
-			() => trySpeed()
+			() => {
+				if (speedRankOf(getPlayer()?.userId) < RS.MAX_SPEED_RANK) trySpeed()
+				else tryLights()
+			}
 		)
 	}
 
@@ -591,39 +597,11 @@ export namespace Roombas {
 	}
 
 
-	// MARK: updateLightsShop
-	/**
-	 * Shows whether the local player has Roomba lights, or their price, on
-	 * the lights computer. Writes only on change.
-	 */
-	function updateLightsShop(): void {
-		if (lightsShop === null) return
-		const shop = lightsShop
-		const text = hasLights(getPlayer()?.userId)
-			? 'ROOMBA LIGHTS\nowned'
-			: getOwnedCount() === 0
-				? 'ROOMBA LIGHTS\nbuy a Roomba first'
-				: `ROOMBA LIGHTS\n${RS.LIGHTS_COST} pops\nlight up in their pop colour`
-		if (text === shop.shown) return
-		shop.shown = text
-		TextShape.getMutable(shop.computer.label).text = text
-		pointerEventsSystem.onPointerDown(
-			{
-				entity: shop.computer.model,
-				opts  : {
-					button      : InputAction.IA_PRIMARY,
-					hoverText   : text.replace(/\n/g, '  ·  '),
-					maxDistance : ShopSettings.RANGE,
-					showFeedback: true,
-				},
-			},
-			() => tryLights()
-		)
-	}
-
-
 	// MARK: tryLights
-	/** Asks the server for Roomba lights, or explains why not. */
+	/**
+	 * Asks the server for Roomba lights, the seventh upgrade, or explains
+	 * why not.
+	 */
 	function tryLights(): void {
 		if (hasLights(getPlayer()?.userId)) {
 			Tanks.showHint('Your Roombas already have lights', HINT_COLOR)
@@ -631,6 +609,10 @@ export namespace Roombas {
 		}
 		if (getOwnedCount() === 0) {
 			Tanks.showHint('Buy a Roomba before giving it lights', HINT_COLOR)
+			return
+		}
+		if (speedRankOf(getPlayer()?.userId) < RS.MAX_SPEED_RANK) {
+			Tanks.showHint('Finish the speed upgrades first', HINT_COLOR)
 			return
 		}
 
@@ -642,7 +624,7 @@ export namespace Roombas {
 		}
 
 		ClientMessaging.requestRoombasLights()
-		if (lightsShop !== null) ScreenParticles.spendTo(getComputerScreenPosition(lightsShop.computer), cost)
+		if (speedShop !== null) ScreenParticles.spendTo(getComputerScreenPosition(speedShop.computer), cost)
 		PopAudio.playUnlock()
 		Tanks.showHint('Roombas got lights! They now glow in the colour of their pops', LIGHTS_COLOR)
 	}

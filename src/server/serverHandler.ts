@@ -339,7 +339,7 @@ export namespace serverHandler {
 
 	// MARK: handleRequestRoombasLights
 	/**
-	 * Buys the sender's Roomba lights. The manager checks the computer
+	 * Buys the sender's Roomba lights, the seventh Roomba upgrade. The manager checks the computer
 	 * distance, Roomba ownership, whether they have them already, and the cost.
 	 */
 	export function handleRequestRoombasLights(context: any) {
