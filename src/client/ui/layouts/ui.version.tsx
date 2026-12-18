@@ -27,6 +27,9 @@ export class VersionLayer extends Layer {
 					width       : 'auto',
 					height      : 22,
 					minHeight   : 0,
+					// Text defaults to alignSelf flex-start, which pins this
+					// label to the top of the BottomRight band (25% tall).
+					alignSelf   : 'flex-end',
 					borderRadius: 12,
 					padding     : { right: 4, left: 4 },
 				}}
