@@ -1,8 +1,9 @@
 /**
  * Golden and lucky pops: rare pops that fall now and then from a cloud.
  * Unlike rain, every player can collect each one (once each) until it
- * expires. A golden pop gives a share of the collector's level XP and some
- * pops of their newest colour. A lucky pop gives one random lucky reward.
+ * expires. A golden pop gives half the XP the collector's current level
+ * requires, and some pops of their newest colour. A lucky pop gives one
+ * random lucky reward.
  */
 export enum SpecialPopKind {
 	GOLDEN = 'golden',
@@ -29,8 +30,8 @@ export const SpecialPopSettings = {
 	LIFETIME_S         : 45,
 	/** Most special pops on the ground at once. */
 	MAX_ACTIVE         : 4,
-	/** Share of the collector's level XP a golden pop gives. */
-	GOLDEN_XP_SHARE    : 0.1,
+	/** Share of the XP the collector's current level requires. */
+	GOLDEN_XP_SHARE    : 0.5,
 	/** Pops of the collector's newest colour a golden pop adds, up to backpack room. */
 	GOLDEN_POPS        : 25,
 	/** Share of the level's XP an `XP_BURST` lucky reward gives. */
