@@ -14,7 +14,7 @@ Work for an agent. During feature development, add items here when an agent shou
 
 v0 ships basic versions of every feature; v1 refines them. Prototype v1 work can live in the v0 branch but must be disabled (behind a flag) until it is refined.
 
-- [ ] Check the package list and update the DCL UI component kit to the latest version (0.7).
+- [x] Check the package list and update the DCL UI component kit to the latest version (0.7).
 - [ ] Level up: play a victory sound from the sound effects library and an on-screen party-popper fanfare particle effect (see the UI kit examples).
 - [ ] Colour/container unlock: keep the existing cloud reveal animation and add a victory sound.
 - [ ] Roomba purchase: play a positive "unlocked" confirmation sound and a suitable particle effect.

@@ -28,7 +28,7 @@
   "dependencies": {
     "@dcl/js-runtime": "7.34.1-45870774320.commit-456d0c1",
     "@dcl/sdk": "7.34.1-45870774320.commit-456d0c1",
-    "@stom66/dcl-ui-component-kit": "^0.6.2"
+    "@stom66/dcl-ui-component-kit": "^0.7.0"
   },
   "engines": {
     "node": ">=16.0.0",

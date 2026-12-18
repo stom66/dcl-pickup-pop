@@ -23,13 +23,13 @@ export const AchievementSettings = {
 	/** Seconds the toast stays up after it slides in. */
 	TOAST_SECONDS  : 3,
 	/** Confetti pieces in the toast's burst. */
-	CONFETTI_COUNT : 48,
+	CONFETTI_COUNT : 92,
 	/** Gap between toasts when several achievements land at once, in ms. */
 	TOAST_GAP_MS   : 600,
 	/** Pops paid into the backpack for an achievement whose target is 1. */
-	REWARD_BASE    : 25,
+	REWARD_BASE    : 50,
 	/** Extra pops for each tenfold increase in the achievement's target. */
-	REWARD_STEP    : 15,
+	REWARD_STEP    : 150,
 } as const
 
 

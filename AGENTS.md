@@ -95,6 +95,17 @@ changing UI, and follow the existing kit-based layouts (`ui.playerSettings.tsx`,
 - Show a short message through the surface that already exists (the HUD banner, or kit
   toasts) instead of adding another message layer.
 
+## Stay in this project
+
+If the API, effect, or version the user asked for is not in this repository or in its
+installed `node_modules`, stop and tell them. Ask how they want to proceed.
+
+Do not search other projects, folders, or checkouts on the machine, and do not open a
+sibling repo or another copy of a library to finish the task. The installed package is
+the one to use. A missing export is a reason to stop, not a reason to go looking
+elsewhere.
+
+
 ## Dependencies and commands
 
 Run scene commands from the repository root:
