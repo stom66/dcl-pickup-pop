@@ -246,9 +246,24 @@ export namespace BubbleField {
 	// MARK: getLocalCarriedTotal
 	/**
 	 * Pops in the local backpack, counting predicted pickups not yet confirmed.
+	 * Used to stop collecting early. The HUD full warning uses
+	 * `isLocalPackFull`, which does not, so a rejected pickup cannot report
+	 * a full pack while the bar is empty.
 	 */
 	export function getLocalCarriedTotal(): number {
 		return sumCounts(getCarried(getPlayer()?.userId)) + pending.size
+	}
+
+
+	// MARK: isLocalPackFull
+	/**
+	 * True when the server-confirmed backpack has no free space. Pickups
+	 * still waiting on the server are not counted.
+	 */
+	export function isLocalPackFull(): boolean {
+		const capacity = getLocalStats().backpackCapacity
+		if (capacity <= 0) return false
+		return sumCounts(getCarried(getPlayer()?.userId)) >= capacity
 	}
 
 
@@ -516,14 +531,61 @@ export namespace BubbleField {
 	// MARK: checkUnlocked
 	/**
 	 * When the local player unlocks a colour, asks for a snapshot so that
-	 * colour's pops already on the ground appear.
+	 * colour's pops already on the ground appear. When they lose colours
+	 * (an ascension), drops the pops they can no longer collect.
 	 */
 	function checkUnlocked(): void {
-		const unlocked = getLocalUnlocked()
-		if (unlocked <= shownColors) return
-		const grew  = shownColors > 0
+		const userId = getPlayer()?.userId
+		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
+		// No stats yet is not "only red": wiping the field here would hide
+		// colours that load a moment later
+		if (stats === null) return
+
+		const unlocked = clampUnlocked(stats.unlockedColors)
+		if (unlocked === shownColors) return
+
+		if (unlocked > shownColors) {
+			const grew  = shownColors > 0
+			shownColors = unlocked
+			if (grew && epoch !== 0) ClientMessaging.requestBubblesSnapshot()
+			return
+		}
+
 		shownColors = unlocked
-		if (grew && epoch !== 0) ClientMessaging.requestBubblesSnapshot()
+		forgetUncollectable(unlocked)
+	}
+
+
+	// MARK: forgetUncollectable
+	/**
+	 * Removes pops of colours the local player can no longer collect, including
+	 * ones already flying into them. The server rejects those pickups, so
+	 * leaving them predicted only fills the backpack with nothing.
+	 */
+	function forgetUncollectable(unlocked: number): void {
+		let removed = 0
+
+		for (const view of Array.from(views.values())) {
+			if (canCollectColor(view.color, unlocked)) continue
+			removeView(view)
+			removed += 1
+		}
+
+		for (const [id, entry] of Array.from(pending.entries())) {
+			if (canCollectColor(entry.color, unlocked)) continue
+			pending.delete(id)
+			removed += 1
+		}
+
+		for (let i = zoomers.length - 1; i >= 0; i--) {
+			const color = entityColor.get(zoomers[i].entity)
+			if (color === undefined || canCollectColor(color, unlocked)) continue
+			releaseEntity(zoomers[i].entity)
+			zoomers.splice(i, 1)
+			removed += 1
+		}
+
+		if (removed > 0) console.log('BubbleField: forgetUncollectable: hid', removed, 'pops, unlocked', unlocked)
 	}
 
 
@@ -673,26 +735,28 @@ export namespace BubbleField {
 
 	// MARK: anyLandedWithin
 	/**
-	 * True when at least one landed pop lies within `radius` of the local
-	 * player. Used to auto-fire the pulse only when it would catch something.
+	 * True when at least one landed pop the local player can collect lies
+	 * within `radius`. Used to auto-fire the pulse only when it would catch
+	 * something.
 	 */
 	export function anyLandedWithin(radius: number): boolean {
 		const player = Transform.getOrNull(engine.PlayerEntity)
 		if (!player || epoch === 0) return false
 
-		const px   = player.position.x
-		const pz   = player.position.z
-		const r2   = radius * radius
-		const minX = Math.max(0, Math.floor((px - radius) / GRID_CELL))
-		const maxX = Math.min(GRID_COLS - 1, Math.floor((px + radius) / GRID_CELL))
-		const minZ = Math.max(0, Math.floor((pz - radius) / GRID_CELL))
-		const maxZ = Math.min(GRID_ROWS - 1, Math.floor((pz + radius) / GRID_CELL))
+		const px       = player.position.x
+		const pz       = player.position.z
+		const unlocked = getLocalUnlocked()
+		const r2       = radius * radius
+		const minX     = Math.max(0, Math.floor((px - radius) / GRID_CELL))
+		const maxX     = Math.min(GRID_COLS - 1, Math.floor((px + radius) / GRID_CELL))
+		const minZ     = Math.max(0, Math.floor((pz - radius) / GRID_CELL))
+		const maxZ     = Math.min(GRID_ROWS - 1, Math.floor((pz + radius) / GRID_CELL))
 
 		for (let cz = minZ; cz <= maxZ; cz++) {
 			for (let cx = minX; cx <= maxX; cx++) {
 				for (const id of grid[cx + cz * GRID_COLS]) {
 					const view = views.get(id)
-					if (!view) continue
+					if (!view || !canCollectColor(view.color, unlocked)) continue
 					const dx = view.x - px
 					const dz = view.z - pz
 					if (dx * dx + dz * dz <= r2) return true
@@ -720,12 +784,13 @@ export namespace BubbleField {
 		duration : number,
 		max      : number
 	): number[] {
-		let left   = max
-		const r2   = radius * radius
-		const minX = Math.max(0, Math.floor((px - radius) / GRID_CELL))
-		const maxX = Math.min(GRID_COLS - 1, Math.floor((px + radius) / GRID_CELL))
-		const minZ = Math.max(0, Math.floor((pz - radius) / GRID_CELL))
-		const maxZ = Math.min(GRID_ROWS - 1, Math.floor((pz + radius) / GRID_CELL))
+		let left       = max
+		const unlocked = getLocalUnlocked()
+		const r2       = radius * radius
+		const minX     = Math.max(0, Math.floor((px - radius) / GRID_CELL))
+		const maxX     = Math.min(GRID_COLS - 1, Math.floor((px + radius) / GRID_CELL))
+		const minZ     = Math.max(0, Math.floor((pz - radius) / GRID_CELL))
+		const maxZ     = Math.min(GRID_ROWS - 1, Math.floor((pz + radius) / GRID_CELL))
 		if (minX > maxX || minZ > maxZ) return out
 
 		for (let cz = minZ; cz <= maxZ; cz++) {
@@ -733,7 +798,7 @@ export namespace BubbleField {
 				const cell = grid[cx + cz * GRID_COLS]
 				for (let i = cell.length - 1; i >= 0; i--) {
 					const view = views.get(cell[i])
-					if (!view) continue
+					if (!view || !canCollectColor(view.color, unlocked)) continue
 
 					const dx     = view.x - px
 					const dz     = view.z - pz
@@ -766,9 +831,12 @@ export namespace BubbleField {
 	// MARK: restoreExpiredPending
 	/** Puts back predicted pickups the server never confirmed. */
 	function restoreExpiredPending(now: number): void {
+		const unlocked = getLocalUnlocked()
 		for (const [id, entry] of pending) {
 			if (now - entry.sentAt < BS.COLLECT_PENDING_MS) continue
 			pending.delete(id)
+			// A colour locked since the pickup was predicted stays gone
+			if (!canCollectColor(entry.color, unlocked)) continue
 			placeLanded(id, entry.color, entry.x, entry.z)
 		}
 	}

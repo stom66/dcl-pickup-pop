@@ -36,8 +36,6 @@ const FULL_RED       = Color4.fromHexString('#ff4d4d')
 const PACK_HEIGHT    = 34
 const PACK_BAR       = 12
 const PACK_ICON      = 40
-const PACK_LERP_S    = 0.3
-const CLEAR          = Color4.create(0, 0, 0, 0)
 const ROOT_MARGIN    = 18
 const FULL_HEIGHT    = 52
 const FULL_GAP       = 16
@@ -489,26 +487,33 @@ export class HudLayer extends Layer {
 	// MARK: packRow
 	/**
 	 * Backpack: an icon, a bar split into colour segments for what the server
-	 * says is carried, and the count. Turns red with a prompt when full (which
-	 * counts pickups still awaiting the server, as pickups do).
+	 * says is carried, and the count. Turns red with a prompt when that
+	 * confirmed total fills the pack. Predicted pickups are left out, so a
+	 * pickup the server rejects cannot mark an empty bar as full.
 	 *
-	 * The segments are kit `ProgressBar`s stacked on one track, each filled to
-	 * the running total up to its colour and drawn back to front, so every
-	 * segment eases with the kit's lerp instead of jumping.
+	 * Segments sit in a row, each as wide as its share of the pack. A stacked
+	 * bar would let an empty front segment cover the colours behind it.
 	 */
 	private packRow(): ReactEcs.JSX.Element {
-		const theme    = getTheme()
-		const carried  = BubbleField.getCarried(getPlayer()?.userId)
-		const held     = sumCounts(carried)
-		const capacity = Math.max(1, BubbleField.getLocalStats().backpackCapacity)
-		const full     = BubbleField.getLocalCarriedTotal() >= capacity
+		const theme     = getTheme()
+		const carried   = BubbleField.getCarried(getPlayer()?.userId)
+		const held      = sumCounts(carried)
+		const capacity  = Math.max(1, BubbleField.getLocalStats().backpackCapacity)
+		const full      = BubbleField.isLocalPackFull()
+		const scale     = held > capacity ? capacity / held : 1
+		const segments: ReactEcs.JSX.Element[] = []
 
-		// Running totals: segment i covers colours 0..i
-		const running: number[] = []
-		let sum = 0
 		for (let i = 0; i < SEGMENT_COLORS.length; i++) {
-			sum += carried[i] ?? 0
-			running.push(Math.min(capacity, sum))
+			const count = carried[i] ?? 0
+			if (count <= 0) continue
+			const share = (count * scale / capacity) * 100
+			segments.push(
+				<UiEntity
+					key          = {`hud-pack-seg-${i}`}
+					uiTransform  = {{ width: `${share}%`, height: '100%' }}
+					uiBackground = {{ color: SEGMENT_COLORS[i] }}
+				/>
+			)
 		}
 
 		return (
@@ -548,25 +553,10 @@ export class HudLayer extends Layer {
 					</UiEntity>
 					<UiEntity
 						key          = "hud-pack-track"
-						uiTransform  = {{ width: '100%', height: PACK_BAR, borderRadius: PACK_BAR / 2, overflow: 'hidden' }}
+						uiTransform  = {{ width: '100%', height: PACK_BAR, flexDirection: 'row', borderRadius: PACK_BAR / 2, overflow: 'hidden' }}
 						uiBackground = {{ color: alpha(theme.colors.light, 0.12) }}
 					>
-						{SEGMENT_COLORS.map((color, index) => (
-							<ProgressBar
-								key             = {`hud-pack-seg-${index}`}
-								id              = {`hud-pack-seg-${index}`}
-								value           = {running[index]}
-								maxValue        = {capacity}
-								width           = "100%"
-								height          = {PACK_BAR}
-								fillColor       = {color}
-								backgroundColor = {CLEAR}
-								borderWidth     = {0}
-								borderRadius    = {0}
-								lerpDuration    = {PACK_LERP_S}
-								uiTransform     = {{ positionType: 'absolute', position: { top: 0, left: 0 }, zIndex: SEGMENT_COLORS.length - index }}
-							/>
-						))}
+						{segments}
 					</UiEntity>
 				</UiEntity>
 			</UiEntity>
@@ -673,7 +663,7 @@ export class HudLayer extends Layer {
 		const pick   = PlayerAbilities.getUpgradePick()
 		const total  = BubbleField.getLocalTotal()
 		const banner = Tanks.getBanner()
-		const full   = getPlayer() !== null && BubbleField.getLocalCarriedTotal() >= Math.max(1, BubbleField.getLocalStats().backpackCapacity)
+		const full   = getPlayer() !== null && BubbleField.isLocalPackFull()
 		const canvas = virtualCanvas().height
 		// Keeps BACKPACK FULL about a third of the way up, higher when the stack is taller
 		const minimum = Math.round(canvas / 3) - ROOT_MARGIN - FULL_GAP

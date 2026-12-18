@@ -152,8 +152,7 @@ export namespace GuideArrows {
 	/** True while the local player has only red unlocked and a full backpack. */
 	function isFullOnRed(): boolean {
 		if (BubbleField.getLocalUnlocked() !== 1) return false
-		if (BubbleField.getLocalStats().backpackCapacity <= 0) return false
-		return BubbleField.getLocalRoom() <= 0
+		return BubbleField.isLocalPackFull()
 	}
 
 
