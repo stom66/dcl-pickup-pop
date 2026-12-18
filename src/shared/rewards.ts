@@ -5,12 +5,15 @@ import { getLevelInfo, POP_COLORS } from "src/shared/bubbles"
  * Rewards a player claims from a popup: daily login, login streak, the
  * first visit after an update, what their Roombas collected while they
  * were away, and playtime gifts. XP rewards are a share of the XP the
- * player's current level needs, so they scale with level; the share is
- * worked out when the reward is claimed.
+ * player's current level needs, so they scale with level. Playtime gifts
+ * are a quarter of that requirement; login, streak and update rewards are
+ * half. The share is worked out when the reward is claimed.
  */
 export const RewardSettings = {
-	/** Share of the current level's XP requirement for login, streak, update and gift rewards. */
+	/** Share of the current level's XP requirement for login, streak and update rewards. */
 	XP_SHARE                 : 0.5,
+	/** Share of the current level's XP requirement for a playtime gift. */
+	GIFT_XP_SHARE            : 0.25,
 	/** Minutes of play in one UTC day that each give a gift, once a day each. */
 	GIFT_MINUTES             : [5, 15, 30, 45, 60],
 	/** Shortest time away that earns Roomba pops. */

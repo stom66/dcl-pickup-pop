@@ -2,6 +2,7 @@
 
 Work a person does. During feature development, add items here when a human has to do them: playtests, art, deploys, accounts, and decisions.
 
+- [ ] Playtest playtime gifts: a fresh visit shows the next gift in 5 minutes of time you are actually in the scene, then at 15, 30, 45 and 60 minutes. Joining a server that has already been up for a while must not hand them all over at once. Each gift's XP is a quarter of the XP your current level still needs (`RewardSettings.GIFT_XP_SHARE`).
 - [ ] Playtest the Settings menu: each toggle, both volume sliders and the particles control save, and survive leaving and rejoining.
 - [ ] Playtest the Debug menu as an admin wallet and a non-admin wallet in a deployed (non-development) build: only the admin sees it, and the server ignores game-state requests from the non-admin.
 - [ ] Listen in-world to the new sounds (`assets/audio/pop_0-5.ogg`, `chime.ogg`, `deposit_0-2.ogg`, converted from `assets/audio/src/`) and confirm their licences allow use in a deployed scene.

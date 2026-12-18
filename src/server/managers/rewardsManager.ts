@@ -28,11 +28,13 @@ export type PlayerRewardsState = {
 
 
 type RewardsSession = {
-	userId : string
-	backed : PlayerBackedState<PlayerRewardsState>
-	offered: boolean
+	userId   : string
+	backed   : PlayerBackedState<PlayerRewardsState>
+	offered  : boolean
+	/** Server time play was last counted. 0 until this visit is counting. */
+	countedAt: number
 	/** Seconds played since the last write into `giftSeconds`. */
-	unsaved: number
+	unsaved  : number
 }
 
 
@@ -109,9 +111,10 @@ export namespace RewardsManager {
 		const key = normalizeUserId(userId)
 		const session: RewardsSession = {
 			userId,
-			backed : undefined as unknown as PlayerBackedState<PlayerRewardsState>,
-			offered: false,
-			unsaved: 0,
+			backed   : undefined as unknown as PlayerBackedState<PlayerRewardsState>,
+			offered  : false,
+			countedAt: 0,
+			unsaved  : 0,
 		}
 		session.backed = new PlayerBackedState<PlayerRewardsState>({
 			userId,
@@ -213,35 +216,48 @@ export namespace RewardsManager {
 			const ids     = new Set(state.pending.map((offer) => offer.id))
 			const pending = [...state.pending, ...offers.filter((offer) => !ids.has(offer.id))]
 			const sameDay = state.giftDay === today
+			const gifts   = reconcileGiftClock(
+				pending,
+				sameDay ? state.giftSeconds : 0,
+				sameDay ? state.giftsGiven : 0,
+				today
+			)
 			return {
 				...state,
 				pending,
 				lastSeenAt : now,
 				giftDay    : today,
-				giftSeconds: sameDay ? state.giftSeconds : 0,
-				giftsGiven : sameDay ? state.giftsGiven : 0,
+				giftSeconds: gifts.giftSeconds,
+				giftsGiven : gifts.giftsGiven,
 			}
 		})
+		// Count from this moment. Anything the server did before the player
+		// was here is not play time, and storage writes land after this.
+		session.countedAt = now
 		if (offers.length > 0) console.log('RewardsManager: sessionStart: offered', userId, offers.map((offer) => offer.id))
 	}
 
 
-	// MARK: addPlayTime
+	// MARK: accruePlay
 	/**
-	 * Counts play time toward today's gifts, and offers a gift when the next
-	 * one is reached. Kept in memory between gifts so the component is not
-	 * resent every second.
+	 * Counts this player's own time in the scene toward today's gifts, and
+	 * offers a gift when the next one is reached. The clock starts when this
+	 * visit's rewards are ready, and follows the wall clock, so a long server
+	 * frame cannot grant the time the server has been up. Kept in memory
+	 * between gifts so the component is not resent every second.
 	 */
-	export function addPlayTime(
-		userId : string,
-		seconds: number
-	): void {
+	export function accruePlay(userId: string): void {
 		const session = sessions.get(normalizeUserId(userId))
-		if (!session?.offered || !session.backed.isLoaded()) return
+		if (!session?.offered || !session.backed.isLoaded() || session.countedAt <= 0) return
 
-		session.unsaved += seconds
+		const now     = Date.now()
+		const seconds = Math.floor((now - session.countedAt) / 1000)
+		if (seconds <= 0) return
+		session.countedAt += seconds * 1000
+		session.unsaved   += seconds
+
 		const state = session.backed.get()
-		const today = utcDay(Date.now())
+		const today = utcDay(now)
 		const given = state.giftDay === today ? state.giftsGiven : 0
 		const next  = getNextGiftMinutes(given)
 		if (state.giftDay === today && (next === null || state.giftSeconds + session.unsaved < next * 60)) return
@@ -250,10 +266,38 @@ export namespace RewardsManager {
 	}
 
 
+	// MARK: reconcileGiftClock
+	/**
+	 * Drops play time that passed a gift line when that gift was never
+	 * offered. A counter left over from a fast clock then cannot mint the
+	 * whole stack on login, and the player can still earn each gift by playing.
+	 */
+	function reconcileGiftClock(
+		pending    : RewardOffer[],
+		giftSeconds: number,
+		giftsGiven : number,
+		today      : number
+	): { giftSeconds: number, giftsGiven: number } {
+		let seconds = giftSeconds
+		let given   = giftsGiven
+		let minutes = getNextGiftMinutes(given)
+		while (minutes !== null && seconds >= minutes * 60) {
+			const id = `gift-${today}-${minutes}`
+			if (!pending.some((offer) => offer.id === id)) {
+				const kept = given > 0 ? RewardSettings.GIFT_MINUTES[given - 1] ?? 0 : 0
+				return { giftSeconds: kept * 60, giftsGiven: given }
+			}
+			given  += 1
+			minutes = getNextGiftMinutes(given)
+		}
+		return { giftSeconds: seconds, giftsGiven: given }
+	}
+
+
 	// MARK: flushPlayTime
 	/**
 	 * Moves unsaved play time into the saved state, rolling the counters
-	 * over at a new UTC day, and offers any gift now reached.
+	 * over at a new UTC day, and offers any gift this accrual just reached.
 	 */
 	function flushPlayTime(
 		session  : RewardsSession,
@@ -275,16 +319,20 @@ export namespace RewardsManager {
 			}
 			if (!withGifts) return next
 
-			let minutes = getNextGiftMinutes(next.giftsGiven)
-			while (minutes !== null && next.giftSeconds >= minutes * 60) {
+			// A threshold only mints a gift when this accrual crosses it. Time
+			// already stored stays put; session start drops any of it that
+			// never produced a gift.
+			const before = next.giftSeconds - seconds
+			let minutes  = getNextGiftMinutes(next.giftsGiven)
+			while (minutes !== null && before < minutes * 60 && next.giftSeconds >= minutes * 60) {
 				const id = `gift-${today}-${minutes}`
-				if (!next.pending.some((offer) => offer.id === id)) {
+				if (withGifts && !next.pending.some((offer) => offer.id === id)) {
 					next.pending.push({
 						id,
 						kind   : RewardKind.GIFT,
 						title  : `${minutes}-minute gift!`,
 						message: `Thanks for playing ${minutes} minutes today. Here's a gift!`,
-						xpShare: RewardSettings.XP_SHARE,
+						xpShare: RewardSettings.GIFT_XP_SHARE,
 						xp     : 0,
 						pops   : POP_COLORS.map(() => 0),
 					})

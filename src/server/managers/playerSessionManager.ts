@@ -65,7 +65,8 @@ export namespace PlayerSessionManager {
 	const activePlayers = new Map<string, string>()
 	const queues        = new Map<string, Promise<void>>()
 	const timings       = new Map<string, SaveTiming>()
-	let tickElapsed     = 0
+	/** Server time the once-a-second pass last ran. */
+	let lastTickAt      = 0
 
 
 	// MARK: init
@@ -82,19 +83,21 @@ export namespace PlayerSessionManager {
 
 	// MARK: tick
 	/**
-	 * Once a second: raises each player's highest level, and saves the
-	 * players whose save is due, a few at a time.
+	 * Once a second of wall time: raises each player's highest level, counts
+	 * their play time, and saves the players whose save is due, a few at a
+	 * time. The frame gap can be the whole time the server has been idle, so
+	 * this pass follows the wall clock. Playtime gifts use each player's own
+	 * time in the scene.
 	 */
-	function tick(dt: number): void {
-		tickElapsed += dt
-		if (tickElapsed < 1) return
-		tickElapsed = 0
-
+	function tick(_dt: number): void {
 		const now = Date.now()
+		if (now - lastTickAt < 1000) return
+		lastTickAt = now
+
 		const due: string[] = []
 		for (const [key, userId] of activePlayers) {
 			if (PlayerProgressManager.isReady(userId)) raiseFromProgress(userId)
-			RewardsManager.addPlayTime(userId, 1)
+			RewardsManager.accruePlay(userId)
 			const timing = timings.get(key)
 			if (timing && timing.nextSaveAt <= now) due.push(key)
 		}
