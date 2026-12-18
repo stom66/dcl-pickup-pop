@@ -8,6 +8,8 @@ import { normalizeUserId } from "src/shared/utils/userId"
 type ActivitySession = {
 	backed        : PlayerBackedState<PlayerActivityState>
 	isVisitCounted: boolean
+	/** The stored record as it was before this visit was counted. */
+	previous      : PlayerActivityState | null
 }
 
 
@@ -26,6 +28,7 @@ export namespace PlayerActivityManager {
 	function createSession(userId: string): ActivitySession {
 		return {
 			isVisitCounted: false,
+			previous      : null,
 			backed        : new PlayerBackedState<PlayerActivityState>({
 				userId,
 				key          : STORAGE_KEY,
@@ -50,6 +53,7 @@ export namespace PlayerActivityManager {
 
 		await session.backed.updateAsync(async (state) => {
 			session.isVisitCounted = true
+			session.previous       = { ...state }
 			return applyPlayerActivitySessionStart(state)
 		})
 	}
@@ -102,6 +106,16 @@ export namespace PlayerActivityManager {
 		if (sessions.get(key) === session) {
 			sessions.delete(key)
 		}
+	}
+
+
+	// MARK: getPrevious
+	/**
+	 * The player's activity as it was before this visit was counted, or
+	 * null until the visit has been counted.
+	 */
+	export function getPrevious(userId: string): PlayerActivityState | null {
+		return sessions.get(normalizeUserId(userId))?.previous ?? null
 	}
 
 

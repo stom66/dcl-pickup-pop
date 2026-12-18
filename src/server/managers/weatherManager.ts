@@ -14,20 +14,22 @@ type WeatherState = {
 	cooldownUntil : number
 	extraUntil    : number[]
 	burstUntil    : number
+	stormUntil    : number
 }
 
 
 /**
  * Server owner of `SharedWeather`. The shop's two weather computers pay
  * with pops from the backpack for a shared rain boost and a shared extra
- * cloud. It also starts the random rain bursts, and one early burst for a
- * brand new player.
+ * cloud. It also starts the random rain bursts, one early burst for a
+ * brand new player, and the occasional rainbow storm.
  */
 export namespace WeatherManager {
 
 	let elapsed     = 0
 	let didInit     = false
 	let nextBurstAt = 0
+	let nextStormAt = 0
 
 
 	// MARK: init
@@ -39,6 +41,7 @@ export namespace WeatherManager {
 		if (didInit) return
 		didInit     = true
 		nextBurstAt = Date.now() + randomBetween(WS.BURST_GAP_MIN_MS, WS.BURST_GAP_MAX_MS)
+		nextStormAt = Date.now() + WS.STORM_ROLL_MS
 		engine.addSystem(tick, undefined, 'WeatherManager.tick')
 	}
 
@@ -143,6 +146,15 @@ export namespace WeatherManager {
 			console.log('WeatherManager: tick: rain burst until', state.burstUntil, 'next at', nextBurstAt)
 		}
 
+		if (now >= nextStormAt) {
+			nextStormAt = now + WS.STORM_ROLL_MS
+			if (state.stormUntil <= now && Math.random() < WS.STORM_CHANCE) {
+				state.stormUntil = now + WS.STORM_MS
+				changed          = true
+				console.log('WeatherManager: tick: rainbow storm until', state.stormUntil)
+			}
+		}
+
 		if (changed) write(state)
 	}
 
@@ -179,6 +191,7 @@ export namespace WeatherManager {
 			cooldownUntil: Number(value?.cooldownUntil ?? 0),
 			extraUntil   : (value?.extraUntil ?? []).map((until) => Number(until)),
 			burstUntil   : Number(value?.burstUntil ?? 0),
+			stormUntil   : Number(value?.stormUntil ?? 0),
 		}
 	}
 

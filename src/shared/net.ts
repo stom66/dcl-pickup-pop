@@ -25,15 +25,26 @@ export enum MessageType {
 	REQUEST_PLAYER_PREFERENCES_UPDATE = 'requestPlayerPreferencesUpdate',
 	REQUEST_PLAYER_UPGRADE_CHOOSE     = 'requestPlayerUpgradeChoose',
 	REQUEST_PLAYER_SCORE_CHANGE       = 'requestPlayerScoreChange',
+	REQUEST_PLAYER_PROGRESS_RESET     = 'requestPlayerProgressReset',
 
 	REQUEST_ROOMBAS_BUY     = 'requestRoombasBuy',
 	REQUEST_ROOMBAS_SELL    = 'requestRoombasSell',
 	REQUEST_ROOMBAS_UPGRADE = 'requestRoombasUpgrade',
+	REQUEST_ROOMBAS_LIGHTS  = 'requestRoombasLights',
 
 	REQUEST_TANKS_TRADE         = 'requestTanksTrade',
 	REQUEST_TANKS_RANGE_UPGRADE = 'requestTanksRangeUpgrade',
 
 	REQUEST_ABILITIES_BUY = 'requestAbilitiesBuy',
+
+	REQUEST_ASCENSION_ASCEND = 'requestAscensionAscend',
+	REQUEST_ASCENSION_PERK   = 'requestAscensionPerk',
+	REQUEST_ASCENSION_UNLOCK = 'requestAscensionUnlock',
+
+	REQUEST_PIPES_SET = 'requestPipesSet',
+
+	REQUEST_REWARD_CLAIM         = 'requestRewardClaim',
+	REQUEST_SPECIAL_POP_COLLECT  = 'requestSpecialPopCollect',
 
 	REQUEST_MORTAR_UPGRADE = 'requestMortarUpgrade',
 	REQUEST_WEATHER_BOOST  = 'requestWeatherBoost',
@@ -46,6 +57,9 @@ export enum MessageType {
 	NOTIFY_BUBBLES_TANK_LAUNCH = 'notifyBubblesTankLaunch',
 
 	NOTIFY_ROOMBAS_COLLECT = 'notifyRoombasCollect',
+
+	NOTIFY_ACHIEVEMENT_UNLOCKED = 'notifyAchievementUnlocked',
+	NOTIFY_SPECIAL_POP_COLLECTED = 'notifySpecialPopCollected',
 
 	NOTIFY_SERVER_TIME = "notifyServerTime",
 }
@@ -113,8 +127,28 @@ const Messages = {
 		ability: Schemas.String,
 	}),
 
+	// Starts a new run with one more perk point, at the Ascension terminal
+	[MessageType.REQUEST_ASCENSION_ASCEND]: Schemas.Map({}),
+
+	// Spends a perk point on one perk of the ascension tree, by `PERKS` id
+	[MessageType.REQUEST_ASCENSION_PERK]: Schemas.Map({
+		perk: Schemas.Int,
+	}),
+
+	// Debug: gives the sender every colour and three launches of the last, so the terminal unlocks
+	[MessageType.REQUEST_ASCENSION_UNLOCK]: Schemas.Map({}),
+
+	// Turns the sender's converter pipe from one colour on or off, at its valve
+	[MessageType.REQUEST_PIPES_SET]: Schemas.Map({
+		color: Schemas.Int,
+		on   : Schemas.Boolean,
+	}),
+
 	// Next Roomba speed rank, paid from the backpack at the Roomba speed computer
 	[MessageType.REQUEST_ROOMBAS_UPGRADE]: Schemas.Map({}),
+
+	// Roomba lights, bought once from the backpack at the Roomba lights computer
+	[MessageType.REQUEST_ROOMBAS_LIGHTS]: Schemas.Map({}),
 
 	// Next mortar cooldown rank, paid from the backpack at the Zoop shop computer
 	[MessageType.REQUEST_MORTAR_UPGRADE]: Schemas.Map({}),
@@ -166,6 +200,9 @@ const Messages = {
 		reducedFlashingEnabled: Schemas.Boolean,
 	}),
 
+	// Debug: resets all of the sender's saved progress, ascension included, to a new player's
+	[MessageType.REQUEST_PLAYER_PROGRESS_RESET]: Schemas.Map({}),
+
 	[MessageType.REQUEST_PLAYER_SCORE_CHANGE]: Schemas.Map({
 		delta: Schemas.Int,
 	}),
@@ -207,6 +244,35 @@ const Messages = {
 		epoch    : Schemas.Int,
 		firstId  : Schemas.Int,
 		positions: Schemas.Array(Schemas.Int),
+	}),
+
+	// Claims the reward at the head of the sender's queue
+	[MessageType.REQUEST_REWARD_CLAIM]: Schemas.Map({
+		id: Schemas.String,
+	}),
+
+	// The sender reached a golden or lucky pop
+	[MessageType.REQUEST_SPECIAL_POP_COLLECT]: Schemas.Map({
+		id: Schemas.Int,
+	}),
+
+	// A player collected a golden or lucky pop; what it gave them
+	[MessageType.NOTIFY_SPECIAL_POP_COLLECTED]: notifySchema({
+		userId: Schemas.String,
+		id    : Schemas.Int,
+		kind  : Schemas.String,
+		reward: Schemas.String,
+		xp    : Schemas.Int,
+		pops  : Schemas.Int,
+	}),
+
+	// A player reached an achievement; only that player shows the toast.
+	// `pops` is how many of `color` fit in their backpack.
+	[MessageType.NOTIFY_ACHIEVEMENT_UNLOCKED]: notifySchema({
+		userId: Schemas.String,
+		id    : Schemas.String,
+		pops  : Schemas.Int,
+		color : Schemas.Int,
 	}),
 
 	[MessageType.NOTIFY_SERVER_TIME]: notifySchema({}),

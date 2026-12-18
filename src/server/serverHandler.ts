@@ -4,13 +4,16 @@ import { isAdmin } from 'src/shared/data/admins'
 import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { IS_DEV } from 'src/shared/settings'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestPipesSetPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 import { GameStateManager } from 'src/server/gameStates/gameStateManager'
+import { AscensionManager } from 'src/server/managers/ascensionManager'
 import { BubbleManager } from 'src/server/managers/bubbleManager'
 import { PlayerPreferencesManager } from 'src/server/managers/playerPreferencesManager'
+import { RewardsManager } from 'src/server/managers/rewardsManager'
 import { RoombaManager } from 'src/server/managers/roombaManager'
 import { ScoreBoard } from 'src/server/managers/scoreBoard'
+import { SpecialPopManager } from 'src/server/managers/specialPopManager'
 import { WeatherManager } from 'src/server/managers/weatherManager'
 
 
@@ -20,6 +23,21 @@ export namespace serverHandler {
 	// MARK: getUserId
 	function getUserId(context: any): string {
 		return typeof context?.from === 'string' ? context.from : ''
+	}
+
+
+	// MARK: isShopClosed
+	/**
+	 * True, with a log line, when the shop is still shut for a player. Every
+	 * request made at a shop computer checks this first.
+	 */
+	function isShopClosed(
+		userId: string,
+		label : string
+	): boolean {
+		if (BubbleManager.isShopOpenFor(userId)) return false
+		console.log(`serverHandler: ${label}: rejected, the shop is closed`, userId)
+		return true
 	}
 
 
@@ -58,6 +76,9 @@ export namespace serverHandler {
 		net.onMessage(MessageType.REQUEST_ROOMBAS_UPGRADE, (_data, context) => {
 			handleRequestRoombasUpgrade(context)
 		})
+		net.onMessage(MessageType.REQUEST_ROOMBAS_LIGHTS, (_data, context) => {
+			handleRequestRoombasLights(context)
+		})
 		net.onMessage(MessageType.REQUEST_MORTAR_UPGRADE, (_data, context) => {
 			handleRequestMortarUpgrade(context)
 		})
@@ -93,6 +114,31 @@ export namespace serverHandler {
 		})
 		net.onMessage(MessageType.REQUEST_PLAYER_UPGRADE_CHOOSE, (data, context) => {
 			handleRequestPlayerUpgradeChoose(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_PIPES_SET, (data, context) => {
+			handleRequestPipesSet(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_REWARD_CLAIM, (data, context) => {
+			const userId = getUserId(context)
+			if (!userId) return
+			RewardsManager.claim(userId, data?.id)
+		})
+		net.onMessage(MessageType.REQUEST_SPECIAL_POP_COLLECT, (data, context) => {
+			const userId = getUserId(context)
+			if (!userId) return
+			SpecialPopManager.collect(userId, data?.id)
+		})
+		net.onMessage(MessageType.REQUEST_ASCENSION_ASCEND, (_data, context) => {
+			handleRequestAscensionAscend(context)
+		})
+		net.onMessage(MessageType.REQUEST_ASCENSION_PERK, (data, context) => {
+			handleRequestAscensionPerk(data, context)
+		})
+		net.onMessage(MessageType.REQUEST_ASCENSION_UNLOCK, (_data, context) => {
+			handleRequestAscensionUnlock(context)
+		})
+		net.onMessage(MessageType.REQUEST_PLAYER_PROGRESS_RESET, (_data, context) => {
+			handleRequestPlayerProgressReset(context)
 		})
 	}
 
@@ -197,6 +243,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestRoombasBuy: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestRoombasBuy')) return
 		RoombaManager.buy(userId, data?.color)
 	}
 
@@ -215,6 +262,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestRoombasSell: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestRoombasSell')) return
 		RoombaManager.sell(userId, data?.color)
 	}
 
@@ -233,6 +281,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestTanksTrade: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestTanksTrade')) return
 		BubbleManager.tradeTanks(userId, data?.from)
 	}
 
@@ -248,6 +297,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestTanksRangeUpgrade: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestTanksRangeUpgrade')) return
 		BubbleManager.upgradeDepositRange(userId)
 	}
 
@@ -266,6 +316,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestAbilitiesBuy: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestAbilitiesBuy')) return
 		BubbleManager.buyAbility(userId, data?.ability)
 	}
 
@@ -281,7 +332,24 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestRoombasUpgrade: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestRoombasUpgrade')) return
 		BubbleManager.upgradeRoombaSpeed(userId)
+	}
+
+
+	// MARK: handleRequestRoombasLights
+	/**
+	 * Buys the sender's Roomba lights. The manager checks the computer
+	 * distance, Roomba ownership, whether they have them already, and the cost.
+	 */
+	export function handleRequestRoombasLights(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestRoombasLights: missing sender')
+			return
+		}
+		if (isShopClosed(userId, 'handleRequestRoombasLights')) return
+		BubbleManager.buyRoombaLights(userId)
 	}
 
 
@@ -296,6 +364,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestMortarUpgrade: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestMortarUpgrade')) return
 		BubbleManager.upgradeMortar(userId)
 	}
 
@@ -311,6 +380,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestWeatherBoost: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestWeatherBoost')) return
 		WeatherManager.boost(userId)
 	}
 
@@ -325,6 +395,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestWeatherCloud: missing sender')
 			return
 		}
+		if (isShopClosed(userId, 'handleRequestWeatherCloud')) return
 		WeatherManager.summonCloud(userId)
 	}
 
@@ -492,5 +563,75 @@ export namespace serverHandler {
 			return
 		}
 		BubbleManager.chooseUpgrade(userId, data?.upgrade, data?.token ?? 0)
+	}
+
+
+	// MARK: handleRequestPipesSet
+	/**
+	 * Turns one of the sender's converter pipes on or off. The manager
+	 * checks the colour, the valve distance and the unlock.
+	 */
+	export function handleRequestPipesSet(
+		data   : RequestPipesSetPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestPipesSet: missing sender')
+			return
+		}
+		BubbleManager.setPipe(userId, data?.color, data?.on === true)
+	}
+
+
+	// MARK: handleRequestAscensionAscend
+	/**
+	 * Ascends the sender. The manager checks the terminal distance and unlock.
+	 */
+	export function handleRequestAscensionAscend(context: any) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestAscensionAscend: missing sender')
+			return
+		}
+		void AscensionManager.ascend(userId)
+	}
+
+
+	// MARK: handleRequestAscensionPerk
+	/**
+	 * Spends one of the sender's perk points. The manager checks the
+	 * points, the tree and the terminal distance.
+	 */
+	export function handleRequestAscensionPerk(
+		data   : RequestAscensionPerkPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestAscensionPerk: missing sender')
+			return
+		}
+		AscensionManager.choosePerk(userId, data?.perk)
+	}
+
+
+	// MARK: handleRequestAscensionUnlock
+	/**
+	 * Debug-only: unlocks ascension for the sender, for testing.
+	 */
+	export function handleRequestAscensionUnlock(context: any) {
+		if (!assertDebugRequest(context, 'handleRequestAscensionUnlock')) return
+		AscensionManager.debugUnlock(getUserId(context))
+	}
+
+
+	// MARK: handleRequestPlayerProgressReset
+	/**
+	 * Debug-only: resets all of the sender's progress to a new player's.
+	 */
+	export function handleRequestPlayerProgressReset(context: any) {
+		if (!assertDebugRequest(context, 'handleRequestPlayerProgressReset')) return
+		void AscensionManager.debugReset(getUserId(context))
 	}
 }

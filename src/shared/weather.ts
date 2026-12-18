@@ -39,13 +39,24 @@ export const WeatherSettings = {
 	INTRO_BURST_MS     : 90000,
 	/** A burst that ended this recently counts as the new player's burst. */
 	INTRO_RECENT_MS    : 60000,
+
+	// Rainbow storms: every cloud rains white pops, which bank into any tank
+	STORM_ROLL_MS      : 5 * 60 * 1000,
+	STORM_CHANCE       : 0.25,
+	STORM_MS           : 20000,
+	/** Pops per second during a storm, before a boost or rain burst. */
+	STORM_RATE         : 50,
+
+	// Rain scales with players present, so each player's share stays the same
+	/** Players counted at most; rain stops growing past this many. */
+	PLAYER_SCALE_MAX   : 8,
 } as const
 
 
 export type StandId = 'boost' | 'cloud'
 
 
-export type WeatherKind = 'sun' | 'cloud' | 'dark' | 'darks' | 'storm'
+export type WeatherKind = 'sun' | 'cloud' | 'dark' | 'darks' | 'storm' | 'rainbow'
 
 
 /** The weather computers, in the order the shop builds them. */
@@ -53,11 +64,12 @@ export const WEATHER_STANDS: StandId[] = ['boost', 'cloud']
 
 
 const WEATHER_LABELS: Record<WeatherKind, string> = {
-	sun  : 'Sun and cloud',
-	cloud: 'Cloud',
-	dark : 'Dark cloud',
-	darks: 'Dark clouds',
-	storm: 'Lightning',
+	sun    : 'Sun and cloud',
+	cloud  : 'Cloud',
+	dark   : 'Dark cloud',
+	darks  : 'Dark clouds',
+	storm  : 'Lightning',
+	rainbow: 'Rainbow storm',
 }
 
 
@@ -114,6 +126,20 @@ export function getExtraCloudCost(baseRate: number): number {
 }
 
 
+// MARK: getRainScale
+/**
+ * Multiplier on the whole rain: one share per player present (up to
+ * `PLAYER_SCALE_MAX`), raised by the best rain perk among them.
+ */
+export function getRainScale(
+	players  : number,
+	rainBonus: number
+): number {
+	const counted = Math.max(1, Math.min(WeatherSettings.PLAYER_SCALE_MAX, Math.floor(players)))
+	return counted * (1 + Math.max(0, rainBonus))
+}
+
+
 // MARK: getEffectiveSpawnRate
 /**
  * Pops per second actually falling: the base rate, plus one cloud's share
@@ -129,6 +155,22 @@ export function getEffectiveSpawnRate(
 ): number {
 	const extras = Math.max(0, extraCount) * perCloudRate(baseRate)
 	let rate     = (Math.max(0, baseRate) + extras) * Math.max(0, wander)
+	if (boosted)  rate *= WeatherSettings.BOOST_MULTIPLIER
+	if (bursting) rate *= WeatherSettings.BURST_MULTIPLIER
+	return rate
+}
+
+
+// MARK: getStormSpawnRate
+/**
+ * Pops per second during a rainbow storm: a flat `STORM_RATE`, doubled
+ * while a boost is running and raised again during a rain burst.
+ */
+export function getStormSpawnRate(
+	boosted : boolean,
+	bursting: boolean
+): number {
+	let rate = WeatherSettings.STORM_RATE as number
 	if (boosted)  rate *= WeatherSettings.BOOST_MULTIPLIER
 	if (bursting) rate *= WeatherSettings.BURST_MULTIPLIER
 	return rate

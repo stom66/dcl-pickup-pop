@@ -18,9 +18,11 @@ import { PlayerProgressManager } from "src/server/managers/playerProgressManager
 import { PlayerSessionManager } from "src/server/managers/playerSessionManager"
 import { RoombaManager } from "src/server/managers/roombaManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
+import { SpecialPopManager } from "src/server/managers/specialPopManager"
 import { WeatherManager } from "src/server/managers/weatherManager"
 import { isBlockedPlayer } from "src/server/metrics/blocklist"
 import { Metrics } from "src/server/metrics/client"
+import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 import { serverHandler } from "src/server/serverHandler"
 import { ServerMessaging } from "src/server/serverMessaging"
 
@@ -93,7 +95,10 @@ export async function initServer(): Promise<void> {
 	ComponentManager.init()
 	GameStateManager.init()
 	LeaderboardManager.init()
+	PlayerStatsTracker.init()
+	PlayerSessionManager.init()
 	BubbleManager.init()
+	SpecialPopManager.init()
 	RoombaManager.init()
 	WeatherManager.init()
 	void userProfileCache.init()

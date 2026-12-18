@@ -1,13 +1,15 @@
-import { POP_COLORS } from "src/shared/bubbles"
-import { MortarSettings, RoombaSettings } from "src/shared/gadgets"
+import { ALL_PERKS } from "src/shared/ascension"
+import { CARRY_SLOTS, POP_COLORS } from "src/shared/bubbles"
+import { getRoombaCap, MortarSettings, RoombaSettings } from "src/shared/gadgets"
 import { clampUnlocked, getEarnedUnlocks } from "src/shared/progression"
+import { PipeSettings } from "src/shared/tanks"
 import { RANK_FIELDS, UPGRADES, UpgradeId } from "src/shared/upgrades"
 
 
 /**
  * Per-player progress saved across visits: score (XP and level), upgrade
- * ranks, abilities bought, backpack, tank fill, colour tallies, unlocked colours, and how
- * many Roombas of each colour they own.
+ * ranks, abilities bought, backpack, tank fill, colour tallies, unlocked colours, how
+ * many Roombas of each colour they own, converter pipes, and ascension.
  * The debug reach bonus is not part of it.
  */
 export type PlayerProgressState = {
@@ -23,12 +25,17 @@ export type PlayerProgressState = {
 	ownsMortar        : boolean
 	mortarCooldownRank: number
 	roombaSpeedRank   : number
+	roombaLights      : boolean
 	carried           : number[]
 	tankFill          : number[]
 	tanksLaunched     : number
 	popsByColor       : number[]
 	unlockedColors    : number
 	launchesByColor   : number[]
+	pipesOn           : number
+	pipeHeld          : number[]
+	ascensions        : number
+	perks             : number
 }
 
 
@@ -50,12 +57,34 @@ export function createDefaultPlayerProgress(): PlayerProgressState {
 		ownsMortar        : false,
 		mortarCooldownRank: 0,
 		roombaSpeedRank   : 0,
-		carried           : emptyCounts(),
+		roombaLights      : false,
+		carried           : emptyCounts(CARRY_SLOTS),
 		tankFill          : emptyCounts(),
 		tanksLaunched     : 0,
 		popsByColor       : emptyCounts(),
 		unlockedColors    : 1,
 		launchesByColor   : emptyCounts(),
+		pipesOn           : 0,
+		pipeHeld          : emptyCounts(),
+		ascensions        : 0,
+		perks             : 0,
+	}
+}
+
+
+// MARK: createAscendedProgress
+/**
+ * A new run after ascending from `current`: everything back to the start,
+ * one more ascension, and the perks and all-time stats (pops by colour,
+ * tanks launched) kept.
+ */
+export function createAscendedProgress(current: PlayerProgressState): PlayerProgressState {
+	return {
+		...createDefaultPlayerProgress(),
+		tanksLaunched: current.tanksLaunched,
+		popsByColor  : [...current.popsByColor],
+		ascensions   : current.ascensions + 1,
+		perks        : current.perks,
 	}
 }
 
@@ -84,12 +113,15 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		unlockedColors : clampUnlocked(readInt(record.unlockedColors, 1, POP_COLORS.length)),
 		launchesByColor: launchesByColor,
 	})
-	const carried         = readCounts(record.carried)
-	for (let c = unlockedColors; c < carried.length; c++) {
+	// The backpack keeps a slot for white storm pops after the colours
+	const carried         = readCounts(record.carried, CARRY_SLOTS)
+	for (let c = unlockedColors; c < POP_COLORS.length; c++) {
 		carried[0] += carried[c]
 		carried[c]  = 0
 	}
-	const roombasByColor  = readRoombas(record, unlockedColors)
+	const perks           = readInt(record.perks, 0, ALL_PERKS) & ALL_PERKS
+	const roombasByColor  = readRoombas(record, unlockedColors, getRoombaCap(perks))
+	const pipeHeld        = readCounts(record.pipeHeld).map((held) => held % PipeSettings.RATIO)
 
 	return {
 		score             : readInt(record.score, 0, Number.MAX_SAFE_INTEGER),
@@ -104,12 +136,17 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		ownsMortar        : record.ownsMortar === true,
 		mortarCooldownRank: readInt(record.mortarCooldownRank, 0, MortarSettings.MAX_COOLDOWN_RANK),
 		roombaSpeedRank   : readInt(record.roombaSpeedRank, 0, RoombaSettings.MAX_SPEED_RANK),
+		roombaLights      : record.roombaLights === true,
 		carried           : carried,
 		tankFill          : readCounts(record.tankFill),
 		tanksLaunched     : readInt(record.tanksLaunched, 0, Number.MAX_SAFE_INTEGER),
 		popsByColor       : readCounts(record.popsByColor),
 		unlockedColors    : unlockedColors,
 		launchesByColor   : launchesByColor,
+		pipesOn           : readInt(record.pipesOn, 0, (1 << (POP_COLORS.length - 1)) - 1),
+		pipeHeld          : pipeHeld,
+		ascensions        : readInt(record.ascensions, 0, Number.MAX_SAFE_INTEGER),
+		perks             : perks,
 	}
 }
 
@@ -128,16 +165,18 @@ export function samePlayerProgress(
 	if (a.backpackRank !== b.backpackRank || a.depositRangeRank !== b.depositRangeRank) return false
 	if (a.mortarCooldownRank !== b.mortarCooldownRank || a.tanksLaunched !== b.tanksLaunched) return false
 	if (a.ownsPulse !== b.ownsPulse || a.ownsMortar !== b.ownsMortar) return false
-	if (a.roombaSpeedRank !== b.roombaSpeedRank) return false
+	if (a.roombaSpeedRank !== b.roombaSpeedRank || a.roombaLights !== b.roombaLights) return false
 	if (a.unlockedColors !== b.unlockedColors) return false
 	if (!sameCounts(a.launchesByColor, b.launchesByColor)) return false
+	if (a.pipesOn !== b.pipesOn || !sameCounts(a.pipeHeld, b.pipeHeld)) return false
+	if (a.ascensions !== b.ascensions || a.perks !== b.perks) return false
 	return sameCounts(a.carried, b.carried) && sameCounts(a.tankFill, b.tankFill) && sameCounts(a.popsByColor, b.popsByColor)
 }
 
 
 // MARK: emptyCounts
-function emptyCounts(): number[] {
-	return new Array<number>(POP_COLORS.length).fill(0)
+function emptyCounts(length: number = POP_COLORS.length): number[] {
+	return new Array<number>(length).fill(0)
 }
 
 
@@ -153,8 +192,11 @@ function readInt(
 
 
 // MARK: readCounts
-function readCounts(value: unknown): number[] {
-	const counts = emptyCounts()
+function readCounts(
+	value : unknown,
+	length: number = POP_COLORS.length
+): number[] {
+	const counts = emptyCounts(length)
 	if (!Array.isArray(value)) return counts
 	for (let i = 0; i < counts.length; i++) counts[i] = readInt(value[i], 0, Number.MAX_SAFE_INTEGER)
 	return counts
@@ -163,19 +205,20 @@ function readCounts(value: unknown): number[] {
 
 // MARK: readRoombas
 /**
- * Roombas owned per colour, at most `MAX_PER_PLAYER` in all and only of
+ * Roombas owned per colour, at most `cap` in all and only of
  * unlocked colours. A save with only `roombaCount` gets that many red ones.
  */
 function readRoombas(
 	record  : Record<string, unknown>,
-	unlocked: number
+	unlocked: number,
+	cap     : number
 ): number[] {
 	const counts = Array.isArray(record.roombasByColor)
 		? readCounts(record.roombasByColor)
 		: emptyCounts()
-	if (!Array.isArray(record.roombasByColor)) counts[0] = readInt(record.roombaCount, 0, RoombaSettings.MAX_PER_PLAYER)
+	if (!Array.isArray(record.roombasByColor)) counts[0] = readInt(record.roombaCount, 0, cap)
 
-	let left = RoombaSettings.MAX_PER_PLAYER
+	let left = cap
 	for (let c = 0; c < counts.length; c++) {
 		counts[c] = c < unlocked ? Math.min(counts[c], left) : 0
 		left     -= counts[c]

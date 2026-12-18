@@ -13,7 +13,8 @@ export class ParticlesLayer extends Layer {
 
 	// MARK: constructor
 	constructor() {
-		super({ id: 'particles', zone: ZoneType.None, zIndex: 4000 })
+		// Above the kit's toast host (5000), so toast confetti shows over its toast
+		super({ id: 'particles', zone: ZoneType.None, zIndex: 5100 })
 	}
 
 

@@ -1,0 +1,361 @@
+import { POP_COLORS } from "src/shared/bubbles"
+import { ComponentStore } from "src/shared/components/componentStore"
+import { PlayerRewards } from "src/shared/components/definitions/shared.playerRewards"
+import { VERSION } from "src/shared/data/version"
+import { getRoombaSpeed } from "src/shared/gadgets"
+import { formatDuration, getNextGiftMinutes, getOfflinePops, getRewardXp, RewardKind, RewardOffer, RewardSettings, utcDay } from "src/shared/rewards"
+import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
+import { normalizeUserId } from "src/shared/utils/userId"
+
+import { BubbleManager } from "src/server/managers/bubbleManager"
+import { PlayerActivityManager } from "src/server/managers/playerActivityManager"
+import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
+import { ScoreBoard } from "src/server/managers/scoreBoard"
+
+
+/** Saved per player under `playerRewards`. */
+export type PlayerRewardsState = {
+	pending    : RewardOffer[]
+	/** Server time the player was last known to be in the scene. */
+	lastSeenAt : number
+	/** UTC day the gift counters below belong to. */
+	giftDay    : number
+	/** Seconds played on `giftDay`. */
+	giftSeconds: number
+	/** Gifts given on `giftDay`. */
+	giftsGiven : number
+}
+
+
+type RewardsSession = {
+	userId : string
+	backed : PlayerBackedState<PlayerRewardsState>
+	offered: boolean
+	/** Seconds played since the last write into `giftSeconds`. */
+	unsaved: number
+}
+
+
+/**
+ * Claimable rewards (`src/shared/rewards.ts`). On joining, a player is
+ * offered a daily login reward, a streak reward, an update reward and
+ * what their Roombas collected while they were away, as each applies.
+ * Playtime gifts are offered as they play. Offers wait in a queue on the
+ * synced `PlayerRewards` component until claimed, and are saved, so leaving
+ * does not lose them. Storage is written at checkpoints by
+ * `PlayerSessionManager`.
+ */
+export namespace RewardsManager {
+
+	const STORAGE_KEY = 'playerRewards'
+	const sessions    = new Map<string, RewardsSession>()
+	let onClaimed     : ((userId: string) => void) | null = null
+
+
+	// MARK: setOnClaimed
+	/** Called after a claim, so the save can be brought forward. */
+	export function setOnClaimed(listener: (userId: string) => void): void {
+		onClaimed = listener
+	}
+
+
+	// MARK: createDefault
+	function createDefault(): PlayerRewardsState {
+		return { pending: [], lastSeenAt: 0, giftDay: 0, giftSeconds: 0, giftsGiven: 0 }
+	}
+
+
+	// MARK: normalize
+	function normalize(raw: unknown): PlayerRewardsState {
+		const state = createDefault()
+		if (!raw || typeof raw !== 'object') return state
+		const record = raw as Record<string, unknown>
+
+		state.lastSeenAt  = readNumber(record.lastSeenAt)
+		state.giftDay     = readNumber(record.giftDay)
+		state.giftSeconds = readNumber(record.giftSeconds)
+		state.giftsGiven  = readNumber(record.giftsGiven)
+
+		const kinds = Object.values(RewardKind) as string[]
+		if (Array.isArray(record.pending)) {
+			for (const item of record.pending) {
+				if (!item || typeof item !== 'object') continue
+				const offer = item as Record<string, unknown>
+				if (typeof offer.id !== 'string' || !kinds.includes(offer.kind as string)) continue
+				if (state.pending.some((other) => other.id === offer.id)) continue
+				state.pending.push({
+					id     : offer.id,
+					kind   : offer.kind as RewardKind,
+					title  : typeof offer.title === 'string' ? offer.title : '',
+					message: typeof offer.message === 'string' ? offer.message : '',
+					xpShare: Math.min(5, readNumber(offer.xpShare)),
+					xp     : readNumber(offer.xp),
+					pops   : POP_COLORS.map((_c, i) => Array.isArray(offer.pops) ? readNumber(offer.pops[i]) : 0),
+				})
+			}
+		}
+		return state
+	}
+
+
+	// MARK: readNumber
+	function readNumber(value: unknown): number {
+		return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+	}
+
+
+	// MARK: createSession
+	function createSession(userId: string): RewardsSession {
+		const key = normalizeUserId(userId)
+		const session: RewardsSession = {
+			userId,
+			backed : undefined as unknown as PlayerBackedState<PlayerRewardsState>,
+			offered: false,
+			unsaved: 0,
+		}
+		session.backed = new PlayerBackedState<PlayerRewardsState>({
+			userId,
+			key          : STORAGE_KEY,
+			createDefault: createDefault,
+			normalize    : normalize,
+			writeOnUpdate: false,
+			onPublish    : (state) => {
+				if (sessions.get(key) !== session) return
+				publish(session, state)
+			},
+		})
+		return session
+	}
+
+
+	// MARK: publish
+	function publish(
+		session: RewardsSession,
+		state  : PlayerRewardsState
+	): void {
+		if (ComponentStore.getOrNull(PlayerRewards, session.userId) === null) return
+
+		const next     = getNextGiftMinutes(state.giftDay === utcDay(Date.now()) ? state.giftsGiven : 0)
+		const played   = state.giftSeconds + session.unsaved
+		const nextGift = next === null ? 0 : Date.now() + Math.max(0, next * 60 - played) * 1000
+
+		ComponentStore.createOrReplace(PlayerRewards, {
+			pending   : state.pending.map((offer) => ({ ...offer, pops: [...offer.pops] })),
+			nextGiftAt: nextGift,
+		}, session.userId)
+	}
+
+
+	// MARK: sessionStart
+	/**
+	 * Loads the player's rewards and offers this visit's login rewards.
+	 * Call once their activity (with this visit counted) and progress have
+	 * loaded.
+	 */
+	export async function sessionStart(userId: string): Promise<void> {
+		const key = normalizeUserId(userId)
+		if (!key) return
+
+		let session = sessions.get(key)
+		if (!session) {
+			session = createSession(userId)
+			sessions.set(key, session)
+		}
+
+		await session.backed.init()
+		if (!session.backed.isLoaded() || session.offered) return
+
+		const previous = PlayerActivityManager.getPrevious(userId)
+		if (previous === null) return
+		session.offered = true
+
+		const now     = Date.now()
+		const today   = utcDay(now)
+		const current = PlayerActivityManager.get(userId)
+		const offers  : RewardOffer[] = []
+		const share   = RewardSettings.XP_SHARE
+		const empty   = POP_COLORS.map(() => 0)
+		const returning = previous.lastPlayedAt > 0
+
+		if (returning && utcDay(previous.lastPlayedAt) !== today) {
+			offers.push({ id: `daily-${today}`, kind: RewardKind.DAILY, title: 'Daily reward', message: 'Welcome back! Here\'s your reward for visiting today.', xpShare: share, xp: 0, pops: empty })
+
+			const streak = current.currentPlayStreak
+			if (streak >= 2) {
+				offers.push({ id: `streak-${today}`, kind: RewardKind.STREAK, title: `${streak}-day streak!`, message: `You've visited ${streak} days in a row. Keep it going!`, xpShare: share, xp: 0, pops: empty })
+			}
+		}
+
+		if (returning && previous.dataVersion !== VERSION) {
+			offers.push({ id: `update-${VERSION}`, kind: RewardKind.UPDATE, title: 'There\'s been an update!', message: 'Popop has been updated since your last visit. Here\'s a gift to celebrate.', xpShare: share, xp: 0, pops: empty })
+		}
+
+		const away = session.backed.get().lastSeenAt > 0 ? (now - session.backed.get().lastSeenAt) / 1000 : 0
+		if (away >= RewardSettings.OFFLINE_MIN_MINUTES * 60 && PlayerProgressManager.isReady(userId)) {
+			const progress = PlayerProgressManager.get(userId)
+			const pops     = getOfflinePops(progress.roombasByColor, getRoombaSpeed(progress.roombaSpeedRank, progress.perks), away)
+			const total    = pops.reduce((sum, count) => sum + count, 0)
+			if (total > 0) {
+				const capped = away > RewardSettings.OFFLINE_MAX_HOURS * 3600 ? ` (up to ${RewardSettings.OFFLINE_MAX_HOURS}h counted)` : ''
+				offers.push({
+					id     : `offline-${now}`,
+					kind   : RewardKind.OFFLINE,
+					title  : 'Your Roombas kept busy!',
+					message: `While you were away for ${formatDuration(away)}${capped}, your Roombas collected ${total.toLocaleString()} pops.`,
+					xpShare: 0,
+					xp     : total,
+					pops,
+				})
+			}
+		}
+
+		session.backed.update((state) => {
+			const ids     = new Set(state.pending.map((offer) => offer.id))
+			const pending = [...state.pending, ...offers.filter((offer) => !ids.has(offer.id))]
+			const sameDay = state.giftDay === today
+			return {
+				...state,
+				pending,
+				lastSeenAt : now,
+				giftDay    : today,
+				giftSeconds: sameDay ? state.giftSeconds : 0,
+				giftsGiven : sameDay ? state.giftsGiven : 0,
+			}
+		})
+		if (offers.length > 0) console.log('RewardsManager: sessionStart: offered', userId, offers.map((offer) => offer.id))
+	}
+
+
+	// MARK: addPlayTime
+	/**
+	 * Counts play time toward today's gifts, and offers a gift when the next
+	 * one is reached. Kept in memory between gifts so the component is not
+	 * resent every second.
+	 */
+	export function addPlayTime(
+		userId : string,
+		seconds: number
+	): void {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session?.offered || !session.backed.isLoaded()) return
+
+		session.unsaved += seconds
+		const state = session.backed.get()
+		const today = utcDay(Date.now())
+		const given = state.giftDay === today ? state.giftsGiven : 0
+		const next  = getNextGiftMinutes(given)
+		if (state.giftDay === today && (next === null || state.giftSeconds + session.unsaved < next * 60)) return
+
+		flushPlayTime(session, true)
+	}
+
+
+	// MARK: flushPlayTime
+	/**
+	 * Moves unsaved play time into the saved state, rolling the counters
+	 * over at a new UTC day, and offers any gift now reached.
+	 */
+	function flushPlayTime(
+		session  : RewardsSession,
+		withGifts: boolean
+	): void {
+		const seconds   = session.unsaved
+		session.unsaved = 0
+		const today     = utcDay(Date.now())
+
+		session.backed.update((state) => {
+			const sameDay = state.giftDay === today
+			const next    = {
+				...state,
+				pending    : [...state.pending],
+				lastSeenAt : Date.now(),
+				giftDay    : today,
+				giftSeconds: (sameDay ? state.giftSeconds : 0) + seconds,
+				giftsGiven : sameDay ? state.giftsGiven : 0,
+			}
+			if (!withGifts) return next
+
+			let minutes = getNextGiftMinutes(next.giftsGiven)
+			while (minutes !== null && next.giftSeconds >= minutes * 60) {
+				const id = `gift-${today}-${minutes}`
+				if (!next.pending.some((offer) => offer.id === id)) {
+					next.pending.push({
+						id,
+						kind   : RewardKind.GIFT,
+						title  : `${minutes}-minute gift!`,
+						message: `Thanks for playing ${minutes} minutes today. Here's a gift!`,
+						xpShare: RewardSettings.XP_SHARE,
+						xp     : 0,
+						pops   : POP_COLORS.map(() => 0),
+					})
+				}
+				next.giftsGiven += 1
+				minutes = getNextGiftMinutes(next.giftsGiven)
+			}
+			return next
+		})
+	}
+
+
+	// MARK: claim
+	/**
+	 * Grants a pending reward: its XP, and its pops into the backpack up to
+	 * the room there. Pops that do not fit are lost, so the client warns
+	 * before claiming with a full backpack.
+	 */
+	export function claim(
+		userId: string,
+		id    : string
+	): void {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session?.backed.isLoaded() || typeof id !== 'string') return
+		if (!BubbleManager.isProgressReady(userId)) {
+			console.log('RewardsManager: claim: rejected, progress not loaded', userId)
+			return
+		}
+
+		const offer = session.backed.get().pending.find((entry) => entry.id === id)
+		if (!offer) {
+			console.log('RewardsManager: claim: no such pending reward', userId, id)
+			return
+		}
+
+		// Take it off the queue first, so a double click cannot claim twice
+		session.backed.update((state) => ({ ...state, pending: state.pending.filter((entry) => entry.id !== id) }))
+
+		const xp = getRewardXp(offer, ScoreBoard.getScore(userId))
+		BubbleManager.grantXp(userId, xp)
+		let added = 0
+		offer.pops.forEach((count, color) => {
+			if (count > 0) added += BubbleManager.addCarried(userId, color, count)
+		})
+		console.log('RewardsManager: claim:', userId, id, 'xp', xp, 'pops', added)
+		onClaimed?.(userId)
+	}
+
+
+	// MARK: persist
+	/**
+	 * Saves the player's rewards, with play time so far and when they were last seen.
+	 */
+	export async function persist(userId: string): Promise<void> {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session?.backed.isLoaded()) return
+		if (session.offered) flushPlayTime(session, true)
+		await session.backed.persist()
+	}
+
+
+	// MARK: sessionEnd
+	/**
+	 * Saves the player's rewards and stops tracking them.
+	 */
+	export async function sessionEnd(userId: string): Promise<void> {
+		const key     = normalizeUserId(userId)
+		const session = sessions.get(key)
+		if (!session) return
+
+		await persist(userId)
+		if (sessions.get(key) === session) sessions.delete(key)
+	}
+}

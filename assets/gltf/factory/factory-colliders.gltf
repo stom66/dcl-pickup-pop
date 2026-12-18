@@ -36,7 +36,7 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":2856,
+			"count":2236,
 			"max":[
 				95.5764389038086,
 				18.020000457763672,
@@ -52,39 +52,39 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":2856,
+			"count":2236,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5123,
-			"count":4284,
+			"count":3354,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":34272,
+			"byteLength":26832,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":34272,
-			"byteOffset":34272,
+			"byteLength":26832,
+			"byteOffset":26832,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":8568,
-			"byteOffset":68544,
+			"byteLength":6708,
+			"byteOffset":53664,
 			"target":34963
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":77112,
+			"byteLength":60372,
 			"uri":"factory-colliders.bin"
 		}
 	]

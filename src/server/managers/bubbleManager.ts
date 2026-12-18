@@ -1,22 +1,26 @@
 import { engine } from "@dcl/sdk/ecs"
 
-import { BubbleSettings as BS, clampX, clampZ, getCloudPosition, getExtraCloudPosition, getLevelInfo, getSpawnStaggerMs, packPosition, POP_COLORS, unpackColor, unpackX, unpackZ } from "src/shared/bubbles"
+import { getAscensionBonuses, PerkStat } from "src/shared/ascension"
+import { BubbleSettings as BS, canCollectColor, CARRY_SLOTS, clampX, clampZ, getCloudPosition, getExtraCloudPosition, getLevelInfo, getSpawnStaggerMs, packPosition, POP_COLORS, unpackColor, unpackX, unpackZ, WHITE_POP } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
-import { AbilityId, getAbilityCost, getMortarCooldownMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
+import { AbilityId, getAbilityCost, getMortarBlastRadius, getMortarCooldownMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
+import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/shared/metrics/playerStats"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
-import { ABILITY_SPOTS, isNearShopSpot, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
-import { avoidTanks, ExchangeSettings, getTankPosition, isNearExchange, isNearTank, sumCounts, TankSettings } from "src/shared/tanks"
+import { ABILITY_SPOTS, isNearShopSpot, isShopOpen, ROOMBA_LIGHTS_SPOT, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
+import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearPipeValve, isNearTank, isPipeOn, PipeSettings, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
-import { activeExtraUntil, getEffectiveSpawnRate, getRateWander, perCloudRate } from "src/shared/weather"
+import { activeExtraUntil, getEffectiveSpawnRate, getRainScale, getRateWander, getStormSpawnRate, perCloudRate } from "src/shared/weather"
 
+import { BoostManager } from "src/server/managers/boostManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
+import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 import { findPlayerPosition } from "src/server/utils/playerPosition"
 
 
@@ -51,6 +55,9 @@ export namespace BubbleManager {
 	const missingTransform = new Set<string>()
 	const lastPulseAt      = new Map<string, number>()
 	const lastMortarAt     = new Map<string, number>()
+	// Fractions of XP owed from the XP perks, and pickups toward the next bonus pop
+	const xpCarry          = new Map<string, number>()
+	const bonusCount       = new Map<string, number>()
 	// Last upgrade click applied, so a retried request does not spend twice.
 	const choiceTokens     = new Map<string, number>()
 	// Players whose leave has started. New pickups are dropped so they cannot
@@ -76,6 +83,8 @@ export namespace BubbleManager {
 	let spawnRate       : number = BS.DEFAULT_SPAWN_RATE
 	let maxBubbles      : number = BS.DEFAULT_MAX_BUBBLES
 	let activeColors    = 1
+	let rainBonus       = 0
+	let playerCount     = 1
 	let activeCheckMs   = 0
 	let didInit         = false
 
@@ -134,15 +143,23 @@ export namespace BubbleManager {
 	// MARK: refreshActiveColors
 	/**
 	 * The rain covers every colour that a present player has unlocked. A
-	 * newly active colour waits while its cloud drops out of the vent.
+	 * newly active colour waits while its cloud drops out of the vent. The
+	 * best rain perk among present players raises the shared rain.
 	 * Reads every player's stats straight from the engine, since the store
 	 * has no way to list a keyed group.
 	 */
 	function refreshActiveColors(): void {
-		let most = 1
+		let most    = 1
+		let rain    = 0
+		let players = 0
 		for (const [, stats] of engine.getEntitiesWith(PlayerBubbleStats)) {
 			most = Math.max(most, clampUnlocked(stats.unlockedColors))
+			rain = Math.max(rain, getAscensionBonuses(stats.perks ?? 0)[PerkStat.RAIN])
+			players += 1
 		}
+		rainBonus   = rain
+		playerCount = Math.max(1, players)
+		publishStats()
 		if (most === activeColors) return
 
 		const now = Date.now()
@@ -170,7 +187,8 @@ export namespace BubbleManager {
 	/**
 	 * Picks drop points and colours under the clouds at the current spawn
 	 * rate, up to the cap. Each active colour has its own cloud; the total
-	 * rate grows with the number of colours.
+	 * rate grows with the number of colours. During a rainbow storm every
+	 * cloud drops white pops at the storm rate instead.
 	 */
 	function accumulateSpawns(dt: number): void {
 		const now     = Date.now()
@@ -178,7 +196,12 @@ export namespace BubbleManager {
 		const extras  = activeExtraUntil(weather?.extraUntil, now)
 		const boosted = Number(weather?.boostUntil ?? 0) > now
 		const burst   = Number(weather?.burstUntil ?? 0) > now
-		const rate    = getEffectiveSpawnRate(getColorSpawnRate(spawnRate, activeColors), extras.length, boosted, getRateWander(now), burst)
+		const storm   = Number(weather?.stormUntil ?? 0) > now
+		// More players share the rain, so it scales with them (`getRainScale`)
+		const scale   = getRainScale(playerCount, rainBonus)
+		const rate    = (storm
+			? getStormSpawnRate(boosted, burst)
+			: getEffectiveSpawnRate(getColorSpawnRate(spawnRate, activeColors), extras.length, boosted, getRateWander(now), burst)) * scale
 
 		if (rate <= 0) {
 			spawnAccum = 0
@@ -192,8 +215,10 @@ export namespace BubbleManager {
 		if (count <= 0) return
 
 		for (let i = 0; i < count; i++) {
-			const color  = pickRainColor(now)
-			const cloud  = pickCloudPosition(color, extras, now)
+			// A rainbow storm rains white from every cloud
+			const from   = pickRainColor(now)
+			const color  = storm ? WHITE_POP : from
+			const cloud  = pickCloudPosition(from, extras, now)
 			const angle  = Math.random() * Math.PI * 2
 			const radius = Math.sqrt(Math.random()) * BS.CLOUD_DROP_RADIUS
 			const point  = avoidTanks(
@@ -264,7 +289,7 @@ export namespace BubbleManager {
 		if (pendingCollect.size === 0) return
 
 		for (const { userId, ids, colors } of pendingCollect.values()) {
-			ScoreBoard.applyDelta(userId, ids.length)
+			awardXp(userId, ids.length)
 			countColors(userId, colors)
 			for (let start = 0; start < ids.length; start += BS.COLLECT_CHUNK_SIZE) {
 				const chunk = ids.slice(start, start + BS.COLLECT_CHUNK_SIZE)
@@ -277,29 +302,114 @@ export namespace BubbleManager {
 
 
 	// MARK: countColors
-	/** Adds collected pops, given by colour, to the player's backpack and per-colour tally. */
+	/**
+	 * Adds collected pops, given by colour, to the player's backpack and
+	 * per-colour tally. A bonus pops perk adds its extra pops, of the last
+	 * colour collected, while the backpack has room.
+	 */
 	function countColors(
 		userId: string,
 		colors: number[]
 	): void {
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
-		if (stats === null) return
+		if (stats === null || colors.length === 0) return
 
 		const counts  = readCounts(stats.popsByColor)
-		const carried = readCounts(stats.carried)
+		const carried = readCounts(stats.carried, CARRY_SLOTS)
+		const gained  = new Array<number>(CARRY_SLOTS).fill(0)
 		for (const color of colors) {
-			counts[color]  += 1
+			if (color < counts.length) counts[color] += 1
 			carried[color] += 1
+			gained[color]  += 1
 		}
+
+		const bonus = getAscensionBonuses(stats.perks ?? 0)
+		if (bonus.bonusEvery > 0) {
+			const key   = normalizeUserId(userId)
+			const total = (bonusCount.get(key) ?? 0) + colors.length
+			const room  = Math.max(0, getStatsFor(userId).backpackCapacity - sumCounts(carried))
+			const extra = Math.min(room, Math.floor(total / bonus.bonusEvery) * bonus.bonusAmount)
+			const last  = colors[colors.length - 1]
+			bonusCount.set(key, total % bonus.bonusEvery)
+			if (last < counts.length) counts[last] += extra
+			carried[last] += extra
+			gained[last]  += extra
+		}
+
+		// A lucky double pops boost adds one more of each pop, while the backpack has room
+		if (BoostManager.popsMultiplier(userId) > 1) {
+			let room = Math.max(0, getStatsFor(userId).backpackCapacity - sumCounts(carried))
+			for (const color of colors) {
+				if (room <= 0) break
+				if (color < counts.length) counts[color] += 1
+				carried[color] += 1
+				gained[color]  += 1
+				room           -= 1
+			}
+		}
+
 		stats.popsByColor = counts
 		stats.carried     = carried
+		countPopStats(userId, gained)
+	}
+
+
+	// MARK: countPopStats
+	/**
+	 * Adds pops gained, per backpack slot, to the player's stats: the total,
+	 * each colour, and rainbow (white) pops.
+	 */
+	function countPopStats(
+		userId: string,
+		gained: number[]
+	): void {
+		let total = 0
+		for (let slot = 0; slot < gained.length; slot++) {
+			if (gained[slot] <= 0) continue
+			total += gained[slot]
+			const stat = slot === WHITE_POP ? PlayerStatsEnum.POPS_RAINBOW : POPS_BY_COLOR_STATS[slot]
+			if (stat !== undefined) PlayerStatsTracker.increment(userId, stat, gained[slot])
+		}
+		if (total > 0) PlayerStatsTracker.increment(userId, PlayerStatsEnum.POPS_COLLECTED, total)
+	}
+
+
+	// MARK: awardXp
+	/**
+	 * Adds `amount` XP to a player's score, raised by their XP perks. The
+	 * fraction a perk adds to each small award is kept until it makes a
+	 * whole point.
+	 */
+	function awardXp(
+		userId: string,
+		amount: number
+	): number {
+		const share = getAscensionBonuses(ComponentStore.getOrNull(PlayerBubbleStats, userId)?.perks ?? 0)[PerkStat.XP]
+		const boost = BoostManager.xpMultiplier(userId)
+		if (share <= 0) {
+			ScoreBoard.applyDelta(userId, amount * boost)
+			return amount * boost
+		}
+
+		const key   = normalizeUserId(userId)
+		const total = amount * boost * (1 + share) + (xpCarry.get(key) ?? 0)
+		const whole = Math.floor(total)
+		xpCarry.set(key, total - whole)
+		ScoreBoard.applyDelta(userId, whole)
+		return whole
 	}
 
 
 	// MARK: readCounts
-	/** A per-colour count array copied out of a component, padded with zeros. */
-	function readCounts(source: readonly number[] | undefined): number[] {
-		const counts = new Array<number>(POP_COLORS.length).fill(0)
+	/**
+	 * A per-colour count array copied out of a component, padded with zeros.
+	 * Backpacks pass `CARRY_SLOTS`, to keep the white slot.
+	 */
+	function readCounts(
+		source: readonly number[] | undefined,
+		length: number = POP_COLORS.length
+	): number[] {
+		const counts = new Array<number>(length).fill(0)
 		for (let i = 0; i < counts.length; i++) counts[i] = source?.[i] ?? 0
 		return counts
 	}
@@ -328,12 +438,14 @@ export namespace BubbleManager {
 
 	// MARK: bank
 	/**
-	 * Empties a player's pops of one colour into that colour's tank, when they
+	 * Empties a player's pops of one colour, and any white pops, into that
+	 * colour's tank, when they
 	 * stand on its pad (with a latency tolerance; the range check is skipped
 	 * if the server has no transform for them). Every
-	 * `CAPACITY` banked launches the tank: bonus XP, and a broadcast so every
+	 * `getTankCapacity` banked launches the tank: bonus XP, and a broadcast so every
 	 * client plays the launch. Extra pops roll over into the next tankful.
-	 * Tanks of locked colours are refused.
+	 * While the tank's converter pipe is on, the pops go up the pipes
+	 * instead (`routeThroughPipes`). Tanks of locked colours are refused.
 	 */
 	export function bank(
 		userId: string,
@@ -363,7 +475,7 @@ export namespace BubbleManager {
 				color,
 				'server', position.x.toFixed(1), position.z.toFixed(1),
 				'dist', dist.toFixed(1),
-				'allow', (TankSettings.RADIUS + range + TankSettings.BANK_TOLERANCE).toFixed(1)
+				'allow', (getTankRadius(color) + range + TankSettings.BANK_TOLERANCE).toFixed(1)
 			)
 			return
 		}
@@ -374,23 +486,28 @@ export namespace BubbleManager {
 			return
 		}
 
-		const carried = readCounts(stats.carried)
-		const amount  = carried[color]
+		// White pops from a rainbow storm bank into whichever tank this is
+		const carried = readCounts(stats.carried, CARRY_SLOTS)
+		const amount  = carried[color] + carried[WHITE_POP]
 		if (amount <= 0) {
 			console.log('BubbleManager: bank: nothing of that colour to deposit', userId, color)
 			return
 		}
 
-		carried[color] = 0
-		stats.carried  = carried
-		depositToTank(userId, stats, color, amount)
-		console.log('BubbleManager: bank:', userId, 'colour', color, 'banked', amount)
+		carried[color]     = 0
+		carried[WHITE_POP] = 0
+		stats.carried      = carried
+
+		const route = routeThroughPipes(stats.pipesOn ?? 0, readCounts(stats.pipeHeld), color, amount, clampUnlocked(stats.unlockedColors))
+		stats.pipeHeld = route.held
+		if (route.amount > 0) depositToTank(userId, stats, route.color, route.amount)
+		console.log('BubbleManager: bank:', userId, 'colour', color, 'banked', amount, 'into', route.color, 'as', route.amount, 'held', route.held)
 	}
 
 
 	// MARK: depositToTank
 	/**
-	 * Adds pops to a player's tank of one colour. Every `CAPACITY` launches
+	 * Adds pops to a player's tank of one colour. Every `getTankCapacity` launches
 	 * the tank: bonus XP and a broadcast for the launch effect. Extra pops
 	 * roll over into the next tankful. The launch that finishes a stage
 	 * (`TANKS_PER_STAGE` of the newest colour) unlocks the next colour, and
@@ -405,9 +522,10 @@ export namespace BubbleManager {
 		const fill = readCounts(stats.tankFill)
 		fill[color] += amount
 
-		let launches = 0
-		while (fill[color] >= TankSettings.CAPACITY) {
-			fill[color] -= TankSettings.CAPACITY
+		const capacity = getTankCapacity(color)
+		let launches   = 0
+		while (fill[color] >= capacity) {
+			fill[color] -= capacity
 			launches    += 1
 		}
 		stats.tankFill = fill
@@ -417,8 +535,9 @@ export namespace BubbleManager {
 		byColor[color]       += launches
 		stats.launchesByColor = byColor
 		stats.tanksLaunched  += launches
-		const xp = launches * TankSettings.LAUNCH_XP
-		ScoreBoard.applyDelta(userId, xp)
+		PlayerStatsTracker.increment(userId, PlayerStatsEnum.TANKS_BANKED, launches)
+		PlayerStatsTracker.increment(userId, TANKS_BY_COLOR_STATS[color], launches)
+		const xp = awardXp(userId, launches * TankSettings.LAUNCH_XP)
 		void net.send(MessageType.NOTIFY_BUBBLES_TANK_LAUNCH, stampSentAt({ userId, color, xp }))
 		console.log('BubbleManager: depositToTank: tank launched', userId, 'colour', color, 'xp', xp)
 
@@ -448,12 +567,17 @@ export namespace BubbleManager {
 	/**
 	 * Trades `TRADE_COST` full tanks of colour `from` for one tank of the
 	 * next colour, for a player at the tank exchange. The next colour must
-	 * be unlocked. The new tank counts toward the following unlock.
+	 * be unlocked. The new tank counts toward the following unlock. Refused
+	 * while the exchange is switched off (`ExchangeSettings.ENABLED`).
 	 */
 	export function tradeTanks(
 		userId: string,
 		from  : number
 	): void {
+		if (!ExchangeSettings.ENABLED) {
+			console.log('BubbleManager: tradeTanks: rejected, the exchange is switched off', userId)
+			return
+		}
 		if (!progressReady(userId)) return
 		if (!Number.isInteger(from) || from < 0 || from >= POP_COLORS.length - 1) {
 			console.log('BubbleManager: tradeTanks: rejected, bad colour', userId, from)
@@ -484,6 +608,82 @@ export namespace BubbleManager {
 		stats.launchesByColor = held
 		console.log('BubbleManager: tradeTanks:', userId, 'colour', from, '->', from + 1, 'held', held)
 		applyEarnedUnlocks(userId, stats)
+	}
+
+
+	// MARK: setPipe
+	/**
+	 * Turns a player's converter pipe from colour `from` on or off, for a
+	 * player at its valve. On needs the next colour unlocked. Off empties
+	 * the pipe's holding tank back into the source tank.
+	 */
+	export function setPipe(
+		userId: string,
+		from  : number,
+		on    : boolean
+	): void {
+		if (!Number.isInteger(from) || from < 0 || from >= POP_COLORS.length - 1) {
+			console.log('BubbleManager: setPipe: rejected, bad colour', userId, from)
+			return
+		}
+		if (!progressReady(userId)) return
+
+		const position = findPlayerPosition(userId)
+		if (position !== null && !isNearPipeValve(from, position.x, position.z, PipeSettings.TOLERANCE)) {
+			console.log('BubbleManager: setPipe: rejected, too far from the valve', userId, from)
+			return
+		}
+
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return
+		const unlocked = clampUnlocked(stats.unlockedColors)
+		const mask     = stats.pipesOn ?? 0
+
+		if (on) {
+			if (from + 1 >= unlocked) {
+				console.log('BubbleManager: setPipe: rejected, next colour locked', userId, from)
+				return
+			}
+			stats.pipesOn = mask | (1 << from)
+			console.log('BubbleManager: setPipe:', userId, 'pipe', from, 'on')
+			return
+		}
+
+		stats.pipesOn = mask & ~(1 << from)
+		const held    = readCounts(stats.pipeHeld)
+		const back    = held[from]
+		held[from]     = 0
+		stats.pipeHeld = held
+		if (back > 0) depositToTank(userId, stats, from, back)
+		console.log('BubbleManager: setPipe:', userId, 'pipe', from, 'off, returned', back)
+	}
+
+
+	// MARK: dropPending
+	/**
+	 * Forgets a player's queued pickups and cooldowns without applying them,
+	 * for a player who has just ascended, so nothing from the old run lands
+	 * in the new one.
+	 */
+	export function dropPending(userId: string): void {
+		const key = normalizeUserId(userId)
+		pendingCollect.delete(key)
+		lastPulseAt.delete(key)
+		lastMortarAt.delete(key)
+		xpCarry.delete(key)
+		bonusCount.delete(key)
+	}
+
+
+	// MARK: isShopOpenFor
+	/**
+	 * True once the shop is open to a player (`isShopOpen`). Until then its
+	 * doors are shut and every shop request is refused.
+	 */
+	export function isShopOpenFor(userId: string): boolean {
+		const stats = ComponentStore.getOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return false
+		return isShopOpen(clampUnlocked(stats.unlockedColors), getStatsFor(userId).backpackCapacity, stats.ascensions ?? 0)
 	}
 
 
@@ -556,6 +756,7 @@ export namespace BubbleManager {
 			&& current.spawnRate === spawnRate
 			&& current.maxBubbles === maxBubbles
 			&& current.liveCount === bubbles.size
+			&& current.rateScale === getRainScale(playerCount, rainBonus)
 			&& current.totalSpawned === totalSpawned
 			&& current.totalCollected === totalCollected) {
 			return
@@ -566,6 +767,7 @@ export namespace BubbleManager {
 			spawnRate,
 			maxBubbles,
 			liveCount: bubbles.size,
+			rateScale: getRainScale(playerCount, rainBonus),
 			totalSpawned,
 			totalCollected,
 		})
@@ -599,7 +801,8 @@ export namespace BubbleManager {
 		const key   = normalizeUserId(userId)
 		const now   = Date.now()
 		const stats = getStatsFor(userId)
-		const mortarCooldown = getMortarCooldownMs(ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0)
+		const value          = ComponentStore.getOrNull(PlayerBubbleStats, userId)
+		const mortarCooldown = getMortarCooldownMs(value?.mortarCooldownRank ?? 0, value?.perks ?? 0)
 		if (kind !== 'pickup' && !ownsAbility(userId, kind)) {
 			console.log('BubbleManager: collect: rejected, ability not owned', userId, kind)
 			return
@@ -635,7 +838,7 @@ export namespace BubbleManager {
 
 		const origin   = kind === 'mortar' ? blast ?? null : position
 		const reach    = kind === 'mortar'
-			? MortarSettings.BLAST_RADIUS + MortarSettings.BLAST_TOLERANCE
+			? getMortarBlastRadius(value?.perks ?? 0) + MortarSettings.BLAST_TOLERANCE
 			: (kind === 'pulse' ? stats.pulseRadius : stats.pickupDiameter / 2) + BS.COLLECT_TOLERANCE
 		const reachSq  = reach * reach
 		const unlocked = getUnlockedColors(userId)
@@ -649,7 +852,7 @@ export namespace BubbleManager {
 			if (!bubble) continue
 			if (now < bubble.landAt - BS.LAND_TOLERANCE_MS) continue
 			const color = unpackColor(bubble.packed)
-			if (color >= unlocked) continue
+			if (!canCollectColor(color, unlocked)) continue
 
 			if (origin !== null) {
 				const dx = unpackX(bubble.packed) - origin.x
@@ -825,7 +1028,7 @@ export namespace BubbleManager {
 		for (const id of ids) removeBubble(id)
 		totalCollected += ids.length
 
-		ScoreBoard.applyDelta(owner, ids.length)
+		awardXp(owner, ids.length)
 		countColors(owner, ids.map(() => color))
 		void net.send(MessageType.NOTIFY_ROOMBAS_COLLECT, stampSentAt({ epoch, roombaId, ids }))
 	}
@@ -845,7 +1048,7 @@ export namespace BubbleManager {
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return false
 
-		const carried = readCounts(stats.carried)
+		const carried = readCounts(stats.carried, CARRY_SLOTS)
 		if (sumCounts(carried) < amount) return false
 
 		let left = amount
@@ -879,10 +1082,80 @@ export namespace BubbleManager {
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return false
 
-		const carried = readCounts(stats.carried)
+		const carried = readCounts(stats.carried, CARRY_SLOTS)
 		carried[color] += amount
 		stats.carried  = carried
 		return true
+	}
+
+
+	// MARK: addCarried
+	/**
+	 * Puts up to `amount` pops of `color` (a tank colour or white) in a
+	 * player's backpack, as much as it has room for, and counts them as
+	 * collected. Returns how many went in.
+	 */
+	export function addCarried(
+		userId: string,
+		color : number,
+		amount: number
+	): number {
+		if (!progressReady(userId)) return 0
+		if (!Number.isInteger(color) || color < 0 || color >= CARRY_SLOTS) return 0
+
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return 0
+
+		const added = Math.min(Math.max(0, Math.floor(amount)), getBackpackRoom(userId))
+		if (added <= 0) return 0
+
+		const carried  = readCounts(stats.carried, CARRY_SLOTS)
+		carried[color] += added
+		stats.carried  = carried
+		if (color < POP_COLORS.length) {
+			const counts      = readCounts(stats.popsByColor)
+			counts[color]    += added
+			stats.popsByColor = counts
+		}
+		const gained = new Array<number>(CARRY_SLOTS).fill(0)
+		gained[color] = added
+		countPopStats(userId, gained)
+		return added
+	}
+
+
+	// MARK: grantXp
+	/**
+	 * Adds a flat amount of XP to a player's score, with no perk or boost.
+	 * For rewards that already say how much they give.
+	 */
+	export function grantXp(
+		userId: string,
+		amount: number
+	): void {
+		if (!progressReady(userId)) return
+		ScoreBoard.applyDelta(userId, Math.max(0, Math.round(amount)))
+	}
+
+
+	// MARK: getPickupReach
+	/** Radius of a player's pickup circle, in metres. */
+	export function getPickupReach(userId: string): number {
+		return getStatsFor(userId).pickupDiameter / 2
+	}
+
+
+	// MARK: getActiveColors
+	/** Colours raining now: the most any present player has unlocked. */
+	export function getActiveColors(): number {
+		return activeColors
+	}
+
+
+	// MARK: isProgressReady
+	/** True when the player's saved progress is loaded and they can act. */
+	export function isProgressReady(userId: string): boolean {
+		return progressReady(userId)
 	}
 
 
@@ -961,6 +1234,45 @@ export namespace BubbleManager {
 
 		stats.roombaSpeedRank = rank + 1
 		console.log('BubbleManager: upgradeRoombaSpeed:', userId, 'rank', rank + 1, 'speed', getRoombaSpeed(rank + 1))
+	}
+
+
+	// MARK: buyRoombaLights
+	/**
+	 * Buys Roomba lights with pops from the backpack, for a player at the
+	 * Roomba lights computer who owns at least one Roomba. Bought once; it
+	 * covers all of their Roombas. The range check is skipped when the
+	 * server has no transform for them. Rejected when they have them
+	 * already or the backpack is short.
+	 */
+	export function buyRoombaLights(userId: string): void {
+		if (!progressReady(userId)) return
+
+		const position = findPlayerPosition(userId)
+		if (position !== null && !isNearShopSpot(ROOMBA_LIGHTS_SPOT, position.x, position.z, ShopSettings.TOLERANCE)) {
+			console.log('BubbleManager: buyRoombaLights: rejected, too far from the computer', userId)
+			return
+		}
+
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return
+		if (stats.roombaLights) {
+			console.log('BubbleManager: buyRoombaLights: rejected, already owned', userId)
+			return
+		}
+
+		const roombas = ComponentStore.getOrNull(SharedRoombas)?.roombas ?? []
+		if (!roombas.some((roomba) => isSameUserId(roomba.owner, userId))) {
+			console.log('BubbleManager: buyRoombaLights: rejected, owns no Roomba', userId)
+			return
+		}
+		if (!spendCarried(userId, RoombaSettings.LIGHTS_COST)) {
+			console.log('BubbleManager: buyRoombaLights: rejected, not enough pops', userId)
+			return
+		}
+
+		stats.roombaLights = true
+		console.log('BubbleManager: buyRoombaLights:', userId)
 	}
 
 
@@ -1061,7 +1373,7 @@ export namespace BubbleManager {
 	function getStatsFor(userId: string): PlayerStats {
 		const value = ComponentStore.getOrNull(PlayerBubbleStats, userId)
 		const level = getLevelInfo(ScoreBoard.getScore(userId)).level
-		return getPlayerStats(level, readRanks(value), value?.reachBonus ?? 0)
+		return getPlayerStats(level, readRanks(value), value?.reachBonus ?? 0, value?.perks ?? 0)
 	}
 
 
@@ -1158,7 +1470,7 @@ export namespace BubbleManager {
 		const entry = pendingCollect.get(key)
 		if (entry) {
 			pendingCollect.delete(key)
-			ScoreBoard.applyDelta(entry.userId, entry.ids.length)
+			awardXp(entry.userId, entry.ids.length)
 			countColors(entry.userId, entry.colors)
 		}
 
@@ -1167,6 +1479,8 @@ export namespace BubbleManager {
 		missingTransform.delete(key)
 		lastPulseAt.delete(key)
 		lastMortarAt.delete(key)
+		xpCarry.delete(key)
+		bonusCount.delete(key)
 	}
 
 

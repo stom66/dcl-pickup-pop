@@ -1,6 +1,6 @@
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
-import { createDefaultPlayerProgress, normalizePlayerProgress, PlayerProgressState, samePlayerProgress } from "src/shared/playerProgress"
+import { createAscendedProgress, createDefaultPlayerProgress, normalizePlayerProgress, PlayerProgressState, samePlayerProgress } from "src/shared/playerProgress"
 import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
 import { normalizeUserId } from "src/shared/utils/userId"
 
@@ -90,12 +90,17 @@ export namespace PlayerProgressManager {
 			ownsMortar        : state.ownsMortar,
 			mortarCooldownRank: state.mortarCooldownRank,
 			roombaSpeedRank   : state.roombaSpeedRank,
+			roombaLights      : state.roombaLights,
 			carried           : state.carried,
 			tankFill          : state.tankFill,
 			tanksLaunched     : state.tanksLaunched,
 			popsByColor       : state.popsByColor,
 			unlockedColors    : state.unlockedColors,
 			launchesByColor   : state.launchesByColor,
+			pipesOn           : state.pipesOn,
+			pipeHeld          : state.pipeHeld,
+			ascensions        : state.ascensions,
+			perks             : state.perks,
 		}, userId)
 		ScoreBoard.setScore(userId, state.score)
 	}
@@ -126,12 +131,17 @@ export namespace PlayerProgressManager {
 			ownsMortar        : stats.ownsMortar,
 			mortarCooldownRank: stats.mortarCooldownRank,
 			roombaSpeedRank   : stats.roombaSpeedRank,
+			roombaLights      : stats.roombaLights,
 			carried           : stats.carried,
 			tankFill          : stats.tankFill,
 			tanksLaunched     : stats.tanksLaunched,
 			popsByColor       : stats.popsByColor,
 			unlockedColors    : stats.unlockedColors,
 			launchesByColor   : stats.launchesByColor,
+			pipesOn           : stats.pipesOn,
+			pipeHeld          : stats.pipeHeld,
+			ascensions        : stats.ascensions,
+			perks             : stats.perks,
 		})
 	}
 
@@ -222,6 +232,45 @@ export namespace PlayerProgressManager {
 			if (samePlayerProgress(current, live)) return current
 			return live
 		})
+	}
+
+
+	// MARK: ascend
+	/**
+	 * Starts a new run for a player who ascends: writes the ascended
+	 * progress (`createAscendedProgress`) onto the live component and the
+	 * scoreboard, then saves it. The caller removes their Roombas first.
+	 * Returns false, changing nothing, when their progress is not loaded or
+	 * their entity is gone.
+	 */
+	export async function ascend(userId: string): Promise<boolean> {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session?.backed.isLoaded()) return false
+
+		const live = readLive(userId, [])
+		if (live === null) return false
+
+		publish(userId, createAscendedProgress(live))
+		await persist(userId, () => [])
+		return true
+	}
+
+
+	// MARK: reset
+	/**
+	 * Debug: puts a player back to a new player's progress, ascension and
+	 * all-time stats included, and saves it. The caller removes their
+	 * Roombas first. Returns false, changing nothing, when their progress
+	 * is not loaded or their entity is gone.
+	 */
+	export async function reset(userId: string): Promise<boolean> {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session?.backed.isLoaded()) return false
+		if (ComponentStore.getOrNull(PlayerBubbleStats, userId) === null) return false
+
+		publish(userId, createDefaultPlayerProgress())
+		await persist(userId, () => [])
+		return true
 	}
 
 

@@ -1,9 +1,11 @@
 import { MessageType, net } from "src/shared/net"
-import type { NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
+import type { NotifyAchievementUnlockedPayload, NotifySpecialPopCollectedPayload, NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
 import { clockSync } from "src/shared/utils/clockSync"
 
+import { AchievementToasts } from "src/client/achievementToasts"
 import { BubbleField } from "src/client/bubbles/bubbleField"
 import { Roombas } from "src/client/bubbles/roombas"
+import { SpecialPops } from "src/client/bubbles/specialPops"
 import { Tanks } from "src/client/bubbles/tanks"
 
 
@@ -25,6 +27,8 @@ export namespace ClientHandler {
 		net.onMessage(MessageType.NOTIFY_BUBBLES_TANK_LAUNCH, (data) => { handleNotifyBubblesTankLaunch(data) })
 		net.onMessage(MessageType.NOTIFY_ROOMBAS_COLLECT,  (data) => { handleNotifyRoombasCollect(data) })
 		net.onMessage(MessageType.NOTIFY_SERVER_TIME,      (data) => { handleNotifyServerTime(data) })
+		net.onMessage(MessageType.NOTIFY_ACHIEVEMENT_UNLOCKED, (data) => { handleNotifyAchievementUnlocked(data) })
+		net.onMessage(MessageType.NOTIFY_SPECIAL_POP_COLLECTED, (data) => { syncClock(data); SpecialPops.handleCollected(data) })
 	}
 
 
@@ -34,6 +38,13 @@ export namespace ClientHandler {
 	 */
 	function syncClock(data: { sentAt: number }): void {
 		clockSync.updateOffset(data.sentAt)
+	}
+
+
+	// MARK: handleNotifyAchievementUnlocked
+	function handleNotifyAchievementUnlocked(data: NotifyAchievementUnlockedPayload) {
+		syncClock(data)
+		AchievementToasts.handleUnlocked(data)
 	}
 
 

@@ -27,6 +27,8 @@ The skill wants a promise of 25 words or fewer: a role, a verb, a goal and one s
 ### 2. Return reason is implied, not stated
 Both pitches say "progress is saved", which the skill treats as a mechanism, not a reason. The real hooks already in the game are: the next colour part-way done ("2 of 3 orange tanks sent"), a half-full tank, and the next ability the pack can almost afford. Naming two of these as the reasons to return would lift this area without any new feature. A stronger hook would need a design choice, for example Roombas that keep collecting into the pack while the owner is away, or a daily weather event. Those are options, not recommendations.
 
+*Update 2026-12-15:* ascension (in V0) now gives long-term players a concrete reason to return: a perk to spend and a faster next run. It does not cover a new player's first return, so naming the near-term hooks above still helps.
+
 ### 3. Social play is thin
 Others' pickups and Roombas are visible, and one player's weather boost rains on everyone. Two issues:
 - **A cost from other players.** When someone further along is present, rain is split across more colours, so a red-only player gets fewer red pops (already an open question in `TODO_HUMANS.md`). A reviewer may read this as other players making your game worse. Worth deciding before submission.

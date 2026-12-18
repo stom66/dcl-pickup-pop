@@ -14,6 +14,8 @@ export const SharedBubbleField = engine.defineComponent(
 		spawnRate     : Schemas.Number,
 		maxBubbles    : Schemas.Int,
 		liveCount     : Schemas.Int,
+		/** Rain multiplier from players present and the best rain perk; see `getRainScale`. */
+		rateScale     : Schemas.Number,
 		totalSpawned  : Schemas.Int64,
 		totalCollected: Schemas.Int64,
 	}

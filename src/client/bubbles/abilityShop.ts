@@ -147,7 +147,7 @@ export namespace AbilityShop {
 
 		ClientMessaging.requestMortarUpgrade()
 		spendAt('mortar', cost)
-		Tanks.showHint(`Zoop cooldown is now ${seconds(getMortarCooldownMs(rank + 1))}`, OK_COLOR)
+		Tanks.showHint(`Zoop cooldown is now ${seconds(getMortarCooldownMs(rank + 1, BubbleField.getPerks(getPlayer()?.userId)))}`, OK_COLOR)
 	}
 
 
@@ -157,9 +157,9 @@ export namespace AbilityShop {
 		if (!BubbleField.localOwns('mortar')) return `ZOOP\n${getAbilityCost('mortar')} pops`
 
 		const rank = mortarRank()
-		const now  = seconds(getMortarCooldownMs(rank))
+		const now  = seconds(getMortarCooldownMs(rank, BubbleField.getPerks(getPlayer()?.userId)))
 		if (rank >= MS.MAX_COOLDOWN_RANK) return `ZOOP COOLDOWN\n${now}\nmaxed`
-		const next = seconds(getMortarCooldownMs(rank + 1))
+		const next = seconds(getMortarCooldownMs(rank + 1, BubbleField.getPerks(getPlayer()?.userId)))
 		return `ZOOP COOLDOWN\n${now} > ${next}\n${getMortarUpgradeCost(rank)} pops`
 	}
 

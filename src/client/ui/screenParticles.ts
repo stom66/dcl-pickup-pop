@@ -3,17 +3,19 @@ import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 import { easingFunctions } from '@stom66/dcl-ui-component-kit'
 
-import { POP_COLORS } from 'src/shared/bubbles'
+import { RAIN_COLORS } from 'src/shared/bubbles'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 
 
 // MARK: Vars
-const MAX_PARTICLES  = 64
+const MAX_PARTICLES  = 256
 /** Vertical field of view the projection assumes; the Explorer does not expose its own. */
 const CAMERA_FOV_DEG = 60
 const EDGE_MARGIN    = 0.03
-const POP_TINTS      = POP_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
+/** Sparks in one celebration burst. */
+const BURST_COUNT    = 64
+const POP_TINTS      = RAIN_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
 const SPARK_TINTS    = [Color4.fromHexString('#ffd257ff'), Color4.fromHexString('#fff4b0ff'), Color4.fromHexString('#7fd8ffff'), Color4.White()]
 
 
@@ -46,6 +48,8 @@ type Particle = {
 	/** A fixed end point, or null to follow `toWorld` on screen. */
 	to       : ScreenPoint | null
 	toWorld  : Vector3 | null
+	/** Follow the backpack icon, which the HUD moves. */
+	toPack   : boolean
 	/** Sideways bow of the path, in screen heights. */
 	bend     : number
 	/** Size at the end, as a share of `size`. */
@@ -56,61 +60,105 @@ type Particle = {
 
 /**
  * Short-lived on-screen particles, drawn by `ParticlesLayer`: celebration
- * sparks bursting from a point, and pops flying from the backpack bar to a
- * point in the world when pops are spent. Positions are fractions of the
- * screen, so they do not depend on the UI's virtual pixel size.
+ * sparks bursting from a point, pops streaming from a point into the
+ * backpack icon, and pops flying from the backpack bar to a point in the
+ * world when pops are spent. Positions are fractions of the screen, so
+ * they do not depend on the UI's virtual pixel size.
  */
 export namespace ScreenParticles {
 
 	const live: Particle[] = []
 	let nextId = 1
 	// Where the HUD draws the backpack bar; the HUD sets it each frame
-	let pack = { centerY: 0.92, halfWidth: 0.14 }
+	let pack = { centerY: 0.92, halfWidth: 0.14, iconX: 0.42 }
 
 
 	// MARK: setPackAnchor
 	/**
-	 * Tells the particles where the HUD's backpack bar is, in the HUD's
-	 * virtual pixels: its middle's height above the bottom of the screen,
-	 * its width, and the virtual canvas height.
+	 * Tells the particles where the HUD's backpack is, in the HUD's virtual
+	 * pixels: the bar's middle height above the bottom of the screen, the
+	 * row's width, the virtual canvas height, and the backpack icon's
+	 * centre measured from the left of that row.
 	 */
 	export function setPackAnchor(
 		bottomPx      : number,
 		widthPx       : number,
-		canvasHeightPx: number
+		canvasHeightPx: number,
+		iconCenterPx  : number
 	): void {
+		const canvasW = canvasHeightPx * getAspect()
 		pack = {
 			centerY  : 1 - bottomPx / canvasHeightPx,
-			halfWidth: (widthPx / 2) / (canvasHeightPx * getAspect()),
+			halfWidth: (widthPx / 2) / canvasW,
+			iconX    : 0.5 + (iconCenterPx - widthPx / 2) / canvasW,
 		}
 	}
 
 
 	// MARK: burst
 	/**
-	 * Celebration sparks flying out from `at` and fading.
+	 * Celebration sparks flying out from `at` and fading. With `rim` (in
+	 * screen heights) they start on a ring that far out, so they burst from
+	 * around something drawn at `at` rather than from behind it.
 	 */
 	export function burst(
 		at   : ScreenPoint,
-		count: number = 16
+		count: number = BURST_COUNT,
+		rim  : number = 0
 	): void {
 		const now    = Date.now()
 		const aspect = getAspect()
 
 		for (let i = 0; i < count; i++) {
 			const angle    = (i / count) * Math.PI * 2 + Math.random() * 0.4
-			const distance = 0.1 + Math.random() * 0.14
+			const distance = rim + 0.1 + Math.random() * 0.14
+			const start    = rim * (0.85 + Math.random() * 0.3)
 			add({
 				icon    : Math.random() < 0.6 ? 'star' : 'circle',
 				color   : SPARK_TINTS[i % SPARK_TINTS.length],
 				size    : 14 + Math.random() * 16,
 				startAt : now + Math.random() * 60,
 				duration: 520 + Math.random() * 280,
-				from    : at,
+				from    : { x: at.x + Math.cos(angle) * start / aspect, y: at.y + Math.sin(angle) * start },
 				to      : { x: at.x + Math.cos(angle) * distance / aspect, y: at.y + Math.sin(angle) * distance },
 				toWorld : null,
+				toPack  : false,
 				bend    : 0,
 				endScale: 0.4,
+				kind    : 'spark',
+			})
+		}
+	}
+
+
+	// MARK: confetti
+	/**
+	 * Confetti in the pop colours bursting from `at` and drifting down as it
+	 * fades. Pieces are squares and circles of mixed sizes.
+	 */
+	export function confetti(
+		at   : ScreenPoint,
+		count: number = BURST_COUNT
+	): void {
+		const now    = Date.now()
+		const aspect = getAspect()
+
+		for (let i = 0; i < count; i++) {
+			const angle    = Math.random() * Math.PI * 2
+			const distance = 0.08 + Math.random() * 0.16
+			add({
+				icon    : Math.random() < 0.6 ? 'square' : 'circle',
+				color   : POP_TINTS[i % POP_TINTS.length],
+				size    : 10 + Math.random() * 12,
+				startAt : now + Math.random() * 80,
+				duration: 800 + Math.random() * 500,
+				from    : at,
+				// Biased downward, so it reads as falling confetti rather than sparks
+				to      : { x: at.x + Math.cos(angle) * distance / aspect, y: at.y + Math.sin(angle) * distance * 0.7 + 0.06 + Math.random() * 0.06 },
+				toWorld : null,
+				toPack  : false,
+				bend    : (Math.random() * 2 - 1) * 0.05,
+				endScale: 0.6,
 				kind    : 'spark',
 			})
 		}
@@ -141,8 +189,45 @@ export namespace ScreenParticles {
 				from    : { x: 0.5 + (Math.random() * 2 - 1) * pack.halfWidth, y: pack.centerY },
 				to      : null,
 				toWorld : target,
+				toPack  : false,
 				bend    : (Math.random() * 2 - 1) * 0.18,
 				endScale: 0.35,
+				kind    : 'fly',
+			})
+		}
+	}
+
+
+	// MARK: streamToPack
+	/**
+	 * A guided stream of pops from `from` into the backpack icon. They share
+	 * one curved path and leave one after another, following the icon if the
+	 * HUD moves. `pops` only decides how many are drawn.
+	 */
+	export function streamToPack(
+		from : ScreenPoint,
+		color: Color4,
+		pops : number
+	): void {
+		if (pops <= 0) return
+
+		const now   = Date.now()
+		const count = Math.max(10, Math.min(36, Math.round(6 + Math.sqrt(pops) * 2)))
+		const bend  = (Math.random() < 0.5 ? -1 : 1) * 0.16
+
+		for (let i = 0; i < count; i++) {
+			add({
+				icon    : 'circle',
+				color,
+				size    : 11 + Math.random() * 7,
+				startAt : now + i * 42,
+				duration: 720 + Math.random() * 140,
+				from,
+				to      : null,
+				toWorld : null,
+				toPack  : true,
+				bend    : bend + (Math.random() * 2 - 1) * 0.025,
+				endScale: 0.4,
 				kind    : 'fly',
 			})
 		}
@@ -166,7 +251,9 @@ export namespace ScreenParticles {
 			}
 			if (t < 0) continue
 
-			const end = particle.to ?? (particle.toWorld ? worldToScreen(particle.toWorld) : null) ?? particle.from
+			const end = particle.toPack
+				? { x: pack.iconX, y: pack.centerY }
+				: particle.to ?? (particle.toWorld ? worldToScreen(particle.toWorld) : null) ?? particle.from
 			const point = particle.kind === 'spark'
 				? lerpPoint(particle.from, end, easingFunctions.easeOutCubic(t))
 				: bowPoint(particle.from, end, particle.bend, easingFunctions.easeInQuad(t))
@@ -238,7 +325,8 @@ export namespace ScreenParticles {
 
 
 	// MARK: getAspect
-	function getAspect(): number {
+	/** Screen width over height. */
+	export function getAspect(): number {
 		const canvas = UiCanvasInformation.getOrNull(engine.RootEntity)
 		return canvas && canvas.height > 0 ? canvas.width / canvas.height : 16 / 9
 	}

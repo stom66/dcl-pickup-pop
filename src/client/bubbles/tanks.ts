@@ -2,12 +2,12 @@ import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, GltfCont
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
+import { BubbleSettings as BS, POP_COLORS, WHITE_POP } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { getObjective, Objective } from 'src/shared/progression'
-import { getTankPosition, isNearTank, TankSettings as TS } from 'src/shared/tanks'
+import { getTankCapacity, getTankPosition, getTankRadius, getTankScale, isNearTank, isPipeOn, TankSettings as TS } from 'src/shared/tanks'
 import type { NotifyBubblesTankLaunchPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
@@ -20,6 +20,9 @@ import { ClientMessaging } from 'src/client/clientMessaging'
 
 
 type Tank = {
+	/** Outer and glass radius: each colour's pod is a little wider than the last. */
+	radius     : number
+	glassRadius: number
 	glass      : Entity
 	pad        : Entity
 	fill       : Entity
@@ -39,6 +42,17 @@ type Tank = {
 	drainStart : number
 	drainFrom  : number
 }
+
+
+/**
+ * Plays a bank that went up a converter pipe; returns false when the
+ * colour's pipe is off, so the pops fly straight into the tank.
+ */
+export type PipeBankHandler = (
+	color   : number,
+	banked  : number,
+	position: Vector3
+) => boolean
 
 
 export type TankBanner = {
@@ -104,6 +118,7 @@ export namespace Tanks {
 	let statsSeenAt  = 0
 	let introShown   = false
 	let didInit      = false
+	let pipeBank     : PipeBankHandler | null = null
 
 
 	// MARK: init
@@ -116,6 +131,16 @@ export namespace Tanks {
 
 		POP_COLORS.forEach((popColor, index) => tanks.push(createTank(index, Color4.fromHexString(`${popColor.hex}ff`))))
 		engine.addSystem(update, undefined, 'Tanks.update')
+	}
+
+
+	// MARK: setPipeBankHandler
+	/**
+	 * Lets the converter pipes play banks that go up them, without this
+	 * module importing theirs.
+	 */
+	export function setPipeBankHandler(handler: PipeBankHandler): void {
+		pipeBank = handler
 	}
 
 
@@ -164,7 +189,7 @@ export namespace Tanks {
 		const position = getTankPosition(data.color)
 
 		tank.flashUntil = Date.now() + FLASH_MS
-		BubbleField.launchFlights(data.color, position.x, BS.FLOOR_Y + TS.HEIGHT, position.z, tank.sky, LAUNCH_POPS, LAUNCH_SPREAD_MS, LAUNCH_FLIGHT_MS, isLocal, TS.RADIUS * 2)
+		BubbleField.launchFlights(data.color, position.x, BS.FLOOR_Y + TS.HEIGHT, position.z, tank.sky, LAUNCH_POPS, LAUNCH_SPREAD_MS, LAUNCH_FLIGHT_MS, isLocal, tank.radius * 2)
 
 		if (isLocal) {
 			// The full column rises up the pipe and away; the fill then starts over
@@ -191,10 +216,13 @@ export namespace Tanks {
 		const range = BubbleField.getLocalStats().depositRange
 		if (range !== appliedRange) applyRange(range)
 
+		const stats   = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
+		const pipesOn = stats?.pipesOn ?? 0
+
 		tanks.forEach((tank, index) => {
 			updateLock(tank, index >= unlocked)
-			updateFill(tank, tank.locked ? 0 : fill[index] / TS.CAPACITY, dt, now)
-			updateLabel(tank, index, fill[index])
+			updateFill(tank, tank.locked ? 0 : fill[index] / getTankCapacity(index), dt, now)
+			updateLabel(tank, index, fill[index], isPipeOn(pipesOn, index, unlocked))
 			updateUnlockBar(tank, index, unlocked, objective)
 			updateFlash(tank, now)
 		})
@@ -240,13 +268,18 @@ export namespace Tanks {
 			}
 			return
 		}
-		if (unlocked <= seenUnlocked) return
+		// Ascending starts over from the first colour; its unlocks play again
+		if (unlocked < seenUnlocked) {
+			seenUnlocked = unlocked
+			return
+		}
+		if (unlocked === seenUnlocked) return
 
 		const color  = unlocked - 1
 		seenUnlocked = unlocked
 		tanks[color].flashUntil = Date.now() + FLASH_MS
 		showHint(`${POP_COLORS[color].name.toUpperCase()} UNLOCKED!   A NEW CLOUD HAS ARRIVED`, tanks[color].color, UNLOCK_BANNER_MS)
-		PopAudio.playDeposit()
+		PopAudio.playUnlock()
 		UnlockCamera.play(color)
 	}
 
@@ -266,8 +299,9 @@ export namespace Tanks {
 		if (!player || !userId) return
 
 		const carried = BubbleField.getCarried(userId)
+		const white   = carried[WHITE_POP] ?? 0
 		for (let color = 0; color < unlocked; color++) {
-			if ((carried[color] ?? 0) <= 0) continue
+			if ((carried[color] ?? 0) <= 0 && white <= 0) continue
 			if (now - bankAskedAt[color] < BANK_WAIT_MS) continue
 			if (!isNearTank(color, player.position.x, player.position.z, range)) continue
 
@@ -293,7 +327,7 @@ export namespace Tanks {
 			if (t < 1) {
 				const top       = TS.GLASS_BOTTOM + tank.drainFrom * GLASS_SPAN
 				const bottom    = TS.GLASS_BOTTOM + (top - TS.GLASS_BOTTOM) * t * t
-				const width     = TS.GLASS_RADIUS * 2 * FILL_INSET
+				const width     = tank.glassRadius * 2 * FILL_INSET
 				const transform = Transform.getMutable(tank.fill)
 				transform.position = Vector3.create(0, (top + bottom) / 2, 0)
 				transform.scale    = Vector3.create(width, Math.max(0.01, top - bottom), width)
@@ -308,7 +342,7 @@ export namespace Tanks {
 		tank.shown = Math.abs(target - next) < 0.0005 ? target : next
 
 		const height    = Math.max(0, tank.shown) * GLASS_SPAN
-		const width     = TS.GLASS_RADIUS * 2 * FILL_INSET
+		const width     = tank.glassRadius * 2 * FILL_INSET
 		const transform = Transform.getMutable(tank.fill)
 		transform.position = Vector3.create(0, TS.GLASS_BOTTOM + height / 2, 0)
 		transform.scale    = height > 0.01 ? Vector3.create(width, height, width) : Vector3.Zero()
@@ -317,12 +351,17 @@ export namespace Tanks {
 
 	// MARK: updateLabel
 	function updateLabel(
-		tank : Tank,
-		index: number,
-		fill : number
+		tank      : Tank,
+		index     : number,
+		fill      : number,
+		converting: boolean
 	): void {
 		const name = POP_COLORS[index].name.toUpperCase()
-		const text = tank.locked ? `${name}\nLOCKED` : `${name}\n${fill} / ${TS.CAPACITY}`
+		const text = tank.locked
+			? `${name}\nLOCKED`
+			: converting
+				? `${name}\nCONVERTING TO ${POP_COLORS[index + 1].name.toUpperCase()}`
+				: `${name}\n${fill} / ${getTankCapacity(index)}`
 		if (text === tank.labelText) return
 		tank.labelText = text
 		TextShape.getMutable(tank.label).text = text
@@ -380,7 +419,7 @@ export namespace Tanks {
 		tank.locked = locked
 		applyGlass(tank.glass, locked ? LOCKED_COLOR : tank.color, locked ? LOCKED_GLOW : GLASS_GLOW)
 		const pad = Transform.getMutable(tank.pad)
-		const d   = (TS.RADIUS + Math.max(0, appliedRange)) * 2
+		const d   = (tank.radius + Math.max(0, appliedRange)) * 2
 		pad.scale = locked ? Vector3.Zero() : Vector3.create(d, d, 1)
 	}
 
@@ -402,7 +441,8 @@ export namespace Tanks {
 	// MARK: detectDeposits
 	/**
 	 * When the local backpack count of a colour drops soon after the player
-	 * walked onto that tank, the server banked it: fly those pops in.
+	 * walked onto that tank, the server banked it: fly those pops in. White
+	 * pops go into the tank asked most recently.
 	 */
 	function detectDeposits(
 		userId: string | undefined,
@@ -416,11 +456,21 @@ export namespace Tanks {
 		const player = Transform.getOrNull(engine.PlayerEntity)
 		if (!player) return
 
-		for (let at = 0; at < carried.length; at++) {
-			const banked = before[at] - carried[at]
+		const white   = Math.max(0, before[WHITE_POP] - carried[WHITE_POP])
+		let whiteInto = -1
+		if (white > 0) {
+			for (let at = 0; at < POP_COLORS.length; at++) {
+				if (now - bankAskedAt[at] > BANK_WAIT_MS) continue
+				if (whiteInto === -1 || bankAskedAt[at] > bankAskedAt[whiteInto]) whiteInto = at
+			}
+		}
+
+		for (let at = 0; at < POP_COLORS.length; at++) {
+			const banked = before[at] - carried[at] + (at === whiteInto ? white : 0)
 			if (banked <= 0) continue
 			if (now - bankAskedAt[at] > BANK_WAIT_MS) continue
 			bankAskedAt[at] = 0
+			if (pipeBank !== null && pipeBank(at, banked, player.position)) continue
 			flyDeposit(at, banked, player.position)
 		}
 	}
@@ -432,10 +482,10 @@ export namespace Tanks {
 	 */
 	function applyRange(range: number): void {
 		appliedRange = range
-		const diameter = (TS.RADIUS + range) * 2
 
 		for (const tank of tanks) {
-			const pad = Transform.getMutable(tank.pad)
+			const diameter = (tank.radius + range) * 2
+			const pad      = Transform.getMutable(tank.pad)
 			if (pad.scale.z !== 0) pad.scale = Vector3.create(diameter, diameter, 1)
 		}
 	}
@@ -474,14 +524,17 @@ export namespace Tanks {
 		index: number,
 		color: Color4
 	): Tank {
-		const position = getTankPosition(index)
-		const root     = engine.addEntity()
+		const position    = getTankPosition(index)
+		const scale       = getTankScale(index)
+		const radius      = getTankRadius(index)
+		const glassRadius = TS.GLASS_RADIUS * scale
+		const root        = engine.addEntity()
 		Transform.create(root, { position: Vector3.create(position.x, BS.FLOOR_Y, position.z) })
 
 		// The pod: base, cap, and the pipe up through the ceiling and north
 		// off the edge of the factory. Its glass is the tinted cylinder below.
 		const frame = engine.addEntity()
-		Transform.create(frame, { parent: root, rotation: FRAME_ROTATION })
+		Transform.create(frame, { parent: root, rotation: FRAME_ROTATION, scale: Vector3.create(scale, 1, scale) })
 		GltfContainer.create(frame, { src: FRAME_SRC, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
 
 		// Invisible cylinder, solid to walk into. The pad around it banks on its own.
@@ -489,7 +542,7 @@ export namespace Tanks {
 		Transform.create(body, {
 			parent  : root,
 			position: Vector3.create(0, TS.HEIGHT / 2, 0),
-			scale   : Vector3.create(TS.RADIUS * 2, TS.HEIGHT, TS.RADIUS * 2),
+			scale   : Vector3.create(radius * 2, TS.HEIGHT, radius * 2),
 		})
 		MeshCollider.setCylinder(body, 0.5, 0.5, [ColliderLayer.CL_PHYSICS])
 
@@ -498,7 +551,7 @@ export namespace Tanks {
 		Transform.create(glass, {
 			parent  : root,
 			position: Vector3.create(0, TS.GLASS_BOTTOM + GLASS_SPAN / 2, 0),
-			scale   : Vector3.create(TS.GLASS_RADIUS * 2, GLASS_SPAN, TS.GLASS_RADIUS * 2),
+			scale   : Vector3.create(glassRadius * 2, GLASS_SPAN, glassRadius * 2),
 		})
 		MeshRenderer.setCylinder(glass, 0.5, 0.5)
 		applyGlass(glass, color, GLASS_GLOW)
@@ -529,7 +582,7 @@ export namespace Tanks {
 		// Name and fill count above the tank, pulled toward the middle of the
 		// hall (south) so the text never cuts into the glass or the pipe
 		const label = engine.addEntity()
-		Transform.create(label, { parent: root, position: Vector3.create(0, TS.HEIGHT + LABEL_HEIGHT, -LABEL_FORWARD) })
+		Transform.create(label, { parent: root, position: Vector3.create(0, TS.HEIGHT + LABEL_HEIGHT, -LABEL_FORWARD * scale) })
 		TextShape.create(label, {
 			text        : '',
 			fontSize    : 6,
@@ -543,7 +596,7 @@ export namespace Tanks {
 
 		// Unlock bar in front of the tank, hidden until it is the next to unlock
 		const barRoot = engine.addEntity()
-		Transform.create(barRoot, { parent: root, position: Vector3.create(0, BAR_HEIGHT, -BAR_FORWARD), scale: Vector3.Zero() })
+		Transform.create(barRoot, { parent: root, position: Vector3.create(0, BAR_HEIGHT, -BAR_FORWARD * scale), scale: Vector3.Zero() })
 		const barBack = engine.addEntity()
 		Transform.create(barBack, { parent: barRoot, scale: Vector3.create(BAR_WIDTH + 0.12, BAR_THICK, 0.06) })
 		MeshRenderer.setBox(barBack)
@@ -573,7 +626,7 @@ export namespace Tanks {
 		const sky = engine.addEntity()
 		Transform.create(sky, { position: Vector3.create(position.x, BS.FLOOR_Y + TS.PIPE_BEND - BS.ZOOM_TARGET_LIFT, position.z) })
 
-		return { glass, pad, fill, label, barFill, barRoot, barText, barShown: '-', mouth, sky, color, shown: 0, labelText: '', flashUntil: 0, flashing: false, locked: false, drainStart: 0, drainFrom: 0 }
+		return { radius, glassRadius, glass, pad, fill, label, barFill, barRoot, barText, barShown: '-', mouth, sky, color, shown: 0, labelText: '', flashUntil: 0, flashing: false, locked: false, drainStart: 0, drainFrom: 0 }
 	}
 
 

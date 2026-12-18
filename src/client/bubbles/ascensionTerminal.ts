@@ -1,0 +1,210 @@
+import { engine, InputAction, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Color4, Vector3 } from '@dcl/sdk/math'
+import { getPlayer } from '@dcl/sdk/players'
+
+import { AscensionSettings as AS, getPerkPoints, isAscensionUnlocked, isNearTerminal } from 'src/shared/ascension'
+import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
+import { ComponentStore } from 'src/shared/components/componentStore'
+import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
+
+import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { PopAudio } from 'src/client/bubbles/popAudio'
+import { ShopSigns } from 'src/client/bubbles/shopSigns'
+import { Tanks } from 'src/client/bubbles/tanks'
+import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
+import { ClientMessaging } from 'src/client/clientMessaging'
+
+
+export type AscensionView = {
+	ascensions: number
+	perks     : number
+	points    : number
+	unlocked  : boolean
+	launched  : number
+}
+
+
+// MARK: Vars
+const GOLD          = Color4.fromHexString('#ffd257ff')
+const LOCKED_COLOR  = Color4.fromHexString('#59616eff')
+const HINT_COLOR    = Color4.fromHexString('#ff4d4dff')
+const READY_GLOW    = 1.6
+const LOCKED_GLOW   = 0.15
+const SHOT_HOLD_MS  = 4500
+const BANNER_MS     = 7000
+const SETTLE_MS     = 4000
+const CLOSE_EXTRA   = 2
+// The wall heading over the terminal, matching the shop's other headings
+const SIGN_Y        = 5.6
+const SIGN_BACK     = 0.8
+const SIGN_WIDTH    = 5.4
+
+
+/**
+ * The Ascension terminal: a computer on the shop's north wall
+ * (`AscensionSettings`). It reads "unavailable until ascension unlocked"
+ * until the run has launched `UNLOCK_LAUNCHES` tanks of the last colour;
+ * the launch that unlocks it plays a shot of the terminal with a banner.
+ * Clicking it then opens the ascension panel (`ui.ascension.tsx`), which
+ * ascends and spends perk points. A player with points left to spend can
+ * open the panel even while it is locked, so the point from an ascension
+ * can be spent straight after. The panel closes when they walk away.
+ */
+export namespace AscensionTerminal {
+
+	let computer  : ShopComputer | null = null
+	let shownKey  = ''
+	let panelOpen = false
+	let seenReady : boolean | null = null
+	let statsSeen = 0
+	let didInit   = false
+
+
+	// MARK: init
+	/**
+	 * Builds the terminal and starts its system. Idempotent.
+	 */
+	export function init(): void {
+		if (didInit) return
+		didInit = true
+
+		computer = createShopComputer({ x: AS.TERMINAL_X, z: AS.TERMINAL_Z, yaw: AS.TERMINAL_YAW }, GOLD)
+		ShopSigns.createSign({ text: 'ASCENSION', x: AS.TERMINAL_X, y: SIGN_Y, z: AS.TERMINAL_Z + SIGN_BACK, yaw: 0, width: SIGN_WIDTH })
+		pointerEventsSystem.onPointerDown(
+			{
+				entity: computer.model,
+				opts  : {
+					button      : InputAction.IA_PRIMARY,
+					hoverText   : 'Ascension terminal',
+					maxDistance : AS.RANGE,
+					showFeedback: true,
+				},
+			},
+			use
+		)
+		engine.addSystem(update, undefined, 'AscensionTerminal.update')
+	}
+
+
+	// MARK: getView
+	/**
+	 * The local player's ascension state, for the panel.
+	 */
+	export function getView(): AscensionView {
+		const userId     = getPlayer()?.userId
+		const stats      = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
+		const ascensions = stats?.ascensions ?? 0
+		const perks      = stats?.perks ?? 0
+		const launches   = stats?.launchesByColor ?? []
+		return {
+			ascensions,
+			perks,
+			points  : getPerkPoints(ascensions, perks),
+			unlocked: isAscensionUnlocked(launches),
+			launched: launches[POP_COLORS.length - 1] ?? 0,
+		}
+	}
+
+
+	// MARK: isPanelOpen
+	/** True while the ascension panel is showing. */
+	export function isPanelOpen(): boolean {
+		return panelOpen
+	}
+
+
+	// MARK: closePanel
+	/** Hides the ascension panel. */
+	export function closePanel(): void {
+		panelOpen = false
+	}
+
+
+	// MARK: ascend
+	/** Asks the server to ascend the local player. */
+	export function ascend(): void {
+		if (!getView().unlocked) return
+		ClientMessaging.requestAscensionAscend()
+		PopAudio.playDeposit()
+		Tanks.showHint('ASCENDED!   CHOOSE YOUR PERK', GOLD, BANNER_MS)
+	}
+
+
+	// MARK: choosePerk
+	/** Asks the server to spend a perk point on perk `id`. */
+	export function choosePerk(id: number): void {
+		if (getView().points <= 0) return
+		ClientMessaging.requestAscensionPerk(id)
+		PopAudio.playDeposit()
+	}
+
+
+	// MARK: use
+	function use(): void {
+		const view = getView()
+		if (!view.unlocked && view.points <= 0) {
+			const name = POP_COLORS[POP_COLORS.length - 1].name.toLowerCase()
+			Tanks.showHint(`Unavailable until ascension unlocked: send ${AS.UNLOCK_LAUNCHES} ${name} tanks (${view.launched} / ${AS.UNLOCK_LAUNCHES})`, HINT_COLOR)
+			return
+		}
+		panelOpen = true
+	}
+
+
+	// MARK: update
+	function update(): void {
+		const view = getView()
+		updateLabel(view)
+		announceUnlock(view)
+
+		if (!panelOpen) return
+		const player = Transform.getOrNull(engine.PlayerEntity)
+		if (player && !isNearTerminal(player.position.x, player.position.z, CLOSE_EXTRA)) panelOpen = false
+	}
+
+
+	// MARK: updateLabel
+	/** The terminal's label and screen. Writes only on change. */
+	function updateLabel(view: AscensionView): void {
+		if (computer === null) return
+		const text = view.unlocked
+			? 'ASCENSION\nready'
+			: view.points > 0
+				? `ASCENSION\n${view.points} perk point${view.points === 1 ? '' : 's'} to spend`
+				: 'ASCENSION\nunavailable until\nascension unlocked'
+		if (text === shownKey) return
+		shownKey = text
+
+		TextShape.getMutable(computer.label).text      = text
+		TextShape.getMutable(computer.label).textColor = view.unlocked || view.points > 0 ? GOLD : LOCKED_COLOR
+		setComputerScreenColor(computer, view.unlocked || view.points > 0 ? GOLD : LOCKED_COLOR, view.unlocked ? READY_GLOW : LOCKED_GLOW)
+	}
+
+
+	// MARK: announceUnlock
+	/**
+	 * When a launch unlocks the terminal, plays a shot of it with a banner.
+	 * Saved progress that is already unlocked plays nothing.
+	 */
+	function announceUnlock(view: AscensionView): void {
+		const userId = getPlayer()?.userId
+		if (!userId || ComponentStore.getOrNull(PlayerBubbleStats, userId) === null) return
+		const now = Date.now()
+		if (statsSeen === 0) statsSeen = now
+		if (now - statsSeen < SETTLE_MS) return
+
+		if (seenReady === null || !view.unlocked) {
+			seenReady = view.unlocked
+			return
+		}
+		if (seenReady) return
+		seenReady = true
+
+		const from = Vector3.create(AS.TERMINAL_X - 4, BS.FLOOR_Y + 3, AS.TERMINAL_Z - 9)
+		const at   = Vector3.create(AS.TERMINAL_X, BS.FLOOR_Y + 1.6, AS.TERMINAL_Z)
+		UnlockCamera.playShot(from, at, SHOT_HOLD_MS, () => {
+			Tanks.showHint('ASCENSION UNLOCKED!   THE TERMINAL IN THE SHOP IS OPEN', GOLD, BANNER_MS)
+			PopAudio.playUnlock()
+		})
+	}
+}

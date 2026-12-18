@@ -84,7 +84,7 @@ export type PopColor = {
 
 /**
  * Pop colours, saturated and far apart in hue. `assets/gltf/pops/pop_<i>.gltf`
- * bakes the same list in order (regenerate with `scripts/gen-pop-mesh.js`).
+ * bakes the same list in order, then white (`RAIN_COLORS`; regenerate with `scripts/gen-pop-mesh.js`).
  */
 export const POP_COLORS: PopColor[] = [
 	{ name: 'Red',    hex: '#ff2626' },
@@ -94,6 +94,21 @@ export const POP_COLORS: PopColor[] = [
 	{ name: 'Blue',   hex: '#1f6bff' },
 	{ name: 'Purple', hex: '#b02cff' },
 ]
+
+
+/**
+ * Rainbow storm pops. They fall for everyone, whatever they have unlocked,
+ * and bank into any tank. Their index sits after the tank colours.
+ */
+export const WHITE_POP = POP_COLORS.length
+
+
+/** Every pop that can fall, by index: the tank colours, then white. */
+export const RAIN_COLORS: PopColor[] = [...POP_COLORS, { name: 'White', hex: '#ffffff' }]
+
+
+/** Backpack slots: one per tank colour, then white. */
+export const CARRY_SLOTS = RAIN_COLORS.length
 
 
 export type LevelInfo = {
@@ -193,7 +208,7 @@ export function clampZ(value: number): number {
 
 // MARK: packPosition
 /**
- * Packs a pop's ground position and its `POP_COLORS` index into one
+ * Packs a pop's ground position and its `RAIN_COLORS` index into one
  * integer for compact messages.
  */
 export function packPosition(
@@ -203,8 +218,21 @@ export function packPosition(
 ): number {
 	const xq = Math.round(clampX(x) * PACK_SCALE)
 	const zq = Math.round(clampZ(z) * PACK_SCALE)
-	const c  = Math.max(0, Math.min(POP_COLORS.length - 1, Math.floor(color)))
+	const c  = Math.max(0, Math.min(RAIN_COLORS.length - 1, Math.floor(color)))
 	return c * PACK_COLOR + xq * PACK_SHIFT + zq
+}
+
+
+// MARK: canCollectColor
+/**
+ * True when a player with `unlocked` colours sees and can pick up pops of
+ * `color`: an unlocked colour, or white.
+ */
+export function canCollectColor(
+	color   : number,
+	unlocked: number
+): boolean {
+	return color === WHITE_POP || color < unlocked
 }
 
 

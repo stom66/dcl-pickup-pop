@@ -4,13 +4,15 @@ import { BubbleSettings as BS, POP_COLORS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
-import { getRoombaCost, getRoombaRefund, getRoombaSpeed, RoombaSettings as RS } from "src/shared/gadgets"
+import { getRoombaCap, getRoombaCost, getRoombaRefund, getRoombaSpeed, RoombaSettings as RS } from "src/shared/gadgets"
+import { PlayerStatsEnum } from "src/shared/metrics/playerStats"
 import { getRoombaSpot, isNearShopSpot, ShopSettings } from "src/shared/shop"
-import { avoidTanks, getTankPosition, TankSettings } from "src/shared/tanks"
+import { avoidTanks, getTankPosition, getTankScale, TankSettings } from "src/shared/tanks"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
+import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 import { findPlayerPosition } from "src/server/utils/playerPosition"
 
 
@@ -89,7 +91,7 @@ export namespace RoombaManager {
 		}
 
 		const owned = ownedCount(userId)
-		if (owned >= RS.MAX_PER_PLAYER) {
+		if (owned >= getCap(userId)) {
 			console.log('RoombaManager: buy: rejected, already owns', owned, userId)
 			return
 		}
@@ -101,6 +103,7 @@ export namespace RoombaManager {
 		}
 
 		spawn(userId, color)
+		PlayerStatsTracker.increment(userId, PlayerStatsEnum.ROOMBAS_BOUGHT)
 		console.log('RoombaManager: buy:', userId, 'colour', color, 'now owns', owned + 1, 'paid', cost)
 	}
 
@@ -153,7 +156,15 @@ export namespace RoombaManager {
 
 		roombas.splice(index, 1)
 		dirty = true
+		PlayerStatsTracker.increment(userId, PlayerStatsEnum.ROOMBAS_SOLD)
 		console.log('RoombaManager: sell:', userId, 'colour', color, 'now owns', owned - 1, 'refunded', refund)
+	}
+
+
+	// MARK: getCap
+	/** Roombas a player may own at once, with their Roomba perks. */
+	function getCap(userId: string): number {
+		return getRoombaCap(ComponentStore.getOrNull(PlayerBubbleStats, userId)?.perks ?? 0)
 	}
 
 
@@ -185,7 +196,7 @@ export namespace RoombaManager {
 	// MARK: ensureOwned
 	/**
 	 * Spawns Roombas until the player has `counts[c]` of each colour, without
-	 * charging them, up to `MAX_PER_PLAYER` in all. Used to restore Roombas
+	 * charging them, up to the player's cap (`getRoombaCap`) in all. Used to restore Roombas
 	 * saved from a previous visit. No-ops when they already have them.
 	 */
 	export function ensureOwned(
@@ -195,9 +206,10 @@ export namespace RoombaManager {
 		const owned = ownedByColor(userId)
 		let total   = ownedCount(userId)
 		let added   = 0
+		const cap   = getCap(userId)
 		for (let color = 0; color < owned.length; color++) {
 			const target = Math.max(0, Math.floor(counts[color] ?? 0) || 0)
-			while (owned[color] < target && total < RS.MAX_PER_PLAYER) {
+			while (owned[color] < target && total < cap) {
 				spawn(userId, color)
 				owned[color] += 1
 				total        += 1
@@ -216,7 +228,7 @@ export namespace RoombaManager {
 	): void {
 		const tank = getTankPosition(color)
 		const x    = tank.x + (Math.random() - 0.5) * 2
-		const z    = tank.z - TankSettings.BASE_RADIUS - 1.5
+		const z    = tank.z - TankSettings.BASE_RADIUS * getTankScale(color) - 1.5
 		roombas.push({ id: nextId++, owner: userId, color, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0 })
 		dirty = true
 	}
@@ -224,7 +236,7 @@ export namespace RoombaManager {
 
 	// MARK: forgetPlayer
 	/**
-	 * Removes a departed player's Roombas.
+	 * Removes a player's Roombas, when they leave or ascend.
 	 */
 	export function forgetPlayer(userId: string): void {
 		const key = normalizeUserId(userId)
@@ -276,8 +288,8 @@ export namespace RoombaManager {
 		}
 
 		if (dist > 0.01) {
-			const rank   = ComponentStore.getOrNull(PlayerBubbleStats, roomba.owner)?.roombaSpeedRank ?? 0
-			const move   = Math.min(dist, getRoombaSpeed(rank) * step)
+			const stats  = ComponentStore.getOrNull(PlayerBubbleStats, roomba.owner)
+			const move   = Math.min(dist, getRoombaSpeed(stats?.roombaSpeedRank ?? 0, stats?.perks ?? 0) * step)
 			roomba.x    += (dx / dist) * move
 			roomba.z    += (dz / dist) * move
 			roomba.heading = Math.atan2(dx, dz)

@@ -1,22 +1,31 @@
 import { Color4 } from '@dcl/sdk/math'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { Column, FontAwesome, Layer, Row, Text, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
+import { Column, FontAwesome, Layer, Row, Text, ZoneType, alpha, getTheme, resolveTypographySize, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { clockSync } from 'src/shared/utils/clockSync'
-import { activeExtraUntil, getEffectiveSpawnRate, getRateWander, getWeatherKind, getWeatherLabel, WeatherKind } from 'src/shared/weather'
+import { activeExtraUntil, getEffectiveSpawnRate, getRateWander, getStormSpawnRate, getWeatherKind, getWeatherLabel, WeatherKind } from 'src/shared/weather'
 
 
 // MARK: Vars
-const ICON_W = 56
-const ICON_H = 44
-const SUN    = Color4.fromHexString('#ffd257ff')
-const WHITE  = Color4.fromHexString('#f4f7fbff')
-const GREY   = Color4.fromHexString('#9aa2aeff')
-const DARK   = Color4.fromHexString('#59616eff')
-const BOLT   = Color4.fromHexString('#ffe56aff')
+const ICON_W    = 56
+const ICON_H    = 44
+const NAME_PX   = 16
+const RATE_PX   = 12
+const COPY_MIN  = 188
+const PAD_Y     = 8
+const MARGIN    = 10
+const CLEARANCE = 12
+/** Share of the drawn font size one character takes. DynaPuff runs wide. */
+const GLYPH_EM  = 0.74
+const SUN       = Color4.fromHexString('#ffd257ff')
+const WHITE     = Color4.fromHexString('#f4f7fbff')
+const GREY      = Color4.fromHexString('#9aa2aeff')
+const DARK      = Color4.fromHexString('#59616eff')
+const BOLT      = Color4.fromHexString('#ffe56aff')
+const ARC       = [Color4.fromHexString('#ff4d6dff'), Color4.fromHexString('#ffd257ff'), Color4.fromHexString('#5ec8ffff')]
 
 
 // MARK: glyph
@@ -27,12 +36,13 @@ function glyph(
 	size : number,
 	left : number,
 	top  : number,
-	color: Color4
+	color: Color4,
+	scale: number,
 ): ReactEcs.JSX.Element {
 	return (
 		<UiEntity
 			key         = {key}
-			uiTransform = {{ positionType: 'absolute', position: { left, top } }}
+			uiTransform = {{ positionType: 'absolute', position: { left: left * scale, top: top * scale } }}
 		>
 			<FontAwesome icon={icon} fontSize={size} fontColor={color} />
 		</UiEntity>
@@ -41,31 +51,34 @@ function glyph(
 
 
 // MARK: weatherIcon
-/** The five skies: sun and cloud, one cloud, a dark cloud, several, or lightning. */
+/** The six skies: sun and cloud, one cloud, a dark cloud, several, lightning, or a rainbow storm. */
 function weatherIcon(kind: WeatherKind): ReactEcs.JSX.Element {
+	const scale = drawnScale()
 	let parts: ReactEcs.JSX.Element[]
 	if (kind === 'sun') {
 		parts = [
-			glyph('weather-sun', 'sun', 26, 22, 0, SUN),
-			glyph('weather-sun-cloud', 'cloud', 30, 4, 12, WHITE),
+			glyph('weather-sun', 'sun', 26, 22, 0, SUN, scale),
+			glyph('weather-sun-cloud', 'cloud', 30, 4, 12, WHITE, scale),
 		]
 	} else if (kind === 'cloud') {
-		parts = [glyph('weather-cloud', 'cloud', 36, 10, 4, WHITE)]
+		parts = [glyph('weather-cloud', 'cloud', 36, 10, 4, WHITE, scale)]
 	} else if (kind === 'dark') {
-		parts = [glyph('weather-dark', 'cloud', 36, 10, 4, GREY)]
+		parts = [glyph('weather-dark', 'cloud', 36, 10, 4, GREY, scale)]
 	} else if (kind === 'darks') {
 		parts = [
-			glyph('weather-darks-back', 'cloud', 28, 22, 0, DARK),
-			glyph('weather-darks-front', 'cloud', 32, 4, 12, GREY),
+			glyph('weather-darks-back', 'cloud', 28, 22, 0, DARK, scale),
+			glyph('weather-darks-front', 'cloud', 32, 4, 12, GREY, scale),
 		]
+	} else if (kind === 'storm') {
+		parts = [glyph('weather-storm', 'cloud-bolt', 38, 9, 3, BOLT, scale)]
 	} else {
-		parts = [glyph('weather-storm', 'cloud-bolt', 38, 9, 3, BOLT)]
+		parts = ARC.map((color, index) => glyph(`weather-rainbow-${index}`, 'rainbow', 34, 8 + index * 2, 2 + index * 3, color, scale))
 	}
 
 	return (
 		<UiEntity
 			key         = {`weather-icon-${kind}`}
-			uiTransform = {{ width: ICON_W, height: ICON_H }}
+			uiTransform = {{ width: ICON_W * scale, height: ICON_H * scale }}
 		>
 			{parts}
 		</UiEntity>
@@ -78,6 +91,44 @@ function formatRate(rate: number): string {
 	const rounded = Math.round(rate * 10) / 10
 	const text    = Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1)
 	return `${text}/s`
+}
+
+
+// MARK: drawnScale
+/** How much bigger kit text draws than the design size, from the screen-width bonus. */
+function drawnScale(): number {
+	const base = resolveTypographySize(36)
+	if (base <= 0) return 1
+	return scaleThemeFontSize(36) / base
+}
+
+
+// MARK: lineBox
+/** Height of one line of kit text, tall enough that the next line does not overlap it. */
+function lineBox(fontPx: number): number {
+	return Math.ceil(scaleThemeFontSize(fontPx) * 1.3)
+}
+
+
+// MARK: textWidth
+/** Width a nowrap line needs, from its character count and the drawn font size. */
+function textWidth(
+	text  : string,
+	fontPx: number,
+): number {
+	return Math.ceil(Math.max(1, text.length) * scaleThemeFontSize(fontPx) * GLYPH_EM)
+}
+
+
+// MARK: weatherClearance
+/**
+ * Pixels from the top of the zone down to just under the weather pill, so
+ * the boost chips clear it.
+ */
+export function weatherClearance(): number {
+	const lines = lineBox(NAME_PX) + lineBox(RATE_PX)
+	const pill  = Math.max(ICON_H * drawnScale(), lines) + PAD_Y * 2
+	return MARGIN + pill + CLEARANCE
 }
 
 
@@ -103,25 +154,39 @@ export class WeatherLayer extends Layer {
 		const extras    = activeExtraUntil(sky?.extraUntil, now)
 		const boostLeft = Math.max(0, Number(sky?.boostUntil ?? 0) - now)
 		const burstLeft = Math.max(0, Number(sky?.burstUntil ?? 0) - now)
-		const rate      = getEffectiveSpawnRate(base, extras.length, boostLeft > 0, getRateWander(now), burstLeft > 0)
-		const kind      = getWeatherKind(rate)
+		const stormLeft = Math.max(0, Number(sky?.stormUntil ?? 0) - now)
+		const rate      = (stormLeft > 0
+			? getStormSpawnRate(boostLeft > 0, burstLeft > 0)
+			: getEffectiveSpawnRate(base, extras.length, boostLeft > 0, getRateWander(now), burstLeft > 0)) * (field?.rateScale || 1)
+		const kind      = stormLeft > 0 ? 'rainbow' : getWeatherKind(rate)
 
 		const detail = [formatRate(rate)]
+		if (stormLeft > 0) detail.push(`white ${Math.ceil(stormLeft / 1000)}s`)
 		if (burstLeft > 0) detail.push(`burst ${Math.ceil(burstLeft / 1000)}s`)
 		if (boostLeft > 0) detail.push(`2x ${Math.ceil(boostLeft / 1000)}s`)
 		if (extras.length === 1) detail.push('+1 cloud')
 		else if (extras.length > 1) detail.push(`+${extras.length} clouds`)
+
+		const name     = getWeatherLabel(kind)
+		const rateText = detail.join('   ')
+		const nameH    = lineBox(NAME_PX)
+		const rateH    = lineBox(RATE_PX)
+		const copyW    = Math.max(COPY_MIN, textWidth(name, NAME_PX), textWidth(rateText, RATE_PX))
+		const copyH    = nameH + rateH
+		const scale    = drawnScale()
+		const pillH    = Math.max(ICON_H * scale, copyH) + PAD_Y * 2
+		const pillW    = 14 + ICON_W * scale + 10 + copyW + 18
 
 		return [
 			<Row
 				key          = "weather-root"
 				spacing      = {10}
 				uiTransform  = {{
-					width        : 'auto',
-					height       : 58,
-					padding      : { left: 14, right: 18, top: 6, bottom: 6 },
-					margin       : { top: 10 },
-					borderRadius : 29,
+					width        : pillW,
+					height       : pillH,
+					padding      : { left: 14, right: 18, top: PAD_Y, bottom: PAD_Y },
+					margin       : { top: MARGIN },
+					borderRadius : pillH / 2,
 					pointerFilter: 'none',
 				}}
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.82) }}
@@ -130,23 +195,25 @@ export class WeatherLayer extends Layer {
 				<Column
 					key         = "weather-copy"
 					spacing     = {0}
-					uiTransform = {{ width: 168, height: 44, justifyContent: 'center' }}
+					uiTransform = {{ width: copyW, height: copyH, justifyContent: 'center' }}
 				>
 					<Text
 						key         = "weather-name"
-						uiTransform = {{ height: 22, minHeight: 0 }}
-						value       = {getWeatherLabel(kind)}
-						fontSize    = {16}
+						uiTransform = {{ width: copyW, height: nameH, minHeight: nameH }}
+						value       = {name}
+						fontSize    = {NAME_PX}
 						fontColor   = {theme.colors.light}
 						textAlign   = "middle-left"
+						textWrap    = "nowrap"
 					/>
 					<Text
 						key         = "weather-rate"
-						uiTransform = {{ height: 18, minHeight: 0 }}
-						value       = {detail.join('   ')}
-						fontSize    = {12}
+						uiTransform = {{ width: copyW, height: rateH, minHeight: rateH }}
+						value       = {rateText}
+						fontSize    = {RATE_PX}
 						fontColor   = {theme.colors.tertiary}
 						textAlign   = "middle-left"
+						textWrap    = "nowrap"
 					/>
 				</Column>
 			</Row>,

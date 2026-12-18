@@ -3,11 +3,12 @@ import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs from '@dcl/sdk/react-ecs'
 import { Column, FontAwesome, Layer, ProgressBar, Row, Text, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
 
+import { AscensionSettings } from 'src/shared/ascension'
 import { POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { getObjective, Objective } from 'src/shared/progression'
-import { TankSettings } from 'src/shared/tanks'
+import { getTankCapacity } from 'src/shared/tanks'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 
@@ -100,10 +101,16 @@ function barRow(
 
 
 // MARK: objectiveBody
-/** Title, how-to line and progress bars for the current objective. */
+/**
+ * Title, how-to line and progress bars for the current objective. With
+ * every colour unlocked, the objective is ascension: send `UNLOCK_LAUNCHES`
+ * tanks of the last colour (`lastLaunches` so far), then use the terminal.
+ */
 function objectiveBody(
-	objective: Objective,
-	tankFill : number
+	objective   : Objective,
+	tankFill    : number,
+	lastLaunches: number,
+	lastFill    : number
 ): { title: string, hint: string, color: Color4, bars: ReactEcs.JSX.Element[] } {
 	if (objective.kind === 'launch') {
 		const name  = POP_COLORS[objective.color].name
@@ -115,16 +122,31 @@ function objectiveBody(
 			color,
 			bars : [
 				barRow('objectives-tanks', 'Tanks sent', objective.launched, objective.needed, color),
-				barRow('objectives-fill', 'This tank', tankFill, TankSettings.CAPACITY, alpha(color, 0.7)),
+				barRow('objectives-fill', 'This tank', tankFill, getTankCapacity(objective.color), alpha(color, 0.7)),
 			],
 		}
 	}
 
+	const last   = POP_COLORS.length - 1
+	const color  = popColor(last)
+	const needed = AscensionSettings.UNLOCK_LAUNCHES
+	if (lastLaunches >= needed) {
+		return {
+			title: 'Ascend',
+			hint : `The Ascension terminal beside the ${POP_COLORS[last].name.toLowerCase()} tank is open. Ascend to start again with a permanent perk`,
+			color,
+			bars : [],
+		}
+	}
+
 	return {
-		title: 'Every colour unlocked',
-		hint : 'Keep filling tanks for bonus XP',
-		color: getTheme().colors.light,
-		bars : [],
+		title: `Send ${needed} ${POP_COLORS[last].name} tanks`,
+		hint : `${needed} full ${POP_COLORS[last].name.toLowerCase()} tanks open the Ascension terminal`,
+		color,
+		bars : [
+			barRow('objectives-tanks', 'Tanks sent', lastLaunches, needed, color),
+			barRow('objectives-fill', 'This tank', lastFill, getTankCapacity(last), alpha(color, 0.7)),
+		],
 	}
 }
 
@@ -152,8 +174,10 @@ export class ObjectivesLayer extends Layer {
 			unlockedColors : unlocked,
 			launchesByColor: stats?.launchesByColor ?? [],
 		})
-		const fill = objective.kind === 'launch' ? BubbleField.getTankFill(userId)[objective.color] ?? 0 : 0
-		const body = objectiveBody(objective, fill)
+		const fills = BubbleField.getTankFill(userId)
+		const last  = POP_COLORS.length - 1
+		const fill  = objective.kind === 'launch' ? fills[objective.color] ?? 0 : 0
+		const body  = objectiveBody(objective, fill, stats?.launchesByColor?.[last] ?? 0, fills[last] ?? 0)
 
 		return [
 			<Column

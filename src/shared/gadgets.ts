@@ -1,3 +1,6 @@
+import { getAscensionBonuses, PerkStat } from 'src/shared/ascension'
+
+
 /**
  * Rules for the mortar ability and the Roomba shop, shared by both runtimes.
  *
@@ -5,7 +8,7 @@
  * landed pop in the blast flies back to the shooter, up to the free space in
  * their backpack. The server checks the cooldown, the range and the blast.
  *
- * Roombas: the shop has a computer per colour that sells Roombas of that
+ * Roombas: the shop's Roomba counter has a display Roomba per colour that sells Roombas of that
  * colour, for pops from the backpack, once the colour is unlocked. A new
  * Roomba starts beside its colour's tank.
  * The first costs `BASE_COST` and each one after costs double the last,
@@ -91,6 +94,9 @@ export const RoombaSettings = {
 	SPEED_STEP      : 0.4,
 	/** Price of the first speed rank; each one after costs double. */
 	SPEED_BASE_COST : 200,
+
+	/** Price of Roomba lights, bought once in the shop: a band round the base of every one of the player's Roombas, glowing in its pop colour. */
+	LIGHTS_COST     : 1600,
 } as const
 
 
@@ -119,11 +125,26 @@ export function getRoombaRefund(owned: number): number {
 
 // MARK: getRoombaSpeed
 /**
- * A Roomba's speed in metres per second for its owner's speed rank.
+ * A Roomba's speed in metres per second for its owner's speed rank,
+ * raised by their Roomba speed perk (`perks`, a perk mask).
  */
-export function getRoombaSpeed(rank: number): number {
+export function getRoombaSpeed(
+	rank : number,
+	perks: number = 0
+): number {
 	const steps = Math.max(0, Math.min(RoombaSettings.MAX_SPEED_RANK, Math.floor(rank) || 0))
-	return RoombaSettings.SPEED + steps * RoombaSettings.SPEED_STEP
+	const base  = RoombaSettings.SPEED + steps * RoombaSettings.SPEED_STEP
+	return base * (1 + getAscensionBonuses(perks)[PerkStat.ROOMBA_SPEED])
+}
+
+
+// MARK: getRoombaCap
+/**
+ * Roombas a player may own at once: `MAX_PER_PLAYER`, plus one for each
+ * Roomba perk in `perks` (a perk mask).
+ */
+export function getRoombaCap(perks: number = 0): number {
+	return RoombaSettings.MAX_PER_PLAYER + Math.floor(getAscensionBonuses(perks)[PerkStat.ROOMBA_CAP])
 }
 
 
@@ -140,11 +161,26 @@ export function getRoombaSpeedCost(rank: number): number {
 // MARK: getMortarCooldownMs
 /**
  * Mortar cooldown for a stand rank. Rank 0 is the base; each rank is
- * `COOLDOWN_STEP_MS` shorter, down to the rank cap.
+ * `COOLDOWN_STEP_MS` shorter, down to the rank cap. The Zoop cooldown
+ * perk in `perks` (a perk mask) shortens the result by its share.
  */
-export function getMortarCooldownMs(rank: number): number {
+export function getMortarCooldownMs(
+	rank : number,
+	perks: number = 0
+): number {
 	const steps = Math.max(0, Math.min(MortarSettings.MAX_COOLDOWN_RANK, Math.floor(rank) || 0))
-	return MortarSettings.COOLDOWN_MS - steps * MortarSettings.COOLDOWN_STEP_MS
+	const base  = MortarSettings.COOLDOWN_MS - steps * MortarSettings.COOLDOWN_STEP_MS
+	return Math.round(base * (1 - getAscensionBonuses(perks)[PerkStat.ZOOP_COOLDOWN]))
+}
+
+
+// MARK: getMortarBlastRadius
+/**
+ * Zoop blast radius in metres, raised by the Zoop radius perk in `perks`
+ * (a perk mask).
+ */
+export function getMortarBlastRadius(perks: number = 0): number {
+	return MortarSettings.BLAST_RADIUS * (1 + getAscensionBonuses(perks)[PerkStat.ZOOP_RADIUS])
 }
 
 

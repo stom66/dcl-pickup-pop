@@ -5,13 +5,16 @@ import { ClientData } from "src/shared/components/definitions/client.data"
 import { ServerData } from "src/shared/components/definitions/server.data"
 import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { SharedGameData, SharedScoreBoard } from "src/shared/components/definitions/shared.gameData"
-import { LeaderboardAllTime, LeaderboardWeekly } from "src/shared/components/definitions/shared.leaderboard"
+import { LeaderboardAllTime, LeaderboardAscensions, LeaderboardPops, LeaderboardWeekly } from "src/shared/components/definitions/shared.leaderboard"
+import { PlayerAchievements } from "src/shared/components/definitions/shared.playerAchievements"
+import { PlayerBoosts, PlayerRewards } from "src/shared/components/definitions/shared.playerRewards"
 import { PlayerActivity } from "src/shared/components/definitions/shared.playerActivity"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { PlayerIdentity } from "src/shared/components/definitions/shared.playerIdentity"
 import { PlayerPreferences } from "src/shared/components/definitions/shared.playerPreferences"
 import { PlayerStatsAllTime, PlayerStatsPerGame, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
+import { SharedSpecialPops } from "src/shared/components/definitions/shared.specialPops"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
 import { GameStatus } from "src/shared/enums"
 import { PlayerStatsEnum, PlayerStatsRecord } from "src/shared/metrics/playerStats"
@@ -165,6 +168,22 @@ export const registry: ComponentRegistration[] = [
 		}),
 	},
 	{
+		component  : LeaderboardPops,
+		mode       : 'synced',
+		entityGroup: MAIN_GROUP_ID,
+		defaults   : () => ({
+			rows: [],
+		}),
+	},
+	{
+		component  : LeaderboardAscensions,
+		mode       : 'synced',
+		entityGroup: MAIN_GROUP_ID,
+		defaults   : () => ({
+			rows: [],
+		}),
+	},
+	{
 		component  : SharedBubbleField,
 		mode       : 'synced',
 		entityGroup: MAIN_GROUP_ID,
@@ -173,6 +192,7 @@ export const registry: ComponentRegistration[] = [
 			spawnRate     : BubbleSettings.DEFAULT_SPAWN_RATE,
 			maxBubbles    : BubbleSettings.DEFAULT_MAX_BUBBLES,
 			liveCount     : 0,
+			rateScale     : 1,
 			totalSpawned  : 0,
 			totalCollected: 0,
 		}),
@@ -186,6 +206,14 @@ export const registry: ComponentRegistration[] = [
 		}),
 	},
 	{
+		component  : SharedSpecialPops,
+		mode       : 'synced',
+		entityGroup: MAIN_GROUP_ID,
+		defaults   : () => ({
+			pops: [],
+		}),
+	},
+	{
 		component  : SharedWeather,
 		mode       : 'synced',
 		entityGroup: MAIN_GROUP_ID,
@@ -194,6 +222,7 @@ export const registry: ComponentRegistration[] = [
 			cooldownUntil: 0,
 			extraUntil   : [],
 			burstUntil   : 0,
+			stormUntil   : 0,
 		}),
 	},
 	{
@@ -239,6 +268,7 @@ export const registry: ComponentRegistration[] = [
 			ownsMortar        : false,
 			mortarCooldownRank: 0,
 			roombaSpeedRank   : 0,
+			roombaLights      : false,
 			popsByColor       : [],
 			carried           : [],
 			tankFill          : [],
@@ -252,6 +282,33 @@ export const registry: ComponentRegistration[] = [
 		mode       : 'synced',
 		entityGroup: PLAYERS_GROUP_ID,
 		defaults   : () => createDefaultPlayerPreferences(),
+	},
+	{
+		component  : PlayerAchievements,
+		mode       : 'synced',
+		entityGroup: PLAYERS_GROUP_ID,
+		defaults   : () => ({
+			ids       : [],
+			unlockedAt: [],
+		}),
+	},
+	{
+		component  : PlayerRewards,
+		mode       : 'synced',
+		entityGroup: PLAYERS_GROUP_ID,
+		defaults   : () => ({
+			pending   : [],
+			nextGiftAt: 0,
+		}),
+	},
+	{
+		component  : PlayerBoosts,
+		mode       : 'synced',
+		entityGroup: PLAYERS_GROUP_ID,
+		defaults   : () => ({
+			xpUntil  : 0,
+			popsUntil: 0,
+		}),
 	},
 	{
 		component  : PlayerStatsPerGame,

@@ -6,7 +6,8 @@
 
 - A cosy, drop-in multiplayer collecting game inside a giant sci-fi factory in Decentraland.
 - Coloured clouds rain "pops" across the factory floor. Players vacuum them up, bank them in giant colour tanks, and launch full tanks up through the roof to unlock new colours.
-- V1 takes the basic V0 systems and makes them feel good: celebration feedback, refined UI, balanced progression, Roomba upgrades and clearer shop zones.
+- An incremental game with minor idle elements: it can support a degree of idle play: numbers always grow, and automation gradually takes over the collecting.
+- V1 takes the basic V0 systems and makes them feel good (celebration feedback, refined UI, balanced progression, Roomba upgrades and clearer shop zones) and deepens ascension.
 
 ## 2. Core Gameplay Loop
 
@@ -18,6 +19,7 @@ Unchanged from V0: **collect** pops, **bank** them in the matching tank, **launc
 - Collection reads at a glance: each pop visibly streams into the backpack bar.
 - Roombas become something players invest in and show off, with their own upgrades per colour.
 - The shop explains itself: each zone is obvious from the doorway.
+- Ascension has more to aim for: a fuller perk tree makes each run feel different, not just faster.
 
 ## 4. Game Systems
 
@@ -50,13 +52,19 @@ Fine-tuning of the HUD, upgrade cards, objective panel and menus from V0 playtes
 
 Rebalanced level curve, tank and backpack sizes, shop prices and colour unlock pace, based on V0 playtests.
 
-### 4.7 Prototype Features
+### 4.7 Ascension
+
+- V0's basic ascension (launch three purple tanks, reset, gain a perk) stays.
+- The tree grows to at least 20 perks across branches, such as XP, pickup range and bonus pops, rain rate, Roomba speed and cap, and ability cooldowns.
+- Run length and perk strength are balanced from V0 playtests, so each run is faster than the last without trivialising it.
+
+### 4.8 Prototype Features
 
 Features prototyped and switched off in V0 are refined and switched on.
 
 ## 5. User Interface
 
-V0's HUD, upgrade cards, objective panel and menus, refined, plus the Roomba station panel and on-screen celebration effects, built with the DCL UI component kit.
+V0's HUD, upgrade cards, objective panel and menus, refined, plus the Roomba station panel, a refined ascension perk tree and on-screen celebration effects, built with the DCL UI component kit.
 
 ## 6. Controls
 
@@ -78,8 +86,8 @@ As V0. New on-screen effects and pop streams have a cap and a distance cutoff so
 
 ### V1
 
-- **Scope:** celebration sounds and effects; pop streams to the backpack bar; the Roomba station panel; per-colour Roomba upgrades including emissive lights; real Roomba models; clearly delineated shop zones; UI refinement; progression balance; full set dressing; V0 prototype features switched on.
-- **Tests:** whether celebrations make milestones feel bigger without becoming noisy; whether players invest in Roomba upgrades; whether new players understand the shop zones unaided; and the balance of time to each colour unlock.
+- **Scope:** a fuller ascension perk tree and run balance; celebration sounds and effects; pop streams to the backpack bar; the Roomba station panel; per-colour Roomba upgrades including emissive lights; real Roomba models; clearly delineated shop zones; UI refinement; progression balance; full set dressing; V0 prototype features switched on.
+- **Tests:** whether celebrations make milestones feel bigger without becoming noisy; whether players invest in Roomba upgrades; whether new players understand the shop zones unaided; the balance of time to each colour unlock; and how quickly second and later runs go.
 
 ### Later (undecided)
 

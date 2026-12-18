@@ -5,7 +5,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import { BubbleSettings as BS, clampX, clampZ } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
-import { getMortarCooldownMs, MortarSettings as MS } from 'src/shared/gadgets'
+import { getMortarBlastRadius, getMortarCooldownMs, MortarSettings as MS } from 'src/shared/gadgets'
 import { timers } from 'src/shared/utils/timers'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -129,7 +129,7 @@ export namespace Mortar {
 	// MARK: pressedOnSecondaryTarget
 	/**
 	 * True when this frame's F press landed on an entity that uses F itself
-	 * (such as selling at a Roomba computer) within its reach, so the press
+	 * (such as selling at the Roomba counter) within its reach, so the press
 	 * belongs to that entity and does not aim the Zoop.
 	 */
 	function pressedOnSecondaryTarget(): boolean {
@@ -188,7 +188,7 @@ export namespace Mortar {
 		aimX = clampX(x)
 		aimZ = clampZ(z)
 
-		const diameter  = MS.BLAST_RADIUS * 2
+		const diameter  = getMortarBlastRadius(BubbleField.getPerks(getPlayer()?.userId)) * 2
 		const transform = Transform.getMutable(crosshair)
 		transform.position = Vector3.create(aimX, GROUND_Y, aimZ)
 		transform.scale    = Vector3.create(diameter, diameter, 1)
@@ -200,7 +200,7 @@ export namespace Mortar {
 	function cooldownMs(): number {
 		const userId = getPlayer()?.userId
 		const rank   = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0 : 0
-		return getMortarCooldownMs(rank)
+		return getMortarCooldownMs(rank, BubbleField.getPerks(userId))
 	}
 
 
@@ -258,8 +258,9 @@ export namespace Mortar {
 	): void {
 		if (blastEntity === null) return
 
-		const diameter = MS.BLAST_RADIUS * 2
-		const duration = (MS.BLAST_RADIUS / MS.BLAST_WAVE_SPEED) * 1000 + 150
+		const radius   = getMortarBlastRadius(BubbleField.getPerks(getPlayer()?.userId))
+		const diameter = radius * 2
+		const duration = (radius / MS.BLAST_WAVE_SPEED) * 1000 + 150
 
 		Transform.getMutable(blastEntity).position = Vector3.create(x, GROUND_Y + 0.01, z)
 		Tween.createOrReplace(blastEntity, {

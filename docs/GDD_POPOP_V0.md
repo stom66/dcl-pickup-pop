@@ -7,16 +7,18 @@
 - A cosy, drop-in multiplayer collecting game inside a giant sci-fi factory in Decentraland.
 - Coloured clouds rain "pops" across the factory floor. Players vacuum them up, bank them in giant colour tanks, and launch full tanks up through the roof.
 - Launches unlock new colours of rain, and pops buy abilities, helper Roombas and better weather.
+- An incremental game with minor idle elements: it can support a degree of idle play: numbers always grow, and Auto pulse and Roombas collect for you while you stand back.
 - V0 builds a basic, playable version of every feature, to test the complete loop with a pared-back factory and placeholder models.
 
 ## 2. Core Gameplay Loop
 
 - **Collect:** Run through the rain. Pops inside your pickup ring zip into your hip vacuum.
 - **Bank:** When your backpack is full, walk onto the matching colour's tank pad to empty it into the tank.
-- **Launch:** A full tank (500 pops) launches up its pipe and out through the roof for bonus XP.
+- **Launch:** A full tank (500 pops for red, doubling each colour up to 16,000 for purple) launches up its pipe and out through the roof for bonus XP.
 - **Level up:** Each level gives one upgrade point, spent on one of three offered upgrades.
 - **Spend:** Spend pops in the shop on abilities, Roombas and weather.
 - **Unlock:** Launching three tanks of your newest colour unlocks the next colour, which arrives as a new cloud from the ceiling vent.
+- **Ascend:** Launching three purple tanks unlocks the Ascension terminal. Ascending resets everything for a permanent ascension perk, and starts a faster run.
 
 ## 3. Player Experience
 
@@ -25,12 +27,13 @@
 - Short goals stacked on a long one: fill the pack, fill the tank, unlock the next colour, through six colours from red to purple.
 - Visible growth: a bigger ring, a bigger pack, faster legs and Roombas working for you.
 - Progress is saved, so returning players pick up where they left off.
+- Finishing is a beginning: each ascension makes the next run faster.
 
 ## 4. Game Systems
 
 ### 4.1 Rain and Clouds
 
-One cloud per unlocked colour drifts through the hall on a fixed path, raining pops that stay on the floor until collected. Each player sees and collects only the colours they have unlocked.
+One cloud per unlocked colour drifts through the hall on a fixed path, changing pace as it goes, and rains pops that stay on the floor until collected. The rain drifts heavier and lighter, and every few minutes a short rain burst pours down. Each player sees and collects only the colours they have unlocked.
 
 ### 4.2 Pickup
 
@@ -38,19 +41,19 @@ Each player has a pickup ring. Landed pops inside it hop up and zip into the pla
 
 ### 4.3 Levels and Upgrades
 
-Pops and tank launches give XP. Each level offers three upgrade cards: reach, speed, backpack size, deposit range, and pulse radius and cooldown once Auto pulse is owned.
+Pops and tank launches give XP. Each level offers three upgrade cards: reach, speed, backpack size, and pulse radius and cooldown once Auto pulse is owned.
 
 ### 4.4 Backpack and Tanks
 
-The backpack holds 50 pops at first and doubles with each Backpack upgrade. Six giant glass tanks, one per colour, stand along the north wall. Banking fills the tank's glass column; 500 pops launches it.
+The backpack holds 50 pops at first and doubles with each Backpack upgrade. Six giant glass tanks, one per colour, stand along the north wall. Banking fills the tank's glass column; red launches at 500 pops and each colour after holds twice as many.
 
 ### 4.5 Colour Progression
 
-Players start with red. Three launches of the newest colour unlock the next, with a short camera shot of the new cloud dropping out of the ceiling vent. A tank exchange in the shop trades three tanks of one colour for one of the next.
+Players start with red. Three launches of the newest colour unlock the next, with a short camera shot of the new cloud dropping out of the ceiling vent. Converter pipes between the tanks, switched on at their valves, send banked pops up to the next colour at 3 to 1, with leftovers kept in a small holding tank for the next bank.
 
 ### 4.6 The Shop
 
-A side room off the main hall. Every item is a computer on the wall, grouped under headings, with clear floor markings for each zone. Prices are paid in pops from the backpack.
+A side room off the main hall. Every item is a computer on the wall, grouped under headings, with clear floor markings for each zone. Prices are paid in pops from the backpack. Pop upgrades such as tank range are sold here too.
 
 ### 4.7 Abilities
 
@@ -58,11 +61,15 @@ A side room off the main hall. Every item is a computer on the wall, grouped und
 
 ### 4.8 Roombas
 
-Helper robots of one colour each, which collect their colour's pops and send them to their owner. Up to six per player, with a basic speed upgrade. Each shows its owner's face. Placeholder models in V0.
+Helper robots of one colour each, which collect their colour's pops and send them to their owner. Up to six per player, with a basic speed upgrade; they can be sold back for pops. Each shows its owner's face. Placeholder models in V0.
 
 ### 4.9 Weather
 
 A shared sky. Any player can buy a 30-second rain boost or an extra cloud for five minutes, and everyone in the hall benefits.
+
+### 4.10 Ascension
+
+Launching three purple tanks unlocks the Ascension terminal. Ascending resets all the player's progress and gives one ascension perk, spent in an ascension tree of permanent bonuses that unlock in order, such as more XP, a bigger pickup range, faster Roombas or heavier rain. A star badge over the player's name shows how many times they have ascended. V0 ships a basic version with a small starter tree.
 
 ## 5. User Interface
 
@@ -88,8 +95,8 @@ Decentraland SDK 7 with an authoritative multiplayer server, deployed to a Decen
 
 ### V0
 
-- **Scope:** basic versions of every system: rain and clouds; pickup; levels and upgrades; backpack and tanks; six-colour progression and tank exchange; the shop with marked zones; Auto pulse and Zoop; Roombas with a speed upgrade; shared weather; saved progress.
+- **Scope:** basic versions of every system, so the whole loop runs end to end: rain and clouds; pickup; levels and upgrades; backpack and tanks; six-colour progression with doubling tanks and converter pipes; the shop with marked zones; Auto pulse and Zoop; Roombas with a speed upgrade; shared weather; saved progress; ascension with a starter perk tree.
 - **Prototype features:** some V1 features may already be prototyped in the V0 build, but stay switched off until they are refined and working properly.
-- **Tests:** whether collecting feels satisfying minute to minute; whether the colour unlock pace keeps players going; whether new players find the tanks and shop; and performance with many pops on desktop and mobile.
+- **Tests:** whether collecting feels satisfying minute to minute; whether the colour unlock pace keeps players going; whether new players find the tanks and shop; whether players choose to ascend; and performance with many pops on desktop and mobile.
 
-UI polish, progression balancing, Roomba upgrades and final Roomba models, and celebration effects are V1.
+UI polish, progression balancing, Roomba upgrades and final Roomba models, fuller celebration effects and a fuller ascension perk tree are V1.

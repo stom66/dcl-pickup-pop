@@ -6,7 +6,7 @@ import { engine, Schemas } from "@dcl/sdk/ecs"
  * `reachBonus`, in metres added to the pickup circle's diameter. Only the
  * server writes it. Stats are computed from it on both sides: the server for
  * pickup and pulse checks, clients for rings, abilities and the UI.
- * Score, ranks, backpack, tank fill, unlocked colours and these tallies are saved per player
+ * Score, ranks, backpack, tank fill, unlocked colours, pipes, ascension and these tallies are saved per player
  * and restored on the next visit. `reachBonus` is not saved.
  */
 export const PlayerBubbleStats = engine.defineComponent(
@@ -26,6 +26,8 @@ export const PlayerBubbleStats = engine.defineComponent(
 		mortarCooldownRank: Schemas.Int,
 		/** Speed ranks bought in the shop, for all of this player's Roombas; see `RoombaSettings`. */
 		roombaSpeedRank   : Schemas.Int,
+		/** Roomba lights, bought once in the shop: every one of this player's Roombas glows and lights its surroundings. */
+		roombaLights      : Schemas.Boolean,
 		/** Pops in the backpack now, per `POP_COLORS` index. */
 		carried           : Schemas.Array(Schemas.Int),
 		/** Pops banked in each colour's tank toward its next launch. */
@@ -38,5 +40,13 @@ export const PlayerBubbleStats = engine.defineComponent(
 		unlockedColors    : Schemas.Int,
 		/** Full tanks held, per `POP_COLORS` index: launches, changed by trades at the tank exchange. */
 		launchesByColor   : Schemas.Array(Schemas.Int),
+		/** Converter pipes switched on, one bit per source colour; see `PipeSettings`. */
+		pipesOn           : Schemas.Int,
+		/** Pops waiting in each pipe's holding tank, by source colour (0 to `RATIO` - 1). */
+		pipeHeld          : Schemas.Array(Schemas.Int),
+		/** Times this player has ascended; one perk point each. Kept through ascension. */
+		ascensions        : Schemas.Int,
+		/** Ascension perks owned, one bit per `PERKS` id. Kept through ascension. */
+		perks             : Schemas.Int,
 	}
 )

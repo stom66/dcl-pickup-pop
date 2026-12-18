@@ -4,6 +4,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { ButtonText, Code, Column, H5, Header, Layer, PropsController, Row, Text, ZoneType, getTheme, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
+import { ACHIEVEMENTS } from 'src/shared/achievements'
 import { BubbleSettings } from 'src/shared/bubbles'
 import { ComponentManager } from 'src/shared/components/componentManager'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -21,6 +22,7 @@ import { clockSync } from 'src/shared/utils/clockSync'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { isSameUserId } from 'src/shared/utils/userId'
 
+import { AchievementToasts } from 'src/client/achievementToasts'
 import { BubbleField, DRAW_DISTANCE_PRESETS, POP_MESHES, PopMesh } from 'src/client/bubbles/bubbleField'
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { ClientMessaging } from 'src/client/clientMessaging'
@@ -66,6 +68,12 @@ const STRESS_WIDTH    = 280
 const STRESS_FPS_GOOD = 50
 const STRESS_FPS_OK   = 30
 const STRESS_ACCENT   = Color4.fromHexString('#7fd8ff')
+
+// Second click within this resets progress
+const RESET_CONFIRM_MS = 4000
+
+// When the reset button was armed by a first click; a second click before this resets
+let resetArmedUntil = 0
 
 
 // MARK: abbreviateUserId
@@ -334,6 +342,29 @@ function requestReachChange(delta: number): void {
 	const current = BubbleField.getReachBonus(getPlayer()?.userId)
 	const next    = delta === 0 ? 0 : Math.max(0, Math.min(UpgradeSettings.MAX_REACH_BONUS, current + delta))
 	ClientMessaging.requestBubblesReach(next)
+}
+
+
+// MARK: requestProgressReset
+/**
+ * The first click arms the reset; a second click within `RESET_CONFIRM_MS`
+ * resets all of the local player's progress.
+ */
+function requestProgressReset(): void {
+	touchClientData()
+	if (Date.now() >= resetArmedUntil) {
+		resetArmedUntil = Date.now() + RESET_CONFIRM_MS
+		return
+	}
+	resetArmedUntil = 0
+	ClientMessaging.requestPlayerProgressReset()
+}
+
+
+// MARK: requestAscensionUnlock
+function requestAscensionUnlock(): void {
+	touchClientData()
+	ClientMessaging.requestAscensionUnlock()
 }
 
 
@@ -636,6 +667,52 @@ export class DebugMenuPanelLayer extends Layer {
 	}
 
 
+	// MARK: ascensionRows
+	/**
+	 * Progress tools for the local player: unlock ascension (every colour
+	 * and three purple launches), and reset all progress to a new
+	 * player's, ascension included (two clicks). Admins only.
+	 */
+	private ascensionRows(): ReactEcs.JSX.Element[] {
+		const theme = getTheme()
+		const armed = Date.now() < resetArmedUntil
+
+		return [
+			menuSectionHeader('debug-header-ascension', 'PROGRESS AND ASCENSION'),
+			<Row key="debug-reset-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				<ButtonText
+					id        = "debug-progress-reset"
+					textLabel = {armed ? 'Click again to reset ALL progress' : 'Reset progress (new player)'}
+					cols      = {12}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => requestProgressReset()}
+				/>
+			</Row>,
+			<Row key="debug-ascension-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				<ButtonText
+					id        = "debug-ascension-unlock"
+					textLabel = "Unlock ascension (3 purple launches)"
+					cols      = {12}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => requestAscensionUnlock()}
+				/>
+			</Row>,
+			<Row key="debug-achievement-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				<ButtonText
+					id        = "debug-achievement-toast"
+					textLabel = "Preview an achievement toast"
+					cols      = {12}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => AchievementToasts.show(ACHIEVEMENTS[Math.floor(Math.random() * ACHIEVEMENTS.length)])}
+				/>
+			</Row>,
+		]
+	}
+
+
 	// MARK: body
 	protected body() {
 		if (!canUseDebug()) return []
@@ -661,6 +738,7 @@ export class DebugMenuPanelLayer extends Layer {
 				{...this.bubbleRows()}
 				{...this.renderRows()}
 				{...this.reachRows()}
+				{...this.ascensionRows()}
 				{menuSectionHeader('debug-header-admin', 'ADMIN: GAME STATE')}
 				{...this.gameStateRows()}
 				{menuSectionHeader('debug-header-score', `POPS (SCORE): ${score}`)}

@@ -1,6 +1,6 @@
 # Game Design Document - Popop
 
-> Working GDD. Rebuilt from the code and to-do notes on 2026-12-14, so every number here is the value in code today. The short pitch versions are [GDD_POPOP_V0.md](GDD_POPOP_V0.md) and [GDD_POPOP_V1.md](GDD_POPOP_V1.md). Technical detail lives in [PROJECT_STRUCTURE.md](template/PROJECT_STRUCTURE.md#bubble-rain-this-project); work lists are [TODO_HUMANS.md](TODO_HUMANS.md) and [TODO_AGENTS.md](TODO_AGENTS.md). Items marked *(guess)* were inferred from code and need confirming.
+> Working GDD. Rebuilt from the code and to-do notes on 2026-12-14 and updated on 2026-12-16. Numbers are the values in code today, except in sections marked *(planned)*, which are design notes not yet built. The short pitch versions are [GDD_POPOP_V0.md](GDD_POPOP_V0.md) and [GDD_POPOP_V1.md](GDD_POPOP_V1.md). Technical detail lives in [PROJECT_STRUCTURE.md](template/PROJECT_STRUCTURE.md#bubble-rain-this-project); work lists are [TODO_HUMANS.md](TODO_HUMANS.md) and [TODO_AGENTS.md](TODO_AGENTS.md). Items marked *(guess)* were inferred from code and need confirming.
 
 ## 1. High Concept
 
@@ -8,15 +8,17 @@
 - Coloured clouds drift through the hall raining "pops". Players vacuum them up, bank them in giant colour tanks, and launch full tanks up through the roof.
 - Every launch earns XP; levels buy upgrades; pops buy abilities, Roombas and weather from the shop. Launching enough tanks of a colour unlocks the next colour of rain.
 - Six colours to unlock: red, orange, yellow, green, blue and purple.
+- **Genre:** An incremental game with minor idle elements: it can support a degree of idle play. Every system makes numbers grow, and Auto pulse and Roombas collect for the player while they stand back.
+- **Ascension:** the end of the full loop. After launching three purple tanks, a player can reset their progress for a permanent perk (section 4.12).
 
 ## 2. Core Gameplay Loop
 
 - **Collect** - Walk or run through the rain. Pops that land inside your pickup ring hop up and zip into your hip vacuum. Each pop is 1 XP.
 - **Fill the backpack** - Pops go into your backpack (50 at first). A full pack stops pickups and shows BACKPACK FULL, with floor arrows to the tank.
 - **Bank** - Walk onto the pad of the matching colour's tank. Your pops fly into its glass column.
-- **Launch** - Every 500 pops banked launches the tank: the column drains up its pipe and out through the roof, for 400 bonus XP.
-- **Level up** - Each level gives one upgrade point; pick one of three offered upgrades (reach, speed, backpack, deposit range, and pulse upgrades once you own Auto pulse).
-- **Spend** - Spend backpack pops in the shop on abilities, Roombas, Roomba speed and weather.
+- **Launch** - Filling a tank (500 pops for red, doubling each colour) launches it: the column drains up its pipe and out through the roof, for 400 bonus XP.
+- **Level up** - Each level gives one upgrade point; pick one of three offered upgrades (reach, speed, backpack, and pulse upgrades once you own Auto pulse).
+- **Spend** - Spend backpack pops in the shop on abilities, Roombas, Roomba speed, tank range and weather.
 - **Unlock** - Launch three tanks of your newest colour to unlock the next. A new cloud of that colour drops out of the ceiling vent in a short camera shot.
 
 ---
@@ -26,7 +28,8 @@
 - Drop-in, drop-out play. There are no rounds or win states; the rain never stops. *(guess: the template's Lobby/Running match cycle is still present but the rain ignores it.)*
 - Satisfying, tactile collection: lots of small pickups, each with a hop-and-zip flight, a pop sound and a rising count.
 - Clear short goals stacked on a long one: fill the pack, fill the tank, unlock the next colour.
-- Numbers go up visibly: a bigger ring, faster legs, a bigger pack, Roombas working for you.
+- Numbers go up visibly: a bigger ring, faster legs, a bigger pack, Roombas working for you. As an incremental game, the player's own effort gradually gives way to automation (Auto pulse, Roombas), which supports a degree of idle play.
+- The rain has moods: it drifts heavier and lighter, clouds wander at different speeds, and sudden rain bursts reward whoever is in the hall.
 - Other players are part of the scenery: their rings, their pickups flying to them, their Roombas wearing their face. Weather bought by one player falls for everyone.
 
 ---
@@ -35,9 +38,10 @@
 
 ### 4.1 Pop Rain and Clouds
 
-- The hall is 128 x 64 m (8 x 4 parcels) with a side room (the shop) at the east end. Clouds float 9 m up and follow fixed paths that sweep most of the hall's length and stay clear of the tank row.
+- The hall is 128 x 64 m (8 x 4 parcels) with a side room (the shop) at the east end. Clouds float about 10 m up and follow fixed paths that sweep most of the hall's length and stay clear of the tank row. Each cloud changes pace every half-minute or so: it may stop, drift slowly, cruise or hurry.
 - One cloud per unlocked colour. The server rains every colour that any player present has unlocked; each player sees and collects only their own colours.
-- Base rain is 10 pops a second in total. Each extra colour adds half the base rate, shared between colours, so each colour gets fewer pops as more open up.
+- Base rain is 10 pops a second in total, drifting between 6 and 14 a second over 30-60 s swings. Each extra colour adds half the base rate, shared between colours, so each colour gets fewer pops as more open up.
+- **Rain bursts:** every 3 to 6 minutes, the rain pours at 2.5 times its rate for 15-25 s. A brand new player gets a burst within 90 s of joining.
 - Pops are tinted billboards (0.3 m) that fall for 1.4 s and stay on the floor until collected.
 
 ### 4.2 Pickup and the Hip Vacuum
@@ -54,18 +58,28 @@
 
 | Upgrade | Per rank | Max rank |
 |---|---|---|
-| Reach | +0.5 m ring diameter (from 2 m) | 20 |
+| Reach | +1 m ring diameter (from 2 m) | 20 |
 | Speed | +0.5 jog and run speed (from 8 and 10) | 12 |
 | Backpack | Doubles capacity (from 50) | 10 |
-| Deposit range | +1.5 m banking range (from 2.5 m) | 8 |
-| Pulse radius *(needs Auto pulse)* | +1 m (from 6 m) | 10 |
-| Pulse cooldown *(needs Auto pulse)* | -0.5 s (from 8 s) | 8 |
+| Pulse radius *(needs Auto pulse)* | +1.5 m (from 6 m) | 10 |
+| Pulse cooldown *(needs Auto pulse)* | -0.75 s (from 8 s) | 8 |
+
+- Picking a card plays an animation with on-screen particles.
+- **Tank range** is bought in the shop instead (section 4.7): +1.5 m banking range per rank from 2.5 m, 8 ranks, 100 pops doubling.
 
 ### 4.4 Backpack and Tanks
 
 - One giant glass pod per colour stands along the north wall, 20 m apart. Walking onto its pad within deposit range banks every carried pop of that colour.
-- A tank holds 500 pops. Filling it launches it: pops drain up the pipe and over the roof, the tank empties, and the player gets 400 XP and one full tank of that colour to their name.
+- Each colour's tank holds twice as many pops as the one before (table below). Filling it launches it: pops drain up the pipe and over the roof, the tank empties, and the player gets 400 XP and one full tank of that colour to their name.
 - Tank fill is per player. Each tank has a floating name, a fill label, and an unlock bar in front of the next locked tank.
+- **Doubling tank sizes (built, V0):** each colour's tank holds twice as many pops as the one before, and each pod is 10% wider than the one before (purple 1.5x red). Only the width grows, so heights, pipes and the roof exits stay the same:
+
+| Tank | Red | Orange | Yellow | Green | Blue | Purple |
+|---|---|---|---|---|---|---|
+| Pops to fill | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 16,000 |
+
+  - On its own this doubles the time between colour unlocks. Converter pipes (section 4.13) shorten it, because lower colours keep feeding the newest tank. Without pipes, the three launches per colour add up to 94,500 pops from red to the third purple launch.
+  - *(Open: does the 400 XP launch bonus scale with tank size?)*
 
 ### 4.5 Colour Progression
 
@@ -73,18 +87,23 @@
 - The third launch unlocks the next colour: a banner shows, the player's view cuts to a camera below the ceiling vent, and the new cloud drops out and drifts to its path over about 7 s while the player is frozen.
 - Unlocks are per player and saved.
 
-### 4.6 Tank Exchange
+### 4.6 Tank Exchange *(switched off)*
 
+- Switched off (`ExchangeSettings.ENABLED`): with doubling tank sizes, converter pipes (section 4.13) replace it. The code stays so it can return.
 - A wide screen on the shop's west wall shows the player's full tanks of each colour. Trading three tanks of one colour gives one tank of the next, and counts toward that colour's unlock.
 - Selling tanks for anything is undecided; only trades exist.
 
 ### 4.7 The Shop
 
-- The side room through the door at the east end of the hall, under a SHOP sign. Everything for sale is a small computer against a wall, with a glowing screen and a heading above it:
-  - **ABILITIES and UPGRADES** (left wall): Auto pulse, Zoop, and the Roomba speed upgrade.
-  - **ROOMBAS** (far wall): one computer per colour.
+- The side room through the door at the east end of the hall, under a SHOP & UPGRADES sign. Most things for sale are a small computer against a wall, with a glowing screen and a heading above it:
+  - **ABILITIES and UPGRADES** (left wall): Auto pulse, Zoop, the Roomba speed upgrade and Tank range.
+  - **ROOMBAS** (far end): a counter across the room with a podium per colour behind it. On each podium a display Roomba hovers, bobbing and slowly turning, over a glowing ring, with sparks rising in a shallow cone. Players buy (E) or sell (F) by clicking the display over the counter. A colour not yet unlocked shows its Roomba see-through, with a padlock floating in front.
   - **WEATHER** (right wall): Boost and Extra cloud.
-  - **Tank exchange** (west wall, by the door).
+  - **LIGHTS** (right wall, next to weather): Roomba lights (1,600 pops, once): every one of the player's Roombas gets a band round its base glowing in its pop colour (emissive only, no light sources).
+  - **ASCENSION** (left wall, the bay east of UPGRADES): the Ascension terminal (section 4.12).
+- Each wall's zone is marked on the floor: a softly lit, outlined area with its name (ABILITIES & UPGRADES, ASCENSION, ROOMBAS, WEATHER, LIGHTS).
+- When the shop opens for a player, the camera watches the doors slide open ("THE SHOP IS OPEN!"), then flies in through the doorway to the Roomba counter ("YOU CAN NOW BUY A ROOMBA!").
+- Unlocks (a colour, the shop, Roomba lights, Ascension) play a fanfare. A chosen level-up card rises to the middle of the screen, holds for a second, pulses once and bursts into confetti with a sparkle sound, then flies off the top.
 - All prices are paid in pops from the backpack, so bigger purchases also need Backpack ranks.
 
 ### 4.8 Abilities
@@ -97,7 +116,9 @@
 
 - Each Roomba has a colour and only collects pops of that colour, sending them to its owner's backpack while there is room. With a full pack it wanders.
 - Bought at that colour's computer once the colour is unlocked. The first costs 100 pops, and each one after doubles, whatever its colour, up to six in total.
+- Roombas can be sold back at their colour's computer (F) for half the price of the most recent one bought, which lowers the price of the next.
 - Each Roomba shows its owner's face on a billboard above its coloured lid.
+- Roombas work only while their owner is in the scene.
 - **Roomba speed** (built, in playtest): six ranks for all of a player's Roombas, from 200 pops doubling. Each rank adds 0.4 m/s (1.6 to 4 m/s) and a visible part: a stripe, a second stripe, a spoiler, an exhaust, twin exhausts, back wheels.
 - Roombas are placeholder cubes today.
 
@@ -112,14 +133,74 @@
 - Saved per player when they leave: XP, upgrade ranks, abilities, backpack, tank fill, tanks held, colours unlocked, Zoop and Roomba speed ranks, and Roombas per colour.
 - All-time stats (pops by colour, tanks launched) are tracked for the stats panel.
 
+### 4.12 Ascension *(built, V0)*
+
+- **Unlock:** the **Ascension terminal** is a computer in the shop. Until the player has launched three purple tanks in the current run it reads *unavailable until ascension unlocked*. The launch that unlocks it plays a camera shot of the terminal with an *Ascension unlocked* banner.
+- **Ascend:** at the terminal, the player can ascend (a second click confirms). Ascending reverts them to a new user: XP, levels, upgrades, backpack, tank fill, tanks held, colours, abilities, shop ranks, Roombas and pipes all reset. It keeps their perks, ascension count and all-time stats (pops by colour, tanks launched), and gives one perk point. Every further ascension needs three more purple launches.
+- **Spend:** the terminal opens the **ascension panel**: the count, the Ascend button, and the tree as connected icons. A perk can only be taken once a perk it connects from is owned. A player with a point to spend can open the panel while the terminal is locked, so the point from an ascension is spent straight after it.
+- **Badge:** each player's name tag gets a badge over their head, a star with the number of times they have ascended.
+- **Pops vs perks:** every ability and stat can be upgraded with pops during a run; the tree raises their **base values**, so each new run starts stronger.
+- **Length:** at least 20 ascension levels. One perk per ascension, so the proposed tree below takes 23 ascensions to complete.
+
+#### Tree *(built as proposed, for stom to refine)*
+
+One root perk, four branches that open from it, and a capstone. Each branch is a chain: each node needs the one before it. Every value comes from stom's list unless marked *(added)*.
+
+| # | Branch | Perk | Needs |
+|---|---|---|---|
+| 1 | Root | +5% XP | - |
+| 2 | Collector | +20% pickup range | 1 |
+| 3 | Collector | Every 10 pops picked up gives 1 extra | 2 |
+| 4 | Collector | +20% base backpack *(added)* | 3 |
+| 5 | Collector | Every 15 pops picked up gives 2 extra | 4 |
+| 6 | Collector | Every 5 pops picked up gives 1 extra | 5 |
+| 7 | Weather | +5% cloud rain rate | 1 |
+| 8 | Weather | +10% cloud rain rate | 7 |
+| 9 | Weather | +15% cloud rain rate | 8 |
+| 10 | Weather | +20% cloud rain rate | 9 |
+| 11 | Weather | +25% cloud rain rate | 10 |
+| 12 | Robotics | +20% Roomba speed | 1 |
+| 13 | Robotics | +40% Roomba speed | 12 |
+| 14 | Robotics | +1 Roomba cap *(added, from the earlier ascension notes)* | 13 |
+| 15 | Robotics | +60% Roomba speed | 14 |
+| 16 | Robotics | +80% Roomba speed | 15 |
+| 17 | Robotics | +1 Roomba cap *(added)* | 16 |
+| 18 | Robotics | +100% Roomba speed | 17 |
+| 19 | Abilities | -20% Auto pulse cooldown | 1 |
+| 20 | Abilities | -20% Zoop cooldown | 19 |
+| 21 | Abilities | +20% Auto pulse radius *(added)* | 20 |
+| 22 | Abilities | +20% Zoop blast radius *(added)* | 21 |
+| 23 | Capstone | +10% XP | 6, 11, 18 and 22 |
+
+Notes on the proposal:
+- Tiered perks replace each other rather than stack (+40% Roomba speed replaces +20%), so the numbers read as the total. *(Open: replace or stack.)*
+- The bonus-pop perks are ordered by strength: 1 per 10 is +10%, 2 per 15 is about +13%, and 1 per 5 is +20%. They also replace each other.
+- Roomba speed perks are 20, 40, 60, 80 and 100% (confirmed by stom).
+- Rain perks raise the shared rain, so the best rain perk among the players present counts.
+- The root and capstone are the two XP perks, so the first ascension always does the same thing and the last one is a reward for finishing every branch.
+- Players choose which branch to grow first, so two players at the same ascension count can have different builds.
+
+### 4.13 Converter Pipes *(built, V0)*
+
+- **What:** a pipe between each tank and the next colour up, at about 3.4 m, with a valve wheel on a post and a small clear **holding tank** in its middle. Five pipes in all.
+- **Control:** clicking a valve offers *Enable converter pipe* or *Disable converter pipe*. Each pipe is per player, and can only be enabled once the next colour is unlocked.
+- **First pipe:** unlocking the second colour plays a camera shot of the first valve, after the cloud shot, with a banner saying pops can now be converted by turning on the conversion pipe.
+- **Effect:** while a tank's pipe is on, pops banked into that tank do not stay there (and do not count toward its launches). They fly into the holding tank and on to the next tank up, 3 to 1. Banking 300 red pops with the red pipe on puts 100 pops into orange.
+- **Remainder:** pops that do not divide by 3 wait in the holding tank, shown one or two thirds full, and join the next bank. Turning the valve off returns them to the source tank. While a bank flows through, the holding tank shows full until the last pops pass, then shows what is left, so it never flickers.
+- **Chaining:** pipes chain. With every pipe on, red pops flow to orange, then orange pops, both banked and arriving, flow on to yellow, and so on, at 3 to 1 at each step. Everything a player banks ends up feeding the highest tank that has no pipe on.
+- **Why:** with doubling tank sizes, the climb to purple, and so to ascension, takes much longer, but pops of earlier colours stay useful instead of pointless.
+- **Signal:** an enabled pipe glows in the next colour, its valve wheel turns and lights up, pops fly along it, the label over the holding tank reads "CONVERTING TO ORANGE" with its fill, and so does the source tank's label.
+- The tank exchange is switched off (section 4.6), since with doubling sizes it beat the pipe's rate.
+
 ---
 
 ## 5. User Interface
 
-- **HUD:** level progress meter, stats line and backpack count; an ability hotbar with radial cooldowns (only owned abilities show); BACKPACK FULL warning; upgrade cards while points are unspent.
+- **HUD:** level progress meter, on-screen particles for upgrade picks, stats line and backpack count; an ability hotbar with radial cooldowns (only owned abilities show); BACKPACK FULL warning; upgrade cards while points are unspent.
 - **Objective panel:** the current colour goal ("launch 3 red tanks", with progress).
 - **Weather icon:** top of the screen.
-- **Menus** (top right): Stats (progress, properties and upgrade ranks), Settings (sound effects and music volume, particles, screen shake, reduce flashing, tutorial tips), and an admin-only Debug menu (rain rate, cap, clear, reach bonus, stress readout).
+- **Menus** (top right): Stats (progress, properties and upgrade ranks), Settings (sound effects and music volume, particles, screen shake, reduce flashing, tutorial tips), and an admin-only Debug menu (rain rate, cap, clear, reach bonus, unlock ascension, stress readout).
+- **Ascension panel:** opened at the Ascension terminal: ascension count, perk points, the Ascend button and the perk tree as connected icons. Name tags get a star badge with the player's ascension count.
 - **In world:** tank labels and unlock bars, shop wall headings, computer screens, floor chevrons for guidance, and announcement banners.
 - UI uses the DCL UI component kit and the Dynapuff font on desktop.
 
@@ -149,7 +230,7 @@ Biggest performance risk: thousands of pops on screen at once, especially on mob
 
 ### V0
 
-Basic, playable versions of every system above: rain and clouds, pickup, levels and upgrades, backpack and tanks, colour progression to purple, tank exchange, the shop, Auto pulse and Zoop, Roombas, weather and saves. Extra set dressing is pared back for performance and readability. Shop zones get clear floor markings. Some V1 features may be prototyped in the V0 build but stay switched off until they are refined.
+Basic, playable versions of every system above, so the whole loop runs end to end: rain and clouds, pickup, levels and upgrades, backpack and tanks with doubling sizes, colour progression to purple, converter pipes, the shop, Auto pulse and Zoop, Roombas, weather, saves, and ascension with a starter perk tree. Extra set dressing is pared back for performance and readability. Shop zones get clear floor markings. Some V1 features may be prototyped in the V0 build but stay switched off until they are refined.
 
 ### V1
 
@@ -158,6 +239,7 @@ Basic, playable versions of every system above: rain and clouds, pickup, levels 
 - **Roomba upgrades per colour:** red upgrades do not carry over to yellow. Mostly cosmetic upgrades, including an emissive light band in the Roomba's pop colour.
 - **Roomba models:** real models replacing the cubes, with variants for upgrade levels.
 - **Clearer shop zones:** each area, especially weather, obviously delineated and self-explaining.
+- **Ascension:** a fuller perk tree and balance of run length, from V0 playtests.
 - **UI refinement** and **progression balance** from V0 playtests.
 - Full set dressing back on.
 

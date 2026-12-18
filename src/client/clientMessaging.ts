@@ -3,10 +3,29 @@ import { AbilityId } from 'src/shared/gadgets'
 import { MessageType, net } from 'src/shared/net'
 import { PlayerPreferencesState } from 'src/shared/playerPreferences'
 import { UpgradeId } from 'src/shared/upgrades'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestPipesSetPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 
 export namespace ClientMessaging {
+
+	// MARK: requestRewardClaim
+	/**
+	 * Asks the server to grant one of the local player's pending rewards.
+	 */
+	export function requestRewardClaim(id: string): void {
+		console.log('ClientMessaging: requestRewardClaim:', id)
+		net.send(MessageType.REQUEST_REWARD_CLAIM, { id })
+	}
+
+
+	// MARK: requestSpecialPopCollect
+	/**
+	 * Tells the server the local player reached a golden or lucky pop.
+	 */
+	export function requestSpecialPopCollect(id: number): void {
+		net.send(MessageType.REQUEST_SPECIAL_POP_COLLECT, { id })
+	}
+
 
 	// MARK: requestBubblesClear
 	/**
@@ -83,6 +102,16 @@ export namespace ClientMessaging {
 	}
 
 
+	// MARK: requestRoombasLights
+	/**
+	 * Asks the server to buy Roomba lights.
+	 */
+	export function requestRoombasLights(): void {
+		console.log('ClientMessaging: requestRoombasLights')
+		net.send(MessageType.REQUEST_ROOMBAS_LIGHTS, {})
+	}
+
+
 	// MARK: requestMortarUpgrade
 	/**
 	 * Asks the server to buy the next mortar cooldown rank.
@@ -138,6 +167,64 @@ export namespace ClientMessaging {
 
 		const payload: RequestTanksTradePayload = { from }
 		net.send(MessageType.REQUEST_TANKS_TRADE, payload)
+	}
+
+
+	// MARK: requestPipesSet
+	/**
+	 * Asks the server to turn the local player's converter pipe from one
+	 * colour on or off.
+	 */
+	export function requestPipesSet(
+		color: number,
+		on   : boolean
+	): void {
+		console.log('ClientMessaging: requestPipesSet:', color, on)
+
+		const payload: RequestPipesSetPayload = { color, on }
+		net.send(MessageType.REQUEST_PIPES_SET, payload)
+	}
+
+
+	// MARK: requestAscensionAscend
+	/**
+	 * Asks the server to ascend the local player at the Ascension terminal.
+	 */
+	export function requestAscensionAscend(): void {
+		console.log('ClientMessaging: requestAscensionAscend')
+		net.send(MessageType.REQUEST_ASCENSION_ASCEND, {})
+	}
+
+
+	// MARK: requestAscensionPerk
+	/**
+	 * Asks the server to spend a perk point on one ascension perk.
+	 */
+	export function requestAscensionPerk(perk: number): void {
+		console.log('ClientMessaging: requestAscensionPerk:', perk)
+
+		const payload: RequestAscensionPerkPayload = { perk }
+		net.send(MessageType.REQUEST_ASCENSION_PERK, payload)
+	}
+
+
+	// MARK: requestPlayerProgressReset
+	/**
+	 * Debug: asks the server to reset all of the local player's progress.
+	 */
+	export function requestPlayerProgressReset(): void {
+		console.log('ClientMessaging: requestPlayerProgressReset')
+		net.send(MessageType.REQUEST_PLAYER_PROGRESS_RESET, {})
+	}
+
+
+	// MARK: requestAscensionUnlock
+	/**
+	 * Debug: asks the server to unlock ascension for the local player.
+	 */
+	export function requestAscensionUnlock(): void {
+		console.log('ClientMessaging: requestAscensionUnlock')
+		net.send(MessageType.REQUEST_ASCENSION_UNLOCK, {})
 	}
 
 

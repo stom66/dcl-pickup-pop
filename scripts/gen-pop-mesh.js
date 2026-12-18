@@ -1,6 +1,6 @@
 // Writes a low-poly icosphere (subdivision 1, 80 tris, diameter 1) as
 // assets/gltf/pops/pop.bin plus one pop_<i>.gltf per colour.
-// Colours must match POP_COLORS in src/shared/bubbles.ts, in order.
+// Colours must match RAIN_COLORS in src/shared/bubbles.ts, in order (white last).
 // Usage: node scripts/gen-pop-mesh.js assets/gltf/pops
 const fs   = require('fs')
 const path = require('path')
@@ -62,7 +62,7 @@ const idxBytes = Buffer.from(idx.buffer)
 const bin      = Buffer.concat([posBytes, nrmBytes, idxBytes])
 fs.writeFileSync(path.join(outDir, 'pop.bin'), bin)
 
-const colors   = ['#ff2626', '#ff6a00', '#fff23a', '#1fd93a', '#1f6bff', '#b02cff']
+const colors   = ['#ff2626', '#ff6a00', '#fff23a', '#1fd93a', '#1f6bff', '#b02cff', '#ffffff']
 const EMISSIVE = 0.15
 function hex(h) {
 	const n = parseInt(h.slice(1), 16)

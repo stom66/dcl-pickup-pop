@@ -1,3 +1,5 @@
+import { engine } from "@dcl/sdk/ecs"
+
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerStatsAllTime, PlayerStatsPerGame, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
 import { PlayerStatsEnum, PlayerStatsRecord } from "src/shared/metrics/playerStats"
@@ -14,21 +16,65 @@ type StatsSession = {
 	stored    : PlayerStatsRecord | undefined
 	earned    : PlayerStatsRecord
 	hasUnsaved: boolean
+	/** Changed since the components were last published. */
+	needsSync : boolean
 	backed    : PlayerBackedState<PlayerStatsRecord>
 }
 
 
 /**
  * Per-game, per-session, and all-time stats for players in the scene.
- * The synced components are the live values. Storage holds all-time stats
- * and is written at checkpoints by `PlayerSessionManager`, not on every increment.
+ * The synced components are the live values, published at most once per
+ * `PUBLISH_INTERVAL` so a stream of pickups does not resend them every
+ * tick. Storage holds all-time stats and is written at checkpoints by
+ * `PlayerSessionManager`, not on every increment.
  * Does not create or remove the player entity.
  */
 export namespace PlayerStatsTracker {
 
 	// MARK: Vars
-	const STORAGE_KEY = "playerStats"
-	const sessions    = new Map<string, StatsSession>()
+	const STORAGE_KEY      = "playerStats"
+	/** Seconds between publishes of changed stats to the synced components. */
+	const PUBLISH_INTERVAL = 1
+	const sessions         = new Map<string, StatsSession>()
+	let publishElapsed     = 0
+	let onPublished        : ((userId: string) => void) | null = null
+
+
+	// MARK: init
+	/**
+	 * Starts the system that publishes changed stats. Call once on the server.
+	 */
+	export function init(): void {
+		engine.addSystem(publishTick, undefined, 'PlayerStatsTracker.publishTick')
+	}
+
+
+	// MARK: setOnPublished
+	/**
+	 * Called after a player's changed stats are published, so achievements
+	 * can be checked against them without this module importing them.
+	 */
+	export function setOnPublished(listener: (userId: string) => void): void {
+		onPublished = listener
+	}
+
+
+	// MARK: publishTick
+	function publishTick(dt: number): void {
+		publishElapsed += dt
+		if (publishElapsed < PUBLISH_INTERVAL) return
+		publishElapsed = 0
+
+		for (const session of sessions.values()) {
+			if (!session.needsSync) continue
+			session.needsSync = false
+			publishGameStats(session)
+			publishSessionStats(session)
+			publishAllTimeStats(session)
+			onPublished?.(session.userId)
+		}
+	}
 
 
 	// MARK: createEmptyStats
@@ -95,6 +141,7 @@ export namespace PlayerStatsTracker {
 			stored    : undefined,
 			earned    : createEmptyStats(),
 			hasUnsaved: false,
+			needsSync : false,
 			backed    : new PlayerBackedState<PlayerStatsRecord>({
 				userId       : userId,
 				key          : STORAGE_KEY,
@@ -115,7 +162,8 @@ export namespace PlayerStatsTracker {
 	function rememberStored(session: StatsSession): void {
 		if (session.stored !== undefined || !session.backed.isLoaded()) return
 
-		session.stored = { ...session.backed.get() }
+		session.stored    = { ...session.backed.get() }
+		session.needsSync = true
 		publishAllTimeStats(session)
 	}
 
@@ -242,10 +290,35 @@ export namespace PlayerStatsTracker {
 		session.session[stat] += amount
 		session.earned[stat]  += amount
 		session.hasUnsaved     = true
+		session.needsSync      = true
+	}
 
-		publishGameStats(session)
-		publishSessionStats(session)
-		publishAllTimeStats(session)
+
+	// MARK: raiseTo
+	/**
+	 * Raises a "highest" stat (eg `HIGHEST_LEVEL`) to `value` when it is
+	 * higher than the all-time value. Does nothing until storage has been
+	 * read, so a slow load cannot double count.
+	 */
+	export function raiseTo(
+		userId: string,
+		stat  : PlayerStatsEnum,
+		value : number
+	): void {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session || session.stored === undefined) return
+
+		const current = allTimeOf(session)[stat]
+		if (value > current) increment(userId, stat, value - current)
+	}
+
+
+	// MARK: isLoaded
+	/**
+	 * True once the player's stored all-time stats have been read.
+	 */
+	export function isLoaded(userId: string): boolean {
+		return sessions.get(normalizeUserId(userId))?.stored !== undefined
 	}
 
 

@@ -1,3 +1,6 @@
+import { getAscensionBonuses, PerkStat } from 'src/shared/ascension'
+
+
 /**
  * Player stats and the upgrades that raise them. Each level-up gives one
  * upgrade point; the player spends it on one of three offered upgrades.
@@ -296,26 +299,33 @@ export function getOfferedUpgrades(
 // MARK: getPlayerStats
 /**
  * A player's properties from their upgrade ranks. `reachBonus` (debug) adds
- * metres to the pickup circle's diameter.
+ * metres to the pickup circle's diameter. Ascension perks (`perks`, a perk
+ * mask) raise pickup range, backpack and Auto pulse by their shares.
  */
 export function getPlayerStats(
 	level     : number,
 	ranks     : UpgradeRanks,
-	reachBonus: number = 0
+	reachBonus: number = 0,
+	perks     : number = 0
 ): PlayerStats {
 	const S     = UpgradeSettings
+	const P     = getAscensionBonuses(perks)
 	const bonus = Math.max(0, Math.min(S.MAX_REACH_BONUS, reachBonus || 0))
 	const speed = (ranks[UpgradeId.SPEED] ?? 0) * S.SPEED_PER_RANK
+	const reach = (S.BASE_PICKUP_DIAMETER + (ranks[UpgradeId.REACH] ?? 0) * S.REACH_PER_RANK) * (1 + P[PerkStat.PICKUP_RANGE])
+	const pulse = S.BASE_PULSE_RADIUS + (ranks[UpgradeId.PULSE_RADIUS] ?? 0) * S.PULSE_RADIUS_PER_RANK
+	const wait  = S.BASE_PULSE_COOLDOWN_MS - (ranks[UpgradeId.PULSE_COOLDOWN] ?? 0) * S.PULSE_COOLDOWN_PER_RANK
+	const pack  = S.BASE_BACKPACK * Math.pow(2, ranks[UpgradeId.BACKPACK] ?? 0)
 
 	return {
 		level,
-		reachBonus     : bonus,
-		pickupDiameter : S.BASE_PICKUP_DIAMETER + (ranks[UpgradeId.REACH] ?? 0) * S.REACH_PER_RANK + bonus,
-		jogSpeed       : S.BASE_JOG_SPEED + speed,
-		runSpeed       : S.BASE_RUN_SPEED + speed,
-		pulseRadius    : S.BASE_PULSE_RADIUS + (ranks[UpgradeId.PULSE_RADIUS] ?? 0) * S.PULSE_RADIUS_PER_RANK,
-		pulseCooldownMs: S.BASE_PULSE_COOLDOWN_MS - (ranks[UpgradeId.PULSE_COOLDOWN] ?? 0) * S.PULSE_COOLDOWN_PER_RANK,
-		backpackCapacity: S.BASE_BACKPACK * Math.pow(2, ranks[UpgradeId.BACKPACK] ?? 0),
+		reachBonus      : bonus,
+		pickupDiameter  : reach + bonus,
+		jogSpeed        : S.BASE_JOG_SPEED + speed,
+		runSpeed        : S.BASE_RUN_SPEED + speed,
+		pulseRadius     : pulse * (1 + P[PerkStat.PULSE_RADIUS]),
+		pulseCooldownMs : Math.round(wait * (1 - P[PerkStat.PULSE_COOLDOWN])),
+		backpackCapacity: Math.floor(pack * (1 + P[PerkStat.BACKPACK])),
 		depositRange    : S.BASE_DEPOSIT_RANGE + (ranks[UpgradeId.DEPOSIT_RANGE] ?? 0) * S.DEPOSIT_RANGE_PER_RANK,
 	}
 }
@@ -329,7 +339,8 @@ export function getUpgradedStats(
 	level     : number,
 	ranks     : UpgradeRanks,
 	reachBonus: number,
-	id        : UpgradeId
+	id        : UpgradeId,
+	perks     : number = 0
 ): PlayerStats {
-	return getPlayerStats(level, { ...ranks, [id]: (ranks[id] ?? 0) + 1 }, reachBonus)
+	return getPlayerStats(level, { ...ranks, [id]: (ranks[id] ?? 0) + 1 }, reachBonus, perks)
 }

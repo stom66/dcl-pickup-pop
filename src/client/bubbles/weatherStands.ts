@@ -12,6 +12,7 @@ import { activeExtraUntil, getExtraCloudCost, StandId, WeatherSettings as WS, WE
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 
@@ -24,10 +25,12 @@ type StandView = {
 
 
 // MARK: Vars
-const HINT_COLOR  = Color4.fromHexString('#ff4d4dff')
-const BURST_COLOR = Color4.fromHexString('#7fd8ffff')
-const OK_COLOR    = Color4.fromHexString('#ffd257ff')
-const SCREEN_GLOW = 1.2
+const HINT_COLOR      = Color4.fromHexString('#ff4d4dff')
+const BURST_COLOR     = Color4.fromHexString('#7fd8ffff')
+const STORM_COLOR     = Color4.fromHexString('#ff7ad9ff')
+const STORM_BANNER_MS = 5000
+const OK_COLOR        = Color4.fromHexString('#ffd257ff')
+const SCREEN_GLOW     = 1.2
 const COLORS: Record<StandId, Color4> = {
 	boost: Color4.fromHexString('#7fd8ffff'),
 	cloud: Color4.fromHexString('#d5deeaff'),
@@ -43,6 +46,7 @@ export namespace WeatherStands {
 	const views: StandView[] = []
 	let didInit   = false
 	let seenBurst = 0
+	let seenStorm = 0
 
 
 	// MARK: init
@@ -61,6 +65,7 @@ export namespace WeatherStands {
 	// MARK: update
 	function update(): void {
 		announceBurst()
+		announceStorm()
 		for (const view of views) {
 			const text = labelFor(view.id)
 			if (text === view.shown) continue
@@ -199,6 +204,22 @@ export namespace WeatherStands {
 		const left = until - serverNow()
 		if (left <= 0) return
 		Tanks.showHint(`RAIN BURST!   ${WS.BURST_MULTIPLIER}x pops`, BURST_COLOR, Math.min(left, 5000))
+	}
+
+
+	// MARK: announceStorm
+	/**
+	 * Shows a banner and plays the chime when a rainbow storm starts.
+	 */
+	function announceStorm(): void {
+		const until = Number(ComponentStore.getOrNull(SharedWeather)?.stormUntil ?? 0)
+		if (until === seenStorm) return
+		seenStorm = until
+
+		const left = until - serverNow()
+		if (left <= 0) return
+		Tanks.showHint('RAINBOW STORM!   WHITE POPS FIT ANY TANK', STORM_COLOR, Math.min(left, STORM_BANNER_MS))
+		PopAudio.playChime()
 	}
 
 

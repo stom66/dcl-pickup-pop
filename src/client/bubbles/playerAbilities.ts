@@ -25,16 +25,24 @@ const WAVE_SETTLE_MS    = 180
 
 /**
  * The pick animation, in ms from the pick: the other cards drop away, the
- * picked card grows and rises to the middle of the screen, celebrates, then
- * flies off the top. Drawn by the HUD; the chime plays at `CELEBRATE`.
+ * picked card grows and rises to the middle of the screen (`ARRIVE`). The
+ * pulse and the confetti both start the moment it gets there (`PULSE_START`
+ * and `CELEBRATE`), and after a beat it flies off the top. The card is
+ * drawn centred on the screen; the sparkle sound plays at `CELEBRATE`.
  */
 export const PickTiming = {
-	DROP_END  : 260,
-	RISE_START: 60,
-	CELEBRATE : 440,
-	EXIT_START: 800,
-	END       : 1100,
+	DROP_END   : 260,
+	RISE_START : 60,
+	ARRIVE     : 520,
+	PULSE_START: 520,
+	CELEBRATE  : 520,
+	PULSE_END  : 900,
+	EXIT_START : 1600,
+	END        : 1950,
 }
+
+/** Confetti pieces in the chosen card's burst. */
+const PICK_CONFETTI = 96
 
 // Number keys 1-3 pick the offered upgrade in that position
 const CHOICE_ACTIONS = [
@@ -150,7 +158,7 @@ export namespace PlayerAbilities {
 				key   : CHOICE_KEYS[index] ?? '',
 				rank  : ranks[upgrade.id],
 				before: upgrade.format(stats),
-				after : upgrade.format(getUpgradedStats(stats.level, ranks, bonus, upgrade.id)),
+				after : upgrade.format(getUpgradedStats(stats.level, ranks, bonus, upgrade.id, BubbleField.getPerks(userId))),
 			}))
 
 		const waiting = pendingChoice !== null
@@ -171,8 +179,8 @@ export namespace PlayerAbilities {
 
 		pick = { options: getUpgradeOffer().options, chosen: id, startedAt: Date.now() }
 		timers.setTimeout(() => {
-			PopAudio.playChime()
-			ScreenParticles.burst({ x: 0.5, y: 0.5 })
+			PopAudio.playUpgrade()
+			ScreenParticles.confetti({ x: 0.5, y: 0.5 }, PICK_CONFETTI)
 		}, PickTiming.CELEBRATE)
 
 		const userId = getPlayer()?.userId

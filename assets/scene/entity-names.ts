@@ -5,9 +5,9 @@
  * Object containing all entity names in the scene for autocomplete support.
  */
 export enum EntityNames {
-  factory_colliders = "factory-colliders",
-  factory_dressing = "factory-dressing",
-  factory_gantry = "factory-gantry",
+  factory_colliders_gltf = "factory-colliders.gltf",
+  factory_dressing_gltf = "factory-dressing.gltf",
+  factory_gantry_gltf = "factory-gantry.gltf",
   factory_props = "factory-props",
-  factory_shell = "factory-shell",
+  factory_shell_gltf = "factory-shell.gltf",
 } 

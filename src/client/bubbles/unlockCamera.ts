@@ -64,6 +64,56 @@ export namespace UnlockCamera {
 	}
 
 
+	// MARK: playShot
+	/**
+	 * A still shot from `from` looking at `lookAt` (both world positions),
+	 * holding the view and freezing the avatar for `holdMs`. Waits for a
+	 * shot already playing to end first, so a colour unlock's cloud shot
+	 * plays out before this one. `onStart` runs as the shot begins.
+	 */
+	export function playShot(
+		from    : Vector3,
+		lookAt  : Vector3,
+		holdMs  : number,
+		onStart?: () => void
+	): void {
+		if (camera !== null) {
+			timers.setTimeout(() => playShot(from, lookAt, holdMs, onStart), 500)
+			return
+		}
+
+		const target = engine.addEntity()
+		Transform.create(target, { position: lookAt })
+		camera = engine.addEntity()
+		Transform.create(camera, { position: from })
+		VirtualCamera.create(camera, {
+			lookAtEntity     : target,
+			fov              : CAMERA_FOV,
+			defaultTransition: { transitionMode: VirtualCamera.Transition.Time(BLEND_IN_S) },
+		})
+		MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: camera })
+		InputModifier.createOrReplace(engine.PlayerEntity, {
+			mode: InputModifier.Mode.Standard({ disableAll: true }),
+		})
+		onStart?.()
+
+		if (endTimer !== null) timers.clearTimeout(endTimer)
+		endTimer = timers.setTimeout(() => {
+			endTimer = null
+			release()
+			timers.setTimeout(() => engine.removeEntity(target), 1000)
+		}, holdMs)
+		console.log('UnlockCamera: playShot: holding for', holdMs, 'ms')
+	}
+
+
+	// MARK: isPlaying
+	/** True while the shot holds the view. */
+	export function isPlaying(): boolean {
+		return camera !== null
+	}
+
+
 	// MARK: release
 	/**
 	 * Hands the view and the controls back. The camera entity is removed a

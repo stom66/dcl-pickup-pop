@@ -2,12 +2,12 @@ import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { BubbleSettings as BS, getLevelInfo, getSpawnStaggerMs, POP_COLORS, unpackColor, unpackX, unpackZ } from 'src/shared/bubbles'
+import { BubbleSettings as BS, canCollectColor, CARRY_SLOTS, getLevelInfo, getSpawnStaggerMs, POP_COLORS, RAIN_COLORS, unpackColor, unpackX, unpackZ } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
-import { AbilityId, MortarSettings } from 'src/shared/gadgets'
+import { AbilityId, getMortarBlastRadius, MortarSettings } from 'src/shared/gadgets'
 import { clampUnlocked } from 'src/shared/progression'
 import { sumCounts } from 'src/shared/tanks'
 import { getPlayerStats, getUnspentPoints, PlayerStats, readRanks, UpgradeRanks } from 'src/shared/upgrades'
@@ -97,8 +97,8 @@ const POP_SPRITE         = 'assets/images/pop-sprite.png'
 export const POP_MESHES          : PopMesh[] = ['billboard', 'lowpoly', 'sphere']
 export const DRAW_DISTANCE_PRESETS: number[] = [0, 40, 28, 16]
 
-/** Pop colours from the shared list. The low-poly glTFs bake the same values. */
-const BUBBLE_COLORS: Color4[] = POP_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
+/** Pop colours from the shared list, white included. The low-poly glTFs bake the same values. */
+const BUBBLE_COLORS: Color4[] = RAIN_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
 const EMISSIVE_INTENSITY      = 0.3
 
 
@@ -122,7 +122,7 @@ export namespace BubbleField {
 
 	const views        = new Map<number, BubbleView>()
 	const grid         : number[][] = []
-	const pools        : Entity[][] = POP_COLORS.map(() => [])
+	const pools        : Entity[][] = RAIN_COLORS.map(() => [])
 	const entityColor  = new Map<Entity, number>()
 	const cellShown    : boolean[] = []
 	const fallQueue    : QueuedFall[] = []
@@ -222,11 +222,14 @@ export namespace BubbleField {
 
 	// MARK: getCarried
 	/**
-	 * Pops a player has in their backpack, per `POP_COLORS` index (confirmed).
+	 * Pops a player has in their backpack, per `RAIN_COLORS` index
+	 * (confirmed): one entry per colour, then white.
 	 */
 	export function getCarried(userId: string | undefined): number[] {
 		const carried = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.carried : undefined
-		return POP_COLORS.map((_, index) => carried?.[index] ?? 0)
+		const counts  : number[] = []
+		for (let i = 0; i < CARRY_SLOTS; i++) counts.push(carried?.[i] ?? 0)
+		return counts
 	}
 
 
@@ -305,6 +308,15 @@ export namespace BubbleField {
 	}
 
 
+	// MARK: getPerks
+	/**
+	 * A player's ascension perk mask, or 0 before their stats exist.
+	 */
+	export function getPerks(userId: string | undefined): number {
+		return (userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.perks : 0) ?? 0
+	}
+
+
 	// MARK: getReachBonus
 	/**
 	 * A player's debug reach bonus in metres, from `PlayerBubbleStats`.
@@ -351,7 +363,7 @@ export namespace BubbleField {
 	 * A player's stats from their confirmed score, upgrades and reach bonus.
 	 */
 	export function getStatsFor(userId: string): PlayerStats {
-		return getPlayerStats(getLevelInfo(getScore(userId)).level, getRanks(userId), getReachBonus(userId))
+		return getPlayerStats(getLevelInfo(getScore(userId)).level, getRanks(userId), getReachBonus(userId), getPerks(userId))
 	}
 
 
@@ -362,7 +374,7 @@ export namespace BubbleField {
 	 */
 	export function getLocalStats(): PlayerStats {
 		const userId = getPlayer()?.userId
-		return getPlayerStats(getLevelInfo(getLocalTotal()).level, getRanks(userId), getReachBonus(userId))
+		return getPlayerStats(getLevelInfo(getLocalTotal()).level, getRanks(userId), getReachBonus(userId), getPerks(userId))
 	}
 
 
@@ -406,7 +418,7 @@ export namespace BubbleField {
 		for (let i = 0; i < count; i++) {
 			const packed = data.positions[i]
 			const color  = unpackColor(packed)
-			if (color >= unlocked) continue
+			if (!canCollectColor(color, unlocked)) continue
 
 			const view   : BubbleView = {
 				id         : data.firstId + i,
@@ -437,7 +449,7 @@ export namespace BubbleField {
 
 			const packed = data.positions[i]
 			const color  = unpackColor(packed)
-			if (color >= unlocked) continue
+			if (!canCollectColor(color, unlocked)) continue
 			placeLanded(id, color, unpackX(packed), unpackZ(packed))
 		}
 	}
@@ -630,7 +642,7 @@ export namespace BubbleField {
 		const room = getLocalRoom()
 		if (epoch === 0 || room <= 0) return 0
 
-		const ids = claimWithin(x, z, MortarSettings.BLAST_RADIUS, Date.now(), [], MortarSettings.BLAST_WAVE_SPEED, MortarSettings.ZOOM_DURATION_MS, room)
+		const ids = claimWithin(x, z, getMortarBlastRadius(getPerks(getPlayer()?.userId)), Date.now(), [], MortarSettings.BLAST_WAVE_SPEED, MortarSettings.ZOOM_DURATION_MS, room)
 		for (let start = 0; start < ids.length; start += BS.COLLECT_CHUNK_SIZE) {
 			ClientMessaging.requestBubblesMortar(epoch, x, z, ids.slice(start, start + BS.COLLECT_CHUNK_SIZE))
 		}

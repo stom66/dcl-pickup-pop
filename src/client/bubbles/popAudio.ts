@@ -3,7 +3,7 @@ import { AssetLoad, AudioSource, engine, Entity, Transform } from '@dcl/sdk/ecs'
 import { getLocalPlayerPreferences } from 'src/client/playerPreferences'
 
 
-type SoundKind = 'pop' | 'chime' | 'deposit'
+type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'achievement'
 
 
 type Sound = {
@@ -47,12 +47,42 @@ const SOUNDS: Record<SoundKind, Sound> = {
 		lastPlay   : 0,
 		lastClip   : -1,
 	},
+	unlock: {
+		clips      : ['assets/audio/celebrate_unlock.ogg'],
+		minInterval: 1500,
+		volume     : 0.9,
+		pitchMin   : 1,
+		pitchMax   : 1,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
+	upgrade: {
+		clips      : ['assets/audio/celebrate_upgrade.ogg'],
+		minInterval: 400,
+		volume     : 0.9,
+		pitchMin   : 1,
+		pitchMax   : 1,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
+	// Placeholder: the upgrade sparkle, pitched up, until an achievement clip is chosen
+	achievement: {
+		clips      : ['assets/audio/celebrate_upgrade.ogg'],
+		minInterval: 400,
+		volume     : 0.9,
+		pitchMin   : 1.15,
+		pitchMax   : 1.15,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
 }
 
 
 /**
  * Sound effects for the local player: pops on pickup (six variants), a chime
- * when an upgrade is chosen, and underwater bubbles when pops go into a tank.
+ * for small successes, underwater bubbles when pops go into a tank, a
+ * fanfare when something unlocks (a colour, the shop, the Roomba counter,
+ * Ascension) and a sparkle when a chosen upgrade card bursts into confetti.
  * One round-robin voice pool lets sounds overlap; each sound has a minimum
  * interval so a big sweep cannot stack dozens of plays in one frame, and a
  * variant is never picked twice in a row.
@@ -104,6 +134,33 @@ export namespace PopAudio {
 	 */
 	export function playChime(): void {
 		playSound(SOUNDS.chime)
+	}
+
+
+	// MARK: playUnlock
+	/**
+	 * Plays the fanfare for something new unlocking.
+	 */
+	export function playUnlock(): void {
+		playSound(SOUNDS.unlock)
+	}
+
+
+	// MARK: playAchievement
+	/**
+	 * Plays the celebration for an achievement toast.
+	 */
+	export function playAchievement(): void {
+		playSound(SOUNDS.achievement)
+	}
+
+
+	// MARK: playUpgrade
+	/**
+	 * Plays the sparkle as a chosen upgrade card bursts into confetti.
+	 */
+	export function playUpgrade(): void {
+		playSound(SOUNDS.upgrade)
 	}
 
 

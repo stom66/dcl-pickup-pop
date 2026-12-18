@@ -58,69 +58,6 @@
         "serializationType": "transform"
       },
       "data": {
-        "512": {
-          "json": {
-            "position": {
-              "x": 64,
-              "y": 0.5,
-              "z": 0
-            },
-            "scale": {
-              "x": 1,
-              "y": 1,
-              "z": 1
-            },
-            "rotation": {
-              "x": 0,
-              "y": 1,
-              "z": 0,
-              "w": 0
-            },
-            "parent": 0
-          }
-        },
-        "513": {
-          "json": {
-            "position": {
-              "x": 64,
-              "y": 0.5,
-              "z": 0
-            },
-            "scale": {
-              "x": 1,
-              "y": 1,
-              "z": 1
-            },
-            "rotation": {
-              "x": 0,
-              "y": 1,
-              "z": 0,
-              "w": 0
-            },
-            "parent": 0
-          }
-        },
-        "514": {
-          "json": {
-            "position": {
-              "x": 64,
-              "y": 0.5,
-              "z": 0
-            },
-            "scale": {
-              "x": 1,
-              "y": 1,
-              "z": 1
-            },
-            "rotation": {
-              "x": 0,
-              "y": 1,
-              "z": 0,
-              "w": 0
-            },
-            "parent": 0
-          }
-        },
         "515": {
           "json": {
             "position": {
@@ -142,23 +79,86 @@
             "parent": 0
           }
         },
-        "516": {
+        "517": {
           "json": {
             "position": {
               "x": 64,
               "y": 0.5,
               "z": 0
             },
+            "rotation": {
+              "x": 0,
+              "y": 1,
+              "z": 0,
+              "w": 0
+            },
             "scale": {
               "x": 1,
               "y": 1,
               "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "521": {
+          "json": {
+            "position": {
+              "x": 64,
+              "y": 0.5,
+              "z": 0
             },
             "rotation": {
               "x": 0,
               "y": 1,
               "z": 0,
               "w": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "522": {
+          "json": {
+            "position": {
+              "x": 64,
+              "y": 0.5,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 1,
+              "z": 0,
+              "w": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "5827": {
+          "json": {
+            "position": {
+              "x": 64,
+              "y": 0.5,
+              "z": 0
+            },
+            "rotation": {
+              "x": 0,
+              "y": 1,
+              "z": 0,
+              "w": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
             },
             "parent": 0
           }
@@ -174,7 +174,7 @@
         "protocolBuffer": "PBAnimator"
       },
       "data": {
-        "512": {
+        "517": {
           "json": {
             "states": [
               {
@@ -199,27 +199,6 @@
         "protocolBuffer": "PBGltfContainer"
       },
       "data": {
-        "512": {
-          "json": {
-            "src": "assets/gltf/factory/factory-dressing.gltf",
-            "visibleMeshesCollisionMask": 0,
-            "invisibleMeshesCollisionMask": 0
-          }
-        },
-        "513": {
-          "json": {
-            "src": "assets/gltf/factory/factory-shell.gltf",
-            "visibleMeshesCollisionMask": 0,
-            "invisibleMeshesCollisionMask": 0
-          }
-        },
-        "514": {
-          "json": {
-            "src": "assets/gltf/factory/factory-gantry.gltf",
-            "visibleMeshesCollisionMask": 0,
-            "invisibleMeshesCollisionMask": 0
-          }
-        },
         "515": {
           "json": {
             "src": "assets/gltf/factory/factory-props.gltf",
@@ -227,9 +206,30 @@
             "invisibleMeshesCollisionMask": 0
           }
         },
-        "516": {
+        "517": {
+          "json": {
+            "src": "assets/gltf/factory/factory-dressing.gltf",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 0
+          }
+        },
+        "521": {
           "json": {
             "src": "assets/gltf/factory/factory-colliders.gltf",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "522": {
+          "json": {
+            "src": "assets/gltf/factory/factory-gantry.gltf",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 0
+          }
+        },
+        "5827": {
+          "json": {
+            "src": "assets/gltf/factory/factory-shell.gltf",
             "visibleMeshesCollisionMask": 0,
             "invisibleMeshesCollisionMask": 3
           }
@@ -249,29 +249,29 @@
         "serializationType": "map"
       },
       "data": {
-        "512": {
-          "json": {
-            "value": "factory-dressing"
-          }
-        },
-        "513": {
-          "json": {
-            "value": "factory-shell"
-          }
-        },
-        "514": {
-          "json": {
-            "value": "factory-gantry"
-          }
-        },
         "515": {
           "json": {
             "value": "factory-props"
           }
         },
-        "516": {
+        "517": {
           "json": {
-            "value": "factory-colliders"
+            "value": "factory-dressing.gltf"
+          }
+        },
+        "521": {
+          "json": {
+            "value": "factory-colliders.gltf"
+          }
+        },
+        "522": {
+          "json": {
+            "value": "factory-gantry.gltf"
+          }
+        },
+        "5827": {
+          "json": {
+            "value": "factory-shell.gltf"
           }
         }
       }
@@ -351,11 +351,11 @@
                 "entity": 0,
                 "open": true,
                 "children": [
-                  512,
-                  513,
-                  514,
                   515,
-                  516
+                  517,
+                  521,
+                  522,
+                  5827
                 ]
               },
               {
@@ -367,23 +367,23 @@
                 "children": []
               },
               {
-                "entity": 512,
-                "children": []
-              },
-              {
-                "entity": 513,
-                "children": []
-              },
-              {
-                "entity": 514,
-                "children": []
-              },
-              {
                 "entity": 515,
                 "children": []
               },
               {
-                "entity": 516,
+                "entity": 517,
+                "children": []
+              },
+              {
+                "entity": 521,
+                "children": []
+              },
+              {
+                "entity": 522,
+                "children": []
+              },
+              {
+                "entity": 5827,
                 "children": []
               }
             ]
@@ -392,7 +392,41 @@
       }
     },
     {
-      "name": "inspector::SceneMetadata-v6",
+      "name": "inspector::TransformConfig",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "porportionalScaling": {
+            "type": "boolean",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "boolean",
+              "serializationType": "boolean"
+            }
+          }
+        },
+        "serializationType": "map"
+      },
+      "data": {
+        "515": {
+          "json": {}
+        },
+        "517": {
+          "json": {}
+        },
+        "521": {
+          "json": {}
+        },
+        "522": {
+          "json": {}
+        },
+        "5827": {
+          "json": {}
+        }
+      }
+    },
+    {
+      "name": "inspector::SceneMetadata-v5",
       "jsonSchema": {
         "type": "object",
         "properties": {
@@ -726,26 +760,6 @@
               "type": "boolean",
               "serializationType": "boolean"
             }
-          },
-          "multiplayerServer": {
-            "type": "boolean",
-            "serializationType": "optional",
-            "optionalJsonSchema": {
-              "type": "boolean",
-              "serializationType": "boolean"
-            }
-          },
-          "logsPermissions": {
-            "type": "array",
-            "serializationType": "optional",
-            "optionalJsonSchema": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "serializationType": "utf8-string"
-              },
-              "serializationType": "array"
-            }
           }
         },
         "serializationType": "map"
@@ -967,11 +981,7 @@
             "skyboxConfig": {},
             "creator": "",
             "disableNearbyVoiceChat": false,
-            "hideLandscapeTerrain": false,
-            "multiplayerServer": true,
-            "logsPermissions": [
-              "0xCEC7e38e088A87D77F2B60Fcae6840D00E018155"
-            ]
+            "hideLandscapeTerrain": false
           }
         }
       }

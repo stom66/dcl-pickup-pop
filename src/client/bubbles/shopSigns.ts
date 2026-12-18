@@ -38,7 +38,10 @@ export namespace ShopSigns {
 
 
 	// MARK: createSign
-	function createSign(sign: ShopSign): void {
+	/**
+	 * One sign: outlined white text on a dark board, flat against its wall.
+	 */
+	export function createSign(sign: ShopSign): void {
 		const root = engine.addEntity()
 		Transform.create(root, {
 			position: Vector3.create(sign.x, BS.FLOOR_Y + sign.y, sign.z),

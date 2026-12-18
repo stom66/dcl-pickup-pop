@@ -4,7 +4,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
 import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Pulse, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getTheme, resolveTypographySize, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
-import { getLevelInfo, POP_COLORS } from 'src/shared/bubbles'
+import { getLevelInfo, RAIN_COLORS } from 'src/shared/bubbles'
 import { sumCounts } from 'src/shared/tanks'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -27,6 +27,7 @@ const CARD_NUDGE     = 1.08
 const PICK_SCALE     = 1.6
 const PICK_DROP      = 420
 const PICK_EXIT_RISE = 900
+const PICK_PULSE     = 0.22
 const PANEL_ALPHA    = 0.82
 const ACCENT         = Color4.fromHexString('#7fd8ff')
 const GOLD           = Color4.fromHexString('#ffd257')
@@ -39,9 +40,12 @@ const CLEAR          = Color4.create(0, 0, 0, 0)
 const ROOT_MARGIN    = 18
 const FULL_HEIGHT    = 52
 const FULL_GAP       = 16
-/** Kit virtual canvas heights; the stack below BACKPACK FULL fills a third of the screen. */
-const CANVAS_HEIGHT  = { desktop: 1080, mobile: 720 }
-const SEGMENT_COLORS = POP_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
+/** Kit virtual canvas; matches `SetupUiComponentKit` (desktop 1920×1080, mobile 1600×720). */
+const VIRTUAL_CANVAS = {
+	desktop: { width: 1920, height: 1080 },
+	mobile : { width: 1600, height: 720 },
+}
+const SEGMENT_COLORS = RAIN_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
 const STROKE_COLOR   = Color4.create(0, 0, 0, 1)
 /** Offsets of the black copies behind outlined text; screen UI text has no outline of its own. */
 const STROKE_OFFSETS = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]]
@@ -58,6 +62,48 @@ function fitFontSize(px: number): number {
 	const platform = resolveTypographySize(1)
 	const bonus    = scaleThemeFontSize(px) - resolveTypographySize(px)
 	return Math.max(px * 0.5, px - bonus / platform)
+}
+
+
+// MARK: virtualCanvas
+/** The kit's virtual canvas for this platform. */
+function virtualCanvas(): { width: number, height: number } {
+	return isMobile() ? VIRTUAL_CANVAS.mobile : VIRTUAL_CANVAS.desktop
+}
+
+
+// MARK: upgradeCardRise
+/**
+ * How far a card at rest sits below the middle of the screen, in virtual
+ * pixels. The picked card starts there and rises to the middle.
+ */
+function upgradeCardRise(slotCount: number): number {
+	const canvas = virtualCanvas().height
+	const below  = ROOT_MARGIN + BADGE_SIZE + PACK_HEIGHT + 6 + (slotCount > 0 ? SLOT_SIZE + 20 : 0) + 8 + 14 + CARD_HEIGHT / 2
+	return Math.max(0, canvas / 2 - below)
+}
+
+
+// MARK: upgradePickOffset
+/**
+ * Where the chosen card is during the pick, relative to the middle of the
+ * screen. `x` and `y` are 0 once it has risen and is holding.
+ */
+function upgradePickOffset(
+	index    : number,
+	count    : number,
+	elapsedMs: number,
+	rise     : number,
+): { x: number, y: number, scale: number } {
+	const startX = (index - (count - 1) / 2) * (CARD_WIDTH + CARD_GAP)
+	const grow   = easingFunctions.easeOutBack(progress(elapsedMs, PickTiming.RISE_START, PickTiming.ARRIVE))
+	const exit   = easingFunctions.easeInBack(progress(elapsedMs, PickTiming.EXIT_START, PickTiming.END))
+	const beat   = Math.sin(Math.PI * progress(elapsedMs, PickTiming.PULSE_START, PickTiming.PULSE_END))
+	return {
+		x    : startX * (1 - grow),
+		y    : rise * (1 - grow) - PICK_EXIT_RISE * exit,
+		scale: (1 + (PICK_SCALE - 1) * grow) * (1 + PICK_PULSE * beat),
+	}
 }
 
 
@@ -153,6 +199,71 @@ function keyBadge(
 }
 
 
+// MARK: upgradeCardFace
+/**
+ * The face of one upgrade card: key, icon, name, the stat before and
+ * after, and its rank. `scale` grows the box and its text together and
+ * `fade` fades it; `place` adds layout, such as an absolute position.
+ */
+function upgradeCardFace(
+	option : UpgradeOption,
+	waiting: boolean,
+	scale  : number,
+	fade   : number,
+	place  : UiTransformProps
+): ReactEcs.JSX.Element {
+	const theme = getTheme()
+	const id    = option.upgrade.id
+
+	return (
+		<UiEntity
+			key          = {`hud-card-${id}`}
+			uiTransform  = {{
+				width         : CARD_WIDTH * scale,
+				height        : CARD_HEIGHT * scale,
+				flexDirection : 'column',
+				alignItems    : 'center',
+				justifyContent: 'center',
+				borderRadius  : 14 * scale,
+				borderWidth   : 2,
+				borderColor   : faded(waiting ? theme.colors.secondary : GOLD, fade),
+				pointerFilter : 'block',
+				...place,
+			}}
+			uiBackground = {{ color: alpha(theme.colors.body, (waiting ? 0.5 : 0.92) * fade) }}
+			onMouseDown  = {() => PlayerAbilities.chooseUpgrade(id)}
+		>
+			{scale === 1 && fade === 1 && keyBadge(`hud-card-${id}-key`, option.key, 6, 6)}
+			<GameIcon key={`hud-card-${id}-icon`} icon={option.upgrade.icon} fontSize={34 * scale} fontColor={faded(GOLD, fade)} />
+			<Text
+				key         = {`hud-card-${id}-label`}
+				uiTransform = {{ width: '100%', height: 22 * scale, margin: { top: 4 * scale }, minHeight: 0, alignSelf: 'center' }}
+				value       = {option.upgrade.label}
+				fontSize    = {fitFontSize(14 * scale)}
+				fontColor   = {faded(theme.colors.light, fade)}
+				textAlign   = "middle-center"
+			/>
+			<Text
+				key         = {`hud-card-${id}-change`}
+				uiTransform = {{ width: '100%', height: 20 * scale, minHeight: 0, alignSelf: 'center' }}
+				value       = {`${option.before}  >  ${option.after}`}
+				fontSize    = {fitFontSize(13 * scale)}
+				fontColor   = {faded(theme.colors.success, fade)}
+				textAlign   = "middle-center"
+			/>
+			<Text
+				key         = {`hud-card-${id}-rank`}
+				uiTransform = {{ width: '100%', height: 16 * scale, minHeight: 0, alignSelf: 'center' }}
+				value       = {`Rank ${option.rank} / ${option.upgrade.maxRank}`}
+				fontSize    = {fitFontSize(11 * scale)}
+				fontColor   = {faded(theme.colors.tertiary, fade)}
+				textAlign   = "middle-center"
+			/>
+		</UiEntity>
+	)
+}
+
+
 /**
  * Bottom-centre HUD, top to bottom: BACKPACK FULL (while the pack is full,
  * kept at least a third of the way up the screen), the tank launch banner, upgrade cards
@@ -182,55 +293,7 @@ export class HudLayer extends Layer {
 		fade   : number,
 		place  : UiTransformProps
 	): ReactEcs.JSX.Element {
-		const theme = getTheme()
-		const id    = option.upgrade.id
-
-		return (
-			<UiEntity
-				key          = {`hud-card-${id}`}
-				uiTransform  = {{
-					width         : CARD_WIDTH * scale,
-					height        : CARD_HEIGHT * scale,
-					flexDirection : 'column',
-					alignItems    : 'center',
-					justifyContent: 'center',
-					borderRadius  : 14 * scale,
-					borderWidth   : 2,
-					borderColor   : faded(waiting ? theme.colors.secondary : GOLD, fade),
-					pointerFilter : 'block',
-					...place,
-				}}
-				uiBackground = {{ color: alpha(theme.colors.body, (waiting ? 0.5 : 0.92) * fade) }}
-				onMouseDown  = {() => PlayerAbilities.chooseUpgrade(id)}
-			>
-				{scale === 1 && fade === 1 && keyBadge(`hud-card-${id}-key`, option.key, 6, 6)}
-				<GameIcon key={`hud-card-${id}-icon`} icon={option.upgrade.icon} fontSize={34 * scale} fontColor={faded(GOLD, fade)} />
-				<Text
-					key         = {`hud-card-${id}-label`}
-					uiTransform = {{ width: '100%', height: 22 * scale, margin: { top: 4 * scale }, minHeight: 0, alignSelf: 'center' }}
-					value       = {option.upgrade.label}
-					fontSize    = {fitFontSize(14 * scale)}
-					fontColor   = {faded(theme.colors.light, fade)}
-					textAlign   = "middle-center"
-				/>
-				<Text
-					key         = {`hud-card-${id}-change`}
-					uiTransform = {{ width: '100%', height: 20 * scale, minHeight: 0, alignSelf: 'center' }}
-					value       = {`${option.before}  >  ${option.after}`}
-					fontSize    = {fitFontSize(13 * scale)}
-					fontColor   = {faded(theme.colors.success, fade)}
-					textAlign   = "middle-center"
-				/>
-				<Text
-					key         = {`hud-card-${id}-rank`}
-					uiTransform = {{ width: '100%', height: 16 * scale, minHeight: 0, alignSelf: 'center' }}
-					value       = {`Rank ${option.rank} / ${option.upgrade.maxRank}`}
-					fontSize    = {fitFontSize(11 * scale)}
-					fontColor   = {faded(theme.colors.tertiary, fade)}
-					textAlign   = "middle-center"
-				/>
-			</UiEntity>
-		)
+		return upgradeCardFace(option, waiting, scale, fade, place)
 	}
 
 
@@ -268,49 +331,38 @@ export class HudLayer extends Layer {
 	// MARK: pickedCard
 	/**
 	 * One card during the pick animation (`PickTiming`). It keeps its slot
-	 * in the row and draws its face at an offset, so the row never reflows.
-	 * The picked card grows and rises to the middle of the screen, then
-	 * flies off the top; the others drop off the bottom and fade.
+	 * in the row so the row never reflows. The chosen card's face is drawn
+	 * by `UpgradePickLayer`, centred on the screen. The others drop off the
+	 * bottom and fade.
 	 */
 	private pickedCard(
 		option: UpgradeOption,
-		index : number,
-		pick  : UpgradePick,
-		rise  : number
+		pick  : UpgradePick
 	): ReactEcs.JSX.Element {
 		const id     = option.upgrade.id
-		const t      = pick.elapsedMs
 		const chosen = id === pick.chosen
 
-		let dx    = 0
-		let dy    = 0
-		let scale = 1
-		let fade  = 1
-
 		if (chosen) {
-			const startX = (index - (pick.options.length - 1) / 2) * (CARD_WIDTH + CARD_GAP)
-			const grow   = easingFunctions.easeOutBack(progress(t, PickTiming.RISE_START, PickTiming.CELEBRATE))
-			const exit   = easingFunctions.easeInBack(progress(t, PickTiming.EXIT_START, PickTiming.END))
-			dx    = -startX * grow
-			dy    = rise * grow + PICK_EXIT_RISE * exit
-			scale = 1 + (PICK_SCALE - 1) * grow
-		} else {
-			const drop = easingFunctions.easeInBack(progress(t, 0, PickTiming.DROP_END))
-			dy   = -PICK_DROP * drop
-			fade = 1 - Math.min(1, Math.max(0, drop))
+			return (
+				<UiEntity
+					key         = {`hud-card-${id}-slot`}
+					uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
+				/>
+			)
 		}
 
-		const width  = CARD_WIDTH * scale
-		const height = CARD_HEIGHT * scale
+		const drop = easingFunctions.easeInBack(progress(pick.elapsedMs, 0, PickTiming.DROP_END))
+		const dy   = -PICK_DROP * drop
+		const fade = 1 - Math.min(1, Math.max(0, drop))
 
 		return (
 			<UiEntity
 				key         = {`hud-card-${id}-slot`}
-				uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 }, zIndex: chosen ? 10 : 0 }}
+				uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
 			>
-				{this.cardFace(option, false, scale, fade, {
+				{this.cardFace(option, false, 1, fade, {
 					positionType: 'absolute',
-					position    : { left: (CARD_WIDTH - width) / 2 + dx, top: (CARD_HEIGHT - height) / 2 - dy },
+					position    : { left: 0, top: -dy },
 				})}
 			</UiEntity>
 		)
@@ -324,15 +376,14 @@ export class HudLayer extends Layer {
 	 */
 	private upgradePanel(
 		offer: UpgradeOffer,
-		pick : UpgradePick | null,
-		rise : number
+		pick : UpgradePick | null
 	): ReactEcs.JSX.Element {
 		const theme = getTheme()
 		const extra = offer.points > 1 ? `   (${offer.points} to spend)` : ''
 		const fade  = pick === null ? 1 : 1 - progress(pick.elapsedMs, 0, PickTiming.DROP_END)
 		const cards = pick === null
 			? offer.options.map((option) => this.upgradeCard(option, offer.waiting, offer.idle))
-			: pick.options.map((option, index) => this.pickedCard(option, index, pick, rise))
+			: pick.options.map((option) => this.pickedCard(option, pick))
 
 		return (
 			<UiEntity
@@ -634,14 +685,11 @@ export class HudLayer extends Layer {
 		const total  = BubbleField.getLocalTotal()
 		const banner = Tanks.getBanner()
 		const full   = getPlayer() !== null && BubbleField.getLocalCarriedTotal() >= Math.max(1, BubbleField.getLocalStats().backpackCapacity)
-		const canvas = isMobile() ? CANVAS_HEIGHT.mobile : CANVAS_HEIGHT.desktop
+		const canvas = virtualCanvas().height
 		// Keeps BACKPACK FULL about a third of the way up, higher when the stack is taller
 		const minimum = Math.round(canvas / 3) - ROOT_MARGIN - FULL_GAP
 		const slots   = PlayerAbilities.getSlots()
-		// How far the picked card rises to reach the middle of the screen, from its place above the hotbar
-		const below   = ROOT_MARGIN + BADGE_SIZE + PACK_HEIGHT + 6 + (slots.length > 0 ? SLOT_SIZE + 20 : 0) + 8 + 14 + CARD_HEIGHT / 2
-		const rise    = Math.max(0, canvas / 2 - below)
-		ScreenParticles.setPackAnchor(ROOT_MARGIN + BADGE_SIZE + PACK_HEIGHT / 2, HUD_WIDTH, canvas)
+		ScreenParticles.setPackAnchor(ROOT_MARGIN + BADGE_SIZE + PACK_HEIGHT / 2, HUD_WIDTH, canvas, PACK_ICON / 2)
 
 		return [
 			<UiEntity
@@ -654,7 +702,7 @@ export class HudLayer extends Layer {
 					uiTransform = {{ width: 'auto', height: 'auto', minHeight: full ? minimum : 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}
 				>
 					{banner !== null && this.bannerRow(banner)}
-					{(pick !== null || offer.options.length > 0) && this.upgradePanel(offer, pick, rise)}
+					{(pick !== null || offer.options.length > 0) && this.upgradePanel(offer, pick)}
 					<UiEntity
 						key         = "hud-hotbar"
 						uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
@@ -666,5 +714,49 @@ export class HudLayer extends Layer {
 				</UiEntity>
 			</UiEntity>,
 		]
+	}
+}
+
+
+/**
+ * The chosen upgrade card, on its own full-screen layer so the hold lands
+ * on the middle of the screen. It rises from its slot, holds and pulses
+ * while the confetti plays, then flies off the top. Empty until a pick starts.
+ */
+export class UpgradePickLayer extends Layer {
+
+	// MARK: constructor
+	constructor() {
+		super({
+			id         : 'upgrade-pick',
+			zone       : ZoneType.FullScreen,
+			zIndex     : 400,
+			uiTransform: { pointerFilter: 'none' },
+		})
+	}
+
+
+	// MARK: body
+	protected body() {
+		const pick = PlayerAbilities.getUpgradePick()
+		if (pick === null) return null
+
+		const index  = pick.options.findIndex((option) => option.upgrade.id === pick.chosen)
+		const option = pick.options[index]
+		if (option === undefined) return null
+
+		const canvas = virtualCanvas()
+		const motion = upgradePickOffset(index, pick.options.length, pick.elapsedMs, upgradeCardRise(PlayerAbilities.getSlots().length))
+		const width  = CARD_WIDTH * motion.scale
+		const height = CARD_HEIGHT * motion.scale
+
+		return upgradeCardFace(option, false, motion.scale, 1, {
+			positionType : 'absolute',
+			pointerFilter: 'none',
+			position     : {
+				left: (canvas.width - width) / 2 + motion.x,
+				top : (canvas.height - height) / 2 + motion.y,
+			},
+		})
 	}
 }

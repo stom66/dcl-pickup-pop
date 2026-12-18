@@ -21,6 +21,30 @@ export type NotifyRoombasCollectPayload = {
 }
 
 
+// MARK: NotifyAchievementUnlockedPayload
+export type NotifyAchievementUnlockedPayload = {
+	userId: string
+	id    : string
+	/** Pops that fit in the backpack. 0 when it was full. */
+	pops  : number
+	/** Backpack colour the pops were paid in, a `POP_COLORS` index. */
+	color : number
+	sentAt: number
+}
+
+
+// MARK: NotifySpecialPopCollectedPayload
+export type NotifySpecialPopCollectedPayload = {
+	userId: string
+	id    : number
+	kind  : string
+	reward: string
+	xp    : number
+	pops  : number
+	sentAt: number
+}
+
+
 // MARK: RequestBubblesBankPayload
 export type RequestBubblesBankPayload = {
 	color: number
@@ -48,6 +72,19 @@ export type RequestTanksTradePayload = {
 // MARK: RequestAbilitiesBuyPayload
 export type RequestAbilitiesBuyPayload = {
 	ability: string
+}
+
+
+// MARK: RequestAscensionPerkPayload
+export type RequestAscensionPerkPayload = {
+	perk: number
+}
+
+
+// MARK: RequestPipesSetPayload
+export type RequestPipesSetPayload = {
+	color: number
+	on   : boolean
 }
 
 

@@ -8,18 +8,26 @@ import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
 import { AbilityShop } from 'src/client/bubbles/abilityShop'
+import { AchievementWall } from 'src/client/bubbles/achievementWall'
+import { AscensionBadges } from 'src/client/bubbles/ascensionBadges'
+import { AscensionTerminal } from 'src/client/bubbles/ascensionTerminal'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Clouds } from 'src/client/bubbles/clouds'
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { GuideArrows } from 'src/client/bubbles/guideArrows'
+import { LeaderboardWall } from 'src/client/bubbles/leaderboardWall'
 import { Mortar } from 'src/client/bubbles/mortar'
 import { PickupRings } from 'src/client/bubbles/pickupRings'
+import { Pipes } from 'src/client/bubbles/pipes'
 import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Roombas } from 'src/client/bubbles/roombas'
+import { ShopDoor } from 'src/client/bubbles/shopDoor'
 import { ShopSigns } from 'src/client/bubbles/shopSigns'
+import { ShopZones } from 'src/client/bubbles/shopZones'
 import { TankExchange } from 'src/client/bubbles/tankExchange'
 import { TankRangeShop } from 'src/client/bubbles/tankRangeShop'
+import { SpecialPops } from 'src/client/bubbles/specialPops'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { Vacuums } from 'src/client/bubbles/vacuums'
 import { WeatherStands } from 'src/client/bubbles/weatherStands'
@@ -121,8 +129,16 @@ export async function initClient() {
 		AbilityShop.init()
 		TankRangeShop.init()
 		ShopSigns.init()
+		ShopZones.init()
 		TankExchange.init()
+		Pipes.init()
+		AscensionTerminal.init()
+		AscensionBadges.init()
+		ShopDoor.init()
 		GuideArrows.init()
+		AchievementWall.init()
+		LeaderboardWall.init()
+		SpecialPops.init()
 		onGameLoaded()
 	})
 

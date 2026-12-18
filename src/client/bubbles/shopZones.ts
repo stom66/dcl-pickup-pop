@@ -1,0 +1,137 @@
+import { engine, Font, Material, MaterialTransparencyMode, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+
+import { AscensionSettings as AS } from 'src/shared/ascension'
+import { BubbleSettings as BS } from 'src/shared/bubbles'
+import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
+
+
+type ShopZone = {
+	text : string
+	/** Centre and size on the floor, in scene metres. */
+	x    : number
+	z    : number
+	sizeX: number
+	sizeZ: number
+	/** Degrees about Y: which way the label's top points (0 north, toward the wall the player faces). */
+	yaw  : number
+	color: Color4
+}
+
+
+// MARK: Vars
+const FLOOR_LIFT  = 0.03
+const FILL_ALPHA  = 0.16
+const FILL_GLOW   = 0.5
+const EDGE_WIDTH  = 0.12
+const EDGE_GLOW   = 1.6
+const TEXT_SIZE   = 4
+const TEXT_INSET  = 1
+const FLAT        = Quaternion.fromEulerDegrees(90, 0, 0)
+
+/**
+ * The marked floor zones in the shop, one per wall of computers. The
+ * abilities and upgrades share the north wall west of the Ascension
+ * terminal; the Roomba counter stands across the east end, its zone in
+ * front of it; weather and Roomba lights are on the south wall.
+ */
+const ZONES: ShopZone[] = [
+	{ text: 'ABILITIES  &  UPGRADES', x: 143,           z: 50.4, sizeX: 15.6, sizeZ: 4.6,  yaw: 0,   color: Color4.fromHexString('#7fe7ffff') },
+	{ text: 'ASCENSION',              x: AS.TERMINAL_X, z: 50.4, sizeX: 4.6,  sizeZ: 4.6,  yaw: 0,   color: Color4.fromHexString('#ffd257ff') },
+	{ text: 'ROOMBAS',                x: 149.6,         z: 28,   sizeX: 4.6,  sizeZ: 16.8, yaw: 90,  color: Color4.fromHexString('#7cf27cff') },
+	{ text: 'WEATHER',                x: 139,           z: 13.6, sizeX: 7.6,  sizeZ: 4.6,  yaw: 180, color: Color4.fromHexString('#9fa8ffff') },
+	{ text: 'LIGHTS',                 x: 145.2,         z: 13.6, sizeX: 4.6,  sizeZ: 4.6,  yaw: 180, color: Color4.fromHexString('#fff27cff') },
+]
+
+
+/**
+ * Floor markings in the shop: a softly lit, outlined area in front of
+ * each wall of computers, with its name on the floor, so each zone reads
+ * as a place to step into. Built once; nothing updates.
+ */
+export namespace ShopZones {
+
+	let didInit = false
+
+
+	// MARK: init
+	/**
+	 * Builds every zone marking. Idempotent.
+	 */
+	export function init(): void {
+		if (didInit) return
+		didInit = true
+
+		for (const zone of ZONES) createZone(zone)
+	}
+
+
+	// MARK: createZone
+	function createZone(zone: ShopZone): void {
+		const y    = BS.FLOOR_Y + FLOOR_LIFT
+		const glow = Color3.create(zone.color.r, zone.color.g, zone.color.b)
+
+		const fill = engine.addEntity()
+		Transform.create(fill, {
+			position: Vector3.create(zone.x, y, zone.z),
+			rotation: FLAT,
+			scale   : Vector3.create(zone.sizeX, zone.sizeZ, 1),
+		})
+		MeshRenderer.setPlane(fill)
+		Material.setPbrMaterial(fill, {
+			albedoColor      : Color4.create(zone.color.r, zone.color.g, zone.color.b, FILL_ALPHA),
+			emissiveColor    : glow,
+			emissiveIntensity: FILL_GLOW,
+			transparencyMode : MaterialTransparencyMode.MTM_ALPHA_BLEND,
+			roughness        : 1,
+			metallic         : 0,
+			castShadows      : false,
+		})
+
+		// Four glowing strips around the edge
+		const halfX = zone.sizeX / 2
+		const halfZ = zone.sizeZ / 2
+		const edges = [
+			{ x: 0,      z: halfZ,  sx: zone.sizeX, sz: EDGE_WIDTH },
+			{ x: 0,      z: -halfZ, sx: zone.sizeX, sz: EDGE_WIDTH },
+			{ x: halfX,  z: 0,      sx: EDGE_WIDTH, sz: zone.sizeZ },
+			{ x: -halfX, z: 0,      sx: EDGE_WIDTH, sz: zone.sizeZ },
+		]
+		for (const edge of edges) {
+			const strip = engine.addEntity()
+			Transform.create(strip, {
+				position: Vector3.create(zone.x + edge.x, y + 0.005, zone.z + edge.z),
+				scale   : Vector3.create(edge.sx, 0.02, edge.sz),
+			})
+			MeshRenderer.setBox(strip)
+			Material.setPbrMaterial(strip, {
+				albedoColor      : zone.color,
+				emissiveColor    : glow,
+				emissiveIntensity: EDGE_GLOW,
+				roughness        : 0.6,
+				metallic         : 0,
+				castShadows      : false,
+			})
+		}
+
+		// The name lies on the floor at the edge nearest the room's middle,
+		// its top toward the computers, so it reads as the player walks up
+		const yaw    = zone.yaw * Math.PI / 180
+		const depth  = zone.yaw === 90 ? halfX : halfZ
+		const back   = depth - TEXT_INSET
+		const label  = engine.addEntity()
+		Transform.create(label, {
+			position: Vector3.create(zone.x - Math.sin(yaw) * back, y + 0.01, zone.z - Math.cos(yaw) * back),
+			rotation: Quaternion.multiply(Quaternion.fromEulerDegrees(0, zone.yaw, 0), FLAT),
+		})
+		TextShape.create(label, {
+			text        : zone.text,
+			fontSize    : TEXT_SIZE,
+			textColor   : zone.color,
+			outlineWidth: TEXT_OUTLINE_WIDTH,
+			outlineColor: Color3.Black(),
+			font        : Font.F_SANS_SERIF,
+			fontSrc     : DYNAPUFF_FONT,
+		})
+	}
+}

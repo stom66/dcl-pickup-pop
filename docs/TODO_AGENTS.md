@@ -23,7 +23,7 @@ v0 ships basic versions of every feature; v1 refines them. Prototype v1 work can
 - [ ] Roomba station UI: replace the click-to-buy computer with a UI kit panel that opens when the player walks near the station. It shows how many Roombas they own, a buy button, and upgrades.
 - [ ] Roomba upgrades are per colour: upgrading red Roombas does not carry over to yellow, etc. Show upgrade levels with the UI kit stepper (dots for current and upcoming levels and their costs). Decide between preview icons of each Roomba level (would need rendered icons) or just numbers, since icons may spoil the surprise.
 - [ ] Roomba emissive upgrade (mostly cosmetic): an emissive band around the base, or the bottom third of the body, in the colour of the pops that Roomba collects.
-- [ ] (v0) Shop zones: add clear floor markings for each zone in the shop room (abilities, Roombas, weather) that invite players to step in.
+- [x] (v0) Shop zones: add clear floor markings for each zone in the shop room (abilities, Roombas, weather) that invite players to step in.
 - [ ] (v1) Make all shop zones, especially weather control, more clearly delineated and obvious about what they are and what they do.
 - [ ] (v1) Further UI refinements and fine-tuning of UI systems.
 - [ ] (v1) Further balancing of progression rates.

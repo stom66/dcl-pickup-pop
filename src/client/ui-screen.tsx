@@ -1,14 +1,17 @@
-import { Layer, SetupUiComponentKit } from '@stom66/dcl-ui-component-kit'
+import { Layer, SetupUiComponentKit, toastHostLayer } from '@stom66/dcl-ui-component-kit'
 
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
 
+import { AscensionLayer } from 'src/client/ui/layouts/ui.ascension'
+import { BoostsLayer } from 'src/client/ui/layouts/ui.boosts'
 import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsLayer } from 'src/client/ui/layouts/ui.debug'
-import { HudLayer } from 'src/client/ui/layouts/ui.hud'
+import { HudLayer, UpgradePickLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
 import { ObjectivesLayer } from 'src/client/ui/layouts/ui.objectives'
 import { ParticlesLayer } from 'src/client/ui/layouts/ui.particles'
 import { PlayerSettingsLayer, PlayerSettingsPanelLayer } from 'src/client/ui/layouts/ui.playerSettings'
 import { PlayerStatsLayer, PlayerStatsPanelLayer } from 'src/client/ui/layouts/ui.playerStats'
+import { RewardsLayer } from 'src/client/ui/layouts/ui.rewards'
 import { VersionLayer } from 'src/client/ui/layouts/ui.version'
 import { WeatherLayer } from 'src/client/ui/layouts/ui.weather'
 
@@ -22,14 +25,19 @@ import { WeatherLayer } from 'src/client/ui/layouts/ui.weather'
 export function SetupUI() {
 	const layers: Layer[] = [
 		new WeatherLayer(),
+		new BoostsLayer(),
 		new VersionLayer(),
 		new HudLayer(),
+		new UpgradePickLayer(),
+		toastHostLayer,
 		new ParticlesLayer(),
 		new ObjectivesLayer(),
 		new PlayerSettingsLayer(),
 		new PlayerSettingsPanelLayer(),
 		new PlayerStatsLayer(),
 		new PlayerStatsPanelLayer(),
+		new AscensionLayer(),
+		new RewardsLayer(),
 		new DebugMenuLayer(),
 		new DebugMenuPanelLayer(),
 		new DebugComponentsLayer(),

@@ -70,6 +70,8 @@ export namespace TankExchange {
 	export function init(): void {
 		if (didInit) return
 		didInit = true
+		// Switched off while converter pipes do its job
+		if (!ES.ENABLED) return
 
 		const root = engine.addEntity()
 		Transform.create(root, {

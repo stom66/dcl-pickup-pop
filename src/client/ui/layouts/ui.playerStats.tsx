@@ -6,8 +6,7 @@ import { Column, Layer, Text, ZoneType, getTheme } from '@stom66/dcl-ui-componen
 import { getLevelInfo, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
-import { RoombaSettings } from 'src/shared/gadgets'
-import { TankSettings } from 'src/shared/tanks'
+import { getTankCapacity } from 'src/shared/tanks'
 import { UPGRADES } from 'src/shared/upgrades'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -183,7 +182,7 @@ export class PlayerStatsPanelLayer extends Layer {
 			{ label: 'Level',          value: `${info.level}` },
 			{ label: 'XP',             value: `${total}` },
 			{ label: 'Tanks launched', value: `${launched}` },
-			{ label: 'Roombas',        value: `${Roombas.getOwnedCount()} / ${RoombaSettings.MAX_PER_PLAYER}` },
+			{ label: 'Roombas',        value: `${Roombas.getOwnedCount()} / ${Roombas.getLocalCap()}` },
 			{ label: 'Next level',     value: `${info.intoLevel} / ${info.levelTarget}` },
 		]
 		const properties: StatRow[] = [
@@ -217,7 +216,7 @@ export class PlayerStatsPanelLayer extends Layer {
 				{menuSectionHeader('stats-header-progress', 'PROGRESS')}
 				{progress.map((row, index) => statRow(`stats-progress-${index}`, row, index % 2 === 0))}
 				{menuSectionHeader('stats-header-colors', 'POPS COLLECTED  /  TANK FILL')}
-				{POP_COLORS.map((color, index) => colorRow(`stats-color-${index}`, SWATCHES[index], color.name, `${byColor[index]}   /   ${tankFill[index]} of ${TankSettings.CAPACITY}`, index % 2 === 0))}
+				{POP_COLORS.map((color, index) => colorRow(`stats-color-${index}`, SWATCHES[index], color.name, `${byColor[index]}   /   ${tankFill[index]} of ${getTankCapacity(index)}`, index % 2 === 0))}
 				{menuSectionHeader('stats-header-properties', 'PROPERTIES')}
 				{properties.map((row, index) => statRow(`stats-properties-${index}`, row, index % 2 === 0))}
 				{menuSectionHeader('stats-header-upgrades', 'UPGRADES')}
