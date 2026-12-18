@@ -2,6 +2,7 @@ import { Layer, SetupUiComponentKit, toastHostLayer } from '@stom66/dcl-ui-compo
 
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
 
+import { upgradeConfettiHost } from 'src/client/bubbles/playerAbilities'
 import { AscensionLayer } from 'src/client/ui/layouts/ui.ascension'
 import { BoostsLayer } from 'src/client/ui/layouts/ui.boosts'
 import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsLayer } from 'src/client/ui/layouts/ui.debug'
@@ -29,6 +30,7 @@ export function SetupUI() {
 		new VersionLayer(),
 		new HudLayer(),
 		new UpgradePickLayer(),
+		upgradeConfettiHost,
 		toastHostLayer,
 		new ParticlesLayer(),
 		new ObjectivesLayer(),

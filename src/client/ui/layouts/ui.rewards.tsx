@@ -65,13 +65,26 @@ export class RewardsLayer extends Layer {
 		// Shown again if the server has not taken it off the queue after a while (a lost message)
 		if (offer.id === this.claimedId && now - this.claimedAt < 5000) return []
 
-		const theme = getTheme()
-		const xp    = getRewardXp(offer, BubbleField.getLocalTotal())
-		const pops  = offer.pops.reduce((sum, count) => sum + count, 0)
-		const room  = BubbleField.getLocalRoom()
-		const lines : ReactEcs.JSX.Element[] = []
+		const theme  = getTheme()
+		const xp     = getRewardXp(offer, BubbleField.getLocalTotal())
+		const pops   = offer.pops.reduce((sum, count) => sum + count, 0)
+		const room   = BubbleField.getLocalRoom()
+		const isGift = offer.kind === RewardKind.GIFT
+		const lines  : ReactEcs.JSX.Element[] = []
 
-		if (xp > 0) lines.push(this.grantLine('reward-xp', 'arrow-up', GOLD, `+${xp.toLocaleString()} XP`))
+		if (xp > 0) {
+			lines.push(
+				<Text
+					key         = "reward-xp"
+					value       = {`+${xp.toLocaleString()} XP`}
+					fontSize    = {40}
+					fontColor   = {GOLD}
+					textAlign   = "middle-center"
+					textWrap    = "nowrap"
+					uiTransform = {{ width: '100%', height: 60 }}
+				/>
+			)
+		}
 		offer.pops.forEach((count, color) => {
 			if (count > 0) lines.push(this.grantLine(`reward-pops-${color}`, 'circle', SWATCHES[color], `+${formatCount(count)} ${POP_COLORS[color].name.toLowerCase()} pops`))
 		})
@@ -103,7 +116,7 @@ export class RewardsLayer extends Layer {
 						<FontAwesome icon={ICONS[offer.kind] ?? 'gift'} fontSize={44} fontColor={GOLD} />
 					</UiEntity>
 					<Text key="rewards-title" value={offer.title} fontSize={26} fontColor={theme.colors.light} textAlign="middle-center" uiTransform={{ width: '100%', height: 36 }} />
-					<Text key="rewards-message" value={offer.message} fontSize={15} fontColor={theme.colors.tertiary} textAlign="middle-center" uiTransform={{ width: '100%', height: 48 }} />
+					{!isGift && <Text key="rewards-message" value={offer.message} fontSize={15} fontColor={theme.colors.tertiary} textAlign="middle-center" uiTransform={{ width: '100%', height: 48 }} />}
 					{...lines}
 					<ButtonText
 						key       = "rewards-claim"

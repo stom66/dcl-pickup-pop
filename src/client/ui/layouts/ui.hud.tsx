@@ -11,6 +11,7 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, UpgradePick } from 'src/client/bubbles/playerAbilities'
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { upgradeCardRise } from 'src/client/ui/upgradeCardPlace'
 
 
 // MARK: Vars
@@ -69,18 +70,6 @@ function fitFontSize(px: number): number {
 /** The kit's virtual canvas for this platform. */
 function virtualCanvas(): { width: number, height: number } {
 	return isMobile() ? VIRTUAL_CANVAS.mobile : VIRTUAL_CANVAS.desktop
-}
-
-
-// MARK: upgradeCardRise
-/**
- * How far a card at rest sits below the middle of the screen, in virtual
- * pixels. The picked card starts there and rises to the middle.
- */
-function upgradeCardRise(slotCount: number): number {
-	const canvas = virtualCanvas().height
-	const below  = ROOT_MARGIN + BADGE_SIZE + PACK_HEIGHT + 6 + (slotCount > 0 ? SLOT_SIZE + 20 : 0) + 8 + 14 + CARD_HEIGHT / 2
-	return Math.max(0, canvas / 2 - below)
 }
 
 
@@ -720,8 +709,8 @@ export class HudLayer extends Layer {
 
 /**
  * The chosen upgrade card, on its own full-screen layer so the hold lands
- * on the middle of the screen. It rises from its slot, holds and pulses
- * while the confetti plays, then flies off the top. Empty until a pick starts.
+ * on the middle of the screen. It rises from its slot, where the confetti
+ * launched, holds and pulses, then flies off the top. Empty until a pick starts.
  */
 export class UpgradePickLayer extends Layer {
 

@@ -1,6 +1,7 @@
 import { AvatarLocomotionSettings, EasingFunction, engine, Entity, InputAction, inputSystem, MeshRenderer, PointerEventType, Transform, Tween } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
+import { emitConfetti, getScreenCenter, ParticleHostLayer } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { getOfferedUpgrades, getUpgradedStats, PlayerStats, UpgradeDefinition, UpgradeId } from 'src/shared/upgrades'
@@ -11,7 +12,7 @@ import { Mortar } from 'src/client/bubbles/mortar'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ClientMessaging } from 'src/client/clientMessaging'
-import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { upgradeCardRestCenter } from 'src/client/ui/upgradeCardPlace'
 
 
 // MARK: Vars
@@ -26,8 +27,8 @@ const WAVE_SETTLE_MS    = 180
 /**
  * The pick animation, in ms from the pick: the other cards drop away, the
  * picked card grows and rises to the middle of the screen. The rise eases
- * out past the middle and settles at `ARRIVE`; confetti and the sparkle
- * fire at `CELEBRATE`, when the card first reaches the middle. The pulse
+ * out past the middle and settles at `ARRIVE`. Confetti and the sparkle
+ * fire on the click, from the card's place before it rises. The pulse
  * runs from `PULSE_START` to `PULSE_END`, and after a beat the card flies
  * off the top.
  */
@@ -36,14 +37,26 @@ export const PickTiming = {
 	RISE_START : 60,
 	ARRIVE     : 520,
 	PULSE_START: 520,
-	CELEBRATE  : 230,
 	PULSE_END  : 900,
 	EXIT_START : 1600,
 	END        : 1950,
 }
 
-/** Confetti pieces in the chosen card's burst. */
-const PICK_CONFETTI = 96
+/** Confetti pieces in the chosen card's burst: three times the old count. */
+const PICK_CONFETTI      = 288
+/** Half-width of the upward confetti cone, in degrees. The kit default is 18. */
+const PICK_CONFETTI_CONE = 40
+
+/**
+ * Kit confetti for a chosen upgrade, drawn over the card. The pool has one
+ * slot per piece, so the whole burst is drawn.
+ */
+export const upgradeConfettiHost = new ParticleHostLayer({
+	id      : 'upgrade-confetti',
+	poolSize: PICK_CONFETTI,
+	zIndex  : 4500,
+})
+
 
 // Number keys 1-3 pick the offered upgrade in that position
 const CHOICE_ACTIONS = [
@@ -178,11 +191,15 @@ export namespace PlayerAbilities {
 	export function chooseUpgrade(id: UpgradeId): void {
 		if (pendingChoice !== null || pick !== null || BubbleField.getLocalUnspentPoints() <= 0) return
 
-		pick = { options: getUpgradeOffer().options, chosen: id, startedAt: Date.now() }
-		timers.setTimeout(() => {
-			PopAudio.playUpgrade()
-			ScreenParticles.confetti({ x: 0.5, y: 0.5 }, PICK_CONFETTI, 0)
-		}, PickTiming.CELEBRATE)
+		const options = getUpgradeOffer().options
+		const index   = options.findIndex((option) => option.upgrade.id === id)
+		pick = { options, chosen: id, startedAt: Date.now() }
+		PopAudio.playUpgrade()
+		emitConfetti(
+			upgradeConfettiHost.sim,
+			index < 0 ? getScreenCenter() : upgradeCardRestCenter(index, options.length, getSlots().length),
+			{ count: PICK_CONFETTI, coneDeg: PICK_CONFETTI_CONE },
+		)
 
 		const userId = getPlayer()?.userId
 		pendingChoice   = id
