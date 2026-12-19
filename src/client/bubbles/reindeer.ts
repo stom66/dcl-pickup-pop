@@ -28,7 +28,7 @@ const MODEL             = 'assets/gltf/factory/reindeer.gltf'
 const MODEL_YAW_OFFSET  = 0
 const ARRIVE_MS         = 10000
 const EXTRA_TRAIL_COLOR = Color4.fromHexString('#eaf4ffff')
-const MAX_TRAILS        = 10
+const MAX_TRAILS        = 3
 
 
 /**
@@ -149,9 +149,13 @@ export namespace Reindeer {
 		const level   = getLocalPlayerPreferences().particles
 		for (const lanes of [...bases, ...extras.values()]) {
 			for (const view of lanes) {
-				const particle = ParticleSystem.getMutable(view.emitter)
-				particle.active = level !== ParticleLevel.DISABLED && enabled.has(view.emitter)
-				particle.rate   = level === ParticleLevel.REDUCED ? 16 : 32
+				if (level === ParticleLevel.DISABLED || !enabled.has(view.emitter)) {
+					if (ParticleSystem.has(view.emitter)) ParticleSystem.deleteFrom(view.emitter)
+					continue
+				}
+				if (!ParticleSystem.has(view.emitter)) startTrail(view)
+				const rate = level === ParticleLevel.REDUCED ? 16 : 32
+				if (ParticleSystem.get(view.emitter).rate !== rate) ParticleSystem.getMutable(view.emitter).rate = rate
 			}
 		}
 	}
@@ -185,25 +189,30 @@ export namespace Reindeer {
 		const emitter = engine.addEntity()
 		// The model faces local +Z. This point sits one metre behind its origin
 		// and 1.5 m above it. World simulation leaves particles behind in flight.
-		Transform.create(emitter, { parent: root, position: Vector3.create(0, 1.5, -1) })
-		const colorValue = extra ? EXTRA_TRAIL_COLOR : Color4.fromHexString(`${POP_COLORS[color].hex}ff`)
-		ParticleSystem.create(emitter, {
-			active              : false,
+		Transform.create(emitter, { parent: root, position: Vector3.create(0, ReindeerSettings.TAIL_LIFT, -ReindeerSettings.TAIL_BACK), rotation: Quaternion.fromEulerDegrees(0, 180, 0) })
+		return { root, emitter, color, extra, shown: false, emergeAt: 0, entryX: 0 }
+	}
+
+
+	// MARK: startTrail
+	function startTrail(view: ReindeerView): void {
+		const colorValue = view.extra ? EXTRA_TRAIL_COLOR : Color4.fromHexString(`${POP_COLORS[view.color].hex}ff`)
+		ParticleSystem.create(view.emitter, {
+			active              : true,
 			rate                : 32,
-			maxParticles        : 128,
+			maxParticles        : 48,
 			lifetime            : 1.4,
 			initialSize         : { start: 0.25, end: 0.5 },
 			sizeOverTime        : { start: 1, end: 0.1 },
 			initialVelocitySpeed: { start: 0.15, end: 0.3 },
-			initialColor        : { start: Color4.create(colorValue.r, colorValue.g, colorValue.b, 0.75), end: Color4.create(colorValue.r, colorValue.g, colorValue.b, 0) },
+			initialColor        : { start: colorValue, end: colorValue },
 			colorOverTime       : { start: colorValue, end: Color4.create(colorValue.r, colorValue.g, colorValue.b, 0) },
 			blendMode           : PBParticleSystem_BlendMode.PSB_ADD,
 			billboard           : true,
 			gravity             : 0,
 			simulationSpace     : PBParticleSystem_SimulationSpace.PSS_WORLD,
-			shape               : ParticleSystem.Shape.Box({ size: Vector3.create(0.8, 0.01, 0.01) }),
+			shape               : ParticleSystem.Shape.Cone({ angle: 20, radius: 0.08 }),
 		})
-		return { root, emitter, color, extra, shown: false, emergeAt: 0, entryX: 0 }
 	}
 
 

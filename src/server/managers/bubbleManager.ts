@@ -234,6 +234,11 @@ export namespace BubbleManager {
 			// A rainbow storm rains white from every cloud
 			const from   = pickRainColor(now)
 			const color  = storm ? WHITE_POP : from
+			if (CHRISTMAS_REINDEER) {
+				// Keep the source colour until the batch has a release time.
+				pendingSpawn.push(from + (storm ? WHITE_POP : 0))
+				continue
+			}
 			const cloud  = pickCloudPosition(from, extras, now)
 			const angle  = Math.random() * Math.PI * 2
 			const radius = Math.sqrt(Math.random()) * BS.CLOUD_DROP_RADIUS
@@ -277,13 +282,21 @@ export namespace BubbleManager {
 
 		const now   = Date.now()
 		const count = pendingSpawn.length
+		const extras = activeExtraUntil(ComponentStore.getOrNull(SharedWeather)?.extraUntil, now + 2 * BS.SPAWN_BATCH_INTERVAL_MS)
 
 		for (let start = 0; start < count; start += BS.SPAWN_CHUNK_SIZE) {
 			const positions = pendingSpawn.slice(start, start + BS.SPAWN_CHUNK_SIZE)
 			const firstId   = nextId
 
 			for (let i = 0; i < positions.length; i++) {
-				const landAt = now + getSpawnStaggerMs(start + i, count) + getRainFallDuration()
+				const release = now + BS.SPAWN_BATCH_INTERVAL_MS + getSpawnStaggerMs(i, positions.length)
+				if (CHRISTMAS_REINDEER) {
+					const source = positions[i]
+					const point  = pickCloudPosition(source % WHITE_POP, extras, release)
+					const drop   = avoidTanks(clampX(point.x), clampZ(point.z))
+					positions[i] = packPosition(drop.x, drop.z, Math.min(source, WHITE_POP))
+				}
+				const landAt = (CHRISTMAS_REINDEER ? release : now + getSpawnStaggerMs(start + i, count)) + getRainFallDuration()
 				bubbles.set(nextId, { packed: positions[i], landAt })
 				gridCell(positions[i]).add(nextId)
 				nextId += 1

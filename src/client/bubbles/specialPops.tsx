@@ -118,7 +118,7 @@ export namespace SpecialPops {
 			roughness        : 0.25,
 		})
 		if (fallLeft > 50) {
-			Tween.setMove(ball, Vector3.create(x, BS.FLOOR_Y + (CHRISTMAS_REINDEER ? ReindeerSettings.HEIGHT : BS.CLOUD_HEIGHT), z), end, Math.min(fallLeft, getRainFallDuration()), EasingFunction.EF_EASEINQUAD)
+			Tween.setMove(ball, Vector3.create(x, (CHRISTMAS_REINDEER ? ReindeerSettings.HEIGHT + ReindeerSettings.TAIL_LIFT : BS.FLOOR_Y + BS.CLOUD_HEIGHT), z), end, Math.min(fallLeft, getRainFallDuration()), EasingFunction.EF_EASEINQUAD)
 		}
 
 		const glyph = engine.addEntity()

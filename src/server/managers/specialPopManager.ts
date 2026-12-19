@@ -98,7 +98,7 @@ export namespace SpecialPopManager {
 		const color  = Math.floor(Math.random() * BubbleManager.getActiveColors())
 		const cloud  = CHRISTMAS_REINDEER ? getReindeerDropPose(color, now) : getCloudPosition(color, now)
 		const angle  = Math.random() * Math.PI * 2
-		const radius = Math.sqrt(Math.random()) * BS.CLOUD_DROP_RADIUS
+		const radius = CHRISTMAS_REINDEER ? 0 : Math.sqrt(Math.random()) * BS.CLOUD_DROP_RADIUS
 		const point  = avoidTanks(clampX(cloud.x + Math.cos(angle) * radius), clampZ(cloud.z + Math.sin(angle) * radius))
 		const landAt = now + getRainFallDuration()
 

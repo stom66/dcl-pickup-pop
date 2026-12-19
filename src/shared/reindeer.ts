@@ -9,8 +9,9 @@ export const ReindeerSettings = {
 	LANES_PER_SOURCE    : 3,
 	PASS_DURATION_MS    : 18000,
 	SIDE_OVERSHOOT      : 18,
-	DROP_JITTER_ALONG   : 1.6,
-	DROP_JITTER_SIDEWAYS: 2.4,
+	TAIL_BACK           : 1,
+	TAIL_LIFT           : 1.5,
+	TAIL_SPREAD         : 0.4,
 } as const
 
 
@@ -88,11 +89,10 @@ export function getReindeerDropPose(
 
 	const source = poses[Math.floor(Math.random() * poses.length)] ?? getReindeerPose(seed, 0, serverTimeMs)
 	const heading = source.yaw * Math.PI / 180
-	const along   = (Math.random() * 2 - 1) * ReindeerSettings.DROP_JITTER_ALONG
-	const side    = (Math.random() * 2 - 1) * ReindeerSettings.DROP_JITTER_SIDEWAYS
+	const side    = (Math.random() * 2 - 1) * ReindeerSettings.TAIL_SPREAD
 	return {
-		x: clamp(source.x + Math.sin(heading) * along + Math.cos(heading) * side, BS.EDGE_MARGIN, BS.ARENA_SIZE_X - BS.EDGE_MARGIN),
-		z: clamp(source.z + Math.cos(heading) * along - Math.sin(heading) * side, BS.EDGE_MARGIN, BS.ARENA_SIZE_Z - BS.EDGE_MARGIN),
+		x: source.x - Math.sin(heading) * ReindeerSettings.TAIL_BACK + Math.cos(heading) * side,
+		z: source.z - Math.cos(heading) * ReindeerSettings.TAIL_BACK - Math.sin(heading) * side,
 	}
 }
 
@@ -118,14 +118,4 @@ function getReindeerPose(
 	const dx     = forward ? maxX - minX : minX - maxX
 	const dz     = forward ? zB - zA : zA - zB
 	return { x, z, yaw: Math.atan2(dx, dz) * 180 / Math.PI }
-}
-
-
-// MARK: clamp
-function clamp(
-	value: number,
-	min  : number,
-	max  : number
-): number {
-	return Math.max(min, Math.min(max, value))
 }
