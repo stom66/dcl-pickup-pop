@@ -6,6 +6,7 @@ import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Pulse, Text, ZoneType,
 
 import { getLevelInfo, RAIN_COLORS } from 'src/shared/bubbles'
 import { sumCounts } from 'src/shared/tanks'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, UpgradePick } from 'src/client/bubbles/playerAbilities'
@@ -242,7 +243,7 @@ function upgradeCardFace(
 			<Text
 				key         = {`hud-card-${id}-rank`}
 				uiTransform = {{ width: '100%', height: 16 * scale, minHeight: 0, alignSelf: 'center' }}
-				value       = {`Rank ${option.rank} / ${option.upgrade.maxRank}`}
+				value       = {`Rank ${formatNumber(option.rank)} / ${formatNumber(option.upgrade.maxRank)}`}
 				fontSize    = {fitFontSize(11 * scale)}
 				fontColor   = {faded(theme.colors.tertiary, fade)}
 				textAlign   = "middle-center"
@@ -349,7 +350,7 @@ function upgradePanel(
 	pick : UpgradePick | null,
 ): ReactEcs.JSX.Element {
 	const theme = getTheme()
-	const extra = offer.points > 1 ? `   (${offer.points} to spend)` : ''
+	const extra = offer.points > 1 ? `   (${formatNumber(offer.points)} to spend)` : ''
 	const fade  = pick === null ? 1 : 1 - progress(pick.elapsedMs, 0, PickTiming.DROP_END)
 	const cards = pick === null
 		? offer.options.map((option) => upgradeCard(option, offer.waiting, offer.idle))
@@ -546,7 +547,7 @@ export class HudLayer extends Layer {
 						<Text
 							key         = "hud-pack-count"
 							uiTransform = {{ width: '40%', height: '100%', minHeight: 0, alignSelf: 'center' }}
-							value       = {`${held} / ${capacity}`}
+							value       = {`${formatNumber(held)} / ${formatNumber(capacity)}`}
 							fontSize    = {fitFontSize(11)}
 							fontColor   = {theme.colors.light}
 							textAlign   = "middle-right"
@@ -596,7 +597,7 @@ export class HudLayer extends Layer {
 						<Text
 							key         = "hud-progress-total"
 							uiTransform = {{ width: '50%', height: '100%', minHeight: 0, alignSelf: 'center' }}
-							value       = {`${total} XP`}
+							value       = {`${formatNumber(total)} XP`}
 							fontSize    = {fitFontSize(12)}
 							fontColor   = {theme.colors.light}
 							textAlign   = "middle-left"
@@ -604,7 +605,7 @@ export class HudLayer extends Layer {
 						<Text
 							key         = "hud-progress-next"
 							uiTransform = {{ width: '50%', height: '100%', minHeight: 0, alignSelf: 'center' }}
-							value       = {`${left} to level ${info.level + 1}`}
+							value       = {`${formatNumber(left)} to level ${formatNumber(info.level + 1)}`}
 							fontSize    = {fitFontSize(12)}
 							fontColor   = {theme.colors.tertiary}
 							textAlign   = "middle-right"
@@ -647,7 +648,7 @@ export class HudLayer extends Layer {
 					<Text
 						key         = "hud-progress-badge-level"
 						uiTransform = {{ width: '100%', height: 22, minHeight: 0, alignSelf: 'center' }}
-						value       = {`${info.level}`}
+						value       = {formatNumber(info.level)}
 						fontSize    = {fitFontSize(20)}
 						fontColor   = {theme.colors.light}
 						textAlign   = "middle-center"

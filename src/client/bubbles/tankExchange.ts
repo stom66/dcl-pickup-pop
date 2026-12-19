@@ -7,6 +7,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { ExchangeSettings as ES } from 'src/shared/tanks'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Tanks } from 'src/client/bubbles/tanks'
@@ -81,7 +82,7 @@ export namespace TankExchange {
 
 		createPanel(root)
 		createText(root, 'TANK EXCHANGE', 0, TITLE_Y, 4, TITLE_COLOR)
-		createText(root, `Trade ${ES.TRADE_COST} full tanks for 1 tank of the next colour`, 0, SUBTITLE_Y, 1.5, TITLE_COLOR)
+		createText(root, `Trade ${formatNumber(ES.TRADE_COST)} full tanks for 1 tank of the next colour`, 0, SUBTITLE_Y, 1.5, TITLE_COLOR)
 
 		POP_COLORS.forEach((_, index) => columns.push(createColumn(root, index)))
 		for (let from = 0; from < POP_COLORS.length - 1; from++) buttons.push(createButton(root, from))
@@ -103,7 +104,7 @@ export namespace TankExchange {
 			const color  = locked ? LOCKED_COLOR : popColor(index)
 			applyColor(column.swatch, color, locked ? 0 : 0.6)
 			const text   = TextShape.getMutable(column.count)
-			text.text      = locked ? `${POP_COLORS[index].name.toUpperCase()}\nlocked` : `${POP_COLORS[index].name.toUpperCase()}\n${held[index]}`
+			text.text      = locked ? `${POP_COLORS[index].name.toUpperCase()}\nlocked` : `${POP_COLORS[index].name.toUpperCase()}\n${formatNumber(held[index])}`
 			text.textColor = color
 		})
 
@@ -126,12 +127,12 @@ export namespace TankExchange {
 			return
 		}
 		if (held[from] < ES.TRADE_COST) {
-			Tanks.showHint(`You need ${ES.TRADE_COST} full ${name} tanks - you have ${held[from]}`, HINT_COLOR)
+			Tanks.showHint(`You need ${formatNumber(ES.TRADE_COST)} full ${name} tanks - you have ${formatNumber(held[from])}`, HINT_COLOR)
 			return
 		}
 
 		ClientMessaging.requestTanksTrade(from)
-		Tanks.showHint(`Traded ${ES.TRADE_COST} ${name} tanks for 1 ${next} tank`, OK_COLOR)
+		Tanks.showHint(`Traded ${formatNumber(ES.TRADE_COST)} ${name} tanks for 1 ${next} tank`, OK_COLOR)
 	}
 
 
@@ -193,13 +194,13 @@ export namespace TankExchange {
 
 		const name  = POP_COLORS[from].name.toLowerCase()
 		const next  = POP_COLORS[from + 1].name.toLowerCase()
-		const label = createText(root, `${ES.TRADE_COST} > 1`, x, BUTTON_Y, 2, TITLE_COLOR)
+		const label = createText(root, `${formatNumber(ES.TRADE_COST)} > 1`, x, BUTTON_Y, 2, TITLE_COLOR)
 		pointerEventsSystem.onPointerDown(
 			{
 				entity: box,
 				opts  : {
 					button      : InputAction.IA_PRIMARY,
-					hoverText   : `Trade ${ES.TRADE_COST} ${name} tanks for 1 ${next} tank`,
+					hoverText   : `Trade ${formatNumber(ES.TRADE_COST)} ${name} tanks for 1 ${next} tank`,
 					maxDistance : ES.RANGE,
 					showFeedback: true,
 				},

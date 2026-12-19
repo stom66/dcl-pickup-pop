@@ -8,6 +8,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { getTankCapacity } from 'src/shared/tanks'
 import { UPGRADES } from 'src/shared/upgrades'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Roombas } from 'src/client/bubbles/roombas'
@@ -175,29 +176,29 @@ export class PlayerStatsPanelLayer extends Layer {
 		const info  = getLevelInfo(total)
 		const stats = BubbleField.getLocalStats()
 		const reach = stats.reachBonus > 0
-			? `${stats.pickupDiameter.toFixed(1)} m (+${stats.reachBonus} debug)`
-			: `${stats.pickupDiameter.toFixed(1)} m`
+			? `${formatNumber(stats.pickupDiameter, 1)} m (+${formatNumber(stats.reachBonus)} debug)`
+			: `${formatNumber(stats.pickupDiameter, 1)} m`
 
 		const progress: StatRow[] = [
-			{ label: 'Level',          value: `${info.level}` },
-			{ label: 'XP',             value: `${total}` },
-			{ label: 'Tanks launched', value: `${launched}` },
-			{ label: 'Roombas',        value: `${Roombas.getOwnedCount()} / ${Roombas.getLocalCap()}` },
-			{ label: 'Next level',     value: `${info.intoLevel} / ${info.levelTarget}` },
+			{ label: 'Level',          value: formatNumber(info.level) },
+			{ label: 'XP',             value: formatNumber(total) },
+			{ label: 'Tanks launched', value: formatNumber(launched) },
+			{ label: 'Roombas',        value: `${formatNumber(Roombas.getOwnedCount())} / ${formatNumber(Roombas.getLocalCap())}` },
+			{ label: 'Next level',     value: `${formatNumber(info.intoLevel)} / ${formatNumber(info.levelTarget)}` },
 		]
 		const properties: StatRow[] = [
 			{ label: 'Pickup reach',   value: reach },
-			{ label: 'Jog speed',      value: stats.jogSpeed.toFixed(1) },
-			{ label: 'Run speed',      value: stats.runSpeed.toFixed(1) },
-			{ label: 'Pulse radius',   value: `${stats.pulseRadius.toFixed(1)} m` },
-			{ label: 'Pulse cooldown', value: `${stats.pulseCooldownMs / 1000} s` },
-			{ label: 'Backpack',       value: `${BubbleField.getLocalCarriedTotal()} / ${stats.backpackCapacity}` },
+			{ label: 'Jog speed',      value: formatNumber(stats.jogSpeed, 1) },
+			{ label: 'Run speed',      value: formatNumber(stats.runSpeed, 1) },
+			{ label: 'Pulse radius',   value: `${formatNumber(stats.pulseRadius, 1)} m` },
+			{ label: 'Pulse cooldown', value: `${formatNumber(stats.pulseCooldownMs / 1000)} s` },
+			{ label: 'Backpack',       value: `${formatNumber(BubbleField.getLocalCarriedTotal())} / ${formatNumber(stats.backpackCapacity)}` },
 		]
 		const ranks    = BubbleField.getRanks(userId)
 		const points   = BubbleField.getLocalUnspentPoints()
 		const upgrades: StatRow[] = [
-			...UPGRADES.map((upgrade) => ({ label: upgrade.label, value: `${ranks[upgrade.id]} / ${upgrade.maxRank}` })),
-			{ label: 'Points to spend', value: `${points}` },
+			...UPGRADES.map((upgrade) => ({ label: upgrade.label, value: `${formatNumber(ranks[upgrade.id])} / ${formatNumber(upgrade.maxRank)}` })),
+			{ label: 'Points to spend', value: formatNumber(points) },
 		]
 
 		return [
@@ -216,7 +217,7 @@ export class PlayerStatsPanelLayer extends Layer {
 				{menuSectionHeader('stats-header-progress', 'PROGRESS')}
 				{progress.map((row, index) => statRow(`stats-progress-${index}`, row, index % 2 === 0))}
 				{menuSectionHeader('stats-header-colors', 'POPS COLLECTED  /  TANK FILL')}
-				{POP_COLORS.map((color, index) => colorRow(`stats-color-${index}`, SWATCHES[index], color.name, `${byColor[index]}   /   ${tankFill[index]} of ${getTankCapacity(index)}`, index % 2 === 0))}
+				{POP_COLORS.map((color, index) => colorRow(`stats-color-${index}`, SWATCHES[index], color.name, `${formatNumber(byColor[index])}   /   ${formatNumber(tankFill[index])} of ${formatNumber(getTankCapacity(index))}`, index % 2 === 0))}
 				{menuSectionHeader('stats-header-properties', 'PROPERTIES')}
 				{properties.map((row, index) => statRow(`stats-properties-${index}`, row, index % 2 === 0))}
 				{menuSectionHeader('stats-header-upgrades', 'UPGRADES')}

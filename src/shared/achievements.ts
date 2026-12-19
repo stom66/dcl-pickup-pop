@@ -1,5 +1,6 @@
 import { POP_COLORS } from "src/shared/bubbles"
 import { PlayerStatsEnum, PlayerStatsRecord, TANKS_BY_COLOR_STATS } from "src/shared/metrics/playerStats"
+import { formatNumber } from "src/shared/utils/formatNumber"
 
 
 /**
@@ -60,7 +61,7 @@ function trim(value: number): string {
 
 // MARK: withCommas
 function withCommas(value: number): string {
-	return `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+	return formatNumber(value)
 }
 
 
@@ -204,7 +205,7 @@ export function getAchievementProgress(
 
 // MARK: formatAchievementProgress
 /**
- * "1.2K / 2.5K", or "20 / 60 min" style text for time-based ones.
+ * "1,234 / 2,500", or "20 / 60 min" style text for time-based ones.
  */
 export function formatAchievementProgress(
 	achievement: AchievementDef,
@@ -214,5 +215,5 @@ export function formatAchievementProgress(
 	if (achievement.stat === PlayerStatsEnum.PLAY_SECONDS) {
 		return `${trim(Math.floor(value / 360) / 10)} / ${achievement.target / 3_600} h`
 	}
-	return `${formatCount(Math.floor(value))} / ${formatCount(achievement.target)}`
+	return `${formatNumber(Math.floor(value))} / ${formatNumber(achievement.target)}`
 }

@@ -6,6 +6,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { clockSync } from 'src/shared/utils/clockSync'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { activeExtraUntil, getEffectiveSpawnRate, getRateWander, getStormSpawnRate, getWeatherKind, getWeatherLabel, WeatherKind } from 'src/shared/weather'
 
 import { roombaHud, roombaHudSize } from 'src/client/ui/layouts/ui.roombas'
@@ -91,7 +92,7 @@ function weatherIcon(kind: WeatherKind): ReactEcs.JSX.Element {
 // MARK: formatRate
 function formatRate(rate: number): string {
 	const rounded = Math.round(rate * 10) / 10
-	const text    = Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1)
+	const text    = Number.isInteger(rounded) ? formatNumber(rounded) : formatNumber(rounded, 1)
 	return `${text}/s`
 }
 

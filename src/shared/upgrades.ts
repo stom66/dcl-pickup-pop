@@ -1,4 +1,5 @@
 import { getAscensionBonuses, PerkStat } from 'src/shared/ascension'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 
 /**
@@ -106,52 +107,45 @@ export const UPGRADES: UpgradeDefinition[] = [
 		label  : 'Reach',
 		icon   : 'magnet',
 		maxRank: 20,
-		format : (stats) => `${stats.pickupDiameter.toFixed(1)}m`,
+		format : (stats) => `${formatNumber(stats.pickupDiameter, 1)}m`,
 	},
 	{
 		id     : UpgradeId.SPEED,
 		label  : 'Speed',
 		icon   : 'sprint',
 		maxRank: 12,
-		format : (stats) => `${stats.jogSpeed.toFixed(1)}`,
+		format : (stats) => formatNumber(stats.jogSpeed, 1),
 	},
 	{
 		id     : UpgradeId.PULSE_RADIUS,
 		label  : 'Pulse radius',
 		icon   : 'echo-ripples',
 		maxRank: 10,
-		format : (stats) => `${trimNumber(stats.pulseRadius)}m`,
+		format : (stats) => `${formatNumber(Math.round(stats.pulseRadius * 100) / 100)}m`,
 	},
 	{
 		id     : UpgradeId.PULSE_COOLDOWN,
 		label  : 'Pulse cooldown',
 		icon   : 'stopwatch',
 		maxRank: 8,
-		format : (stats) => `${trimNumber(stats.pulseCooldownMs / 1000)}s`,
+		format : (stats) => `${formatNumber(Math.round(stats.pulseCooldownMs / 10) / 100)}s`,
 	},
 	{
 		id     : UpgradeId.BACKPACK,
 		label  : 'Backpack',
 		icon   : 'backpack',
 		maxRank: 10,
-		format : (stats) => `${stats.backpackCapacity}`,
+		format : (stats) => formatNumber(stats.backpackCapacity),
 	},
 	{
 		id     : UpgradeId.DEPOSIT_RANGE,
 		label  : 'Deposit range',
 		icon   : 'radar-sweep',
 		maxRank: 8,
-		format : (stats) => `${stats.depositRange.toFixed(1)}m`,
+		format : (stats) => `${formatNumber(stats.depositRange, 1)}m`,
 		shop   : true,
 	},
 ]
-
-
-// MARK: trimNumber
-/** A number with at most two decimals and no trailing zeros, such as 7.25 or 7.5. */
-function trimNumber(value: number): string {
-	return `${Math.round(value * 100) / 100}`
-}
 
 
 // MARK: createEmptyRanks

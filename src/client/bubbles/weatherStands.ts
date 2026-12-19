@@ -7,6 +7,7 @@ import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { ShopSettings, WEATHER_SPOTS } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import { clockSync } from 'src/shared/utils/clockSync'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { activeExtraUntil, getExtraCloudCost, StandId, WeatherSettings as WS, WEATHER_STANDS } from 'src/shared/weather'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -122,7 +123,7 @@ export namespace WeatherStands {
 
 		const carried = carriedPops()
 		if (carried < WS.BOOST_COST) {
-			Tanks.showHint(`A boost costs ${WS.BOOST_COST} pops - you carry ${carried}`, HINT_COLOR)
+			Tanks.showHint(`A boost costs ${formatNumber(WS.BOOST_COST)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 
@@ -144,7 +145,7 @@ export namespace WeatherStands {
 		const cost    = cloudCost()
 		const carried = carriedPops()
 		if (carried < cost) {
-			Tanks.showHint(`A cloud costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			Tanks.showHint(`A cloud costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 
@@ -170,7 +171,7 @@ export namespace WeatherStands {
 			const line = boostLeft > 0 ? `2x for ${Math.ceil(boostLeft / 1000)}s` : `ready in ${Math.ceil(left / 1000)}s`
 			return `BOOST RAIN\n${line}`
 		}
-		return `BOOST RAIN\n${WS.BOOST_COST} pops\n2x for 30s`
+		return `BOOST RAIN\n${formatNumber(WS.BOOST_COST)} pops\n2x for 30s`
 	}
 
 
@@ -180,7 +181,7 @@ export namespace WeatherStands {
 		const sky    = ComponentStore.getOrNull(SharedWeather)
 		const extras = activeExtraUntil(sky?.extraUntil, now).length
 		if (extras >= WS.MAX_EXTRA_CLOUDS) return `EXTRA CLOUD\nsky is full`
-		return `EXTRA CLOUD\n${cloudCost()} pops\n5 min`
+		return `EXTRA CLOUD\n${formatNumber(cloudCost())} pops\n5 min`
 	}
 
 

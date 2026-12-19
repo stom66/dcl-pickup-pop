@@ -9,6 +9,7 @@ import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { getObjective, Objective } from 'src/shared/progression'
 import { getTankCapacity, getTankPosition, getTankRadius, getTankScale, isNearTank, isPipeOn, TankSettings as TS } from 'src/shared/tanks'
 import type { NotifyBubblesTankLaunchPayload } from 'src/shared/types/shared-types'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
 
@@ -196,7 +197,7 @@ export namespace Tanks {
 			tank.drainStart = Date.now()
 			tank.drainFrom  = Math.max(tank.shown, 1)
 			banner = {
-				text : `${POP_COLORS[data.color].name.toUpperCase()} TANK SENT!   +${data.xp} XP`,
+				text : `${POP_COLORS[data.color].name.toUpperCase()} TANK SENT!   +${formatNumber(data.xp)} XP`,
 				color: tank.color,
 				until: Date.now() + BANNER_MS,
 			}
@@ -358,7 +359,7 @@ export namespace Tanks {
 			? `${name}\nLOCKED`
 			: converting
 				? `${name}\nCONVERTING TO ${POP_COLORS[index + 1].name.toUpperCase()}`
-				: `${name}\n${fill} / ${getTankCapacity(index)}`
+				: `${name}\n${formatNumber(fill)} / ${formatNumber(getTankCapacity(index))}`
 		if (text === tank.labelText) return
 		tank.labelText = text
 		TextShape.getMutable(tank.label).text = text
@@ -399,7 +400,7 @@ export namespace Tanks {
 			castShadows      : false,
 		})
 		const text     = TextShape.getMutable(tank.barText)
-		text.text      = `SEND ${objective.needed} ${color.name.toUpperCase()} TANKS TO UNLOCK\n${objective.launched} / ${objective.needed}`
+		text.text      = `SEND ${formatNumber(objective.needed)} ${color.name.toUpperCase()} TANKS TO UNLOCK\n${formatNumber(objective.launched)} / ${formatNumber(objective.needed)}`
 		text.textColor = tint
 	}
 

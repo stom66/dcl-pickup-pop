@@ -5,9 +5,10 @@ import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { FontAwesome, hideToast, Text, getTheme, resolveTypographySize, scaleThemeFontSize, showToast } from '@stom66/dcl-ui-component-kit'
 
-import { AchievementDef, ACHIEVEMENTS_BY_ID, AchievementSettings, formatCount, getAchievementPops } from 'src/shared/achievements'
+import { AchievementDef, ACHIEVEMENTS_BY_ID, AchievementSettings, getAchievementPops } from 'src/shared/achievements'
 import { RAIN_COLORS } from 'src/shared/bubbles'
 import { NotifyAchievementUnlockedPayload } from 'src/shared/types/shared-types'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { timers, TimerId } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
 
@@ -253,8 +254,8 @@ function rewardLine(toast: QueuedToast): { text: string, color: Color4 } {
 
 	const offered = getAchievementPops(toast.achievement.target)
 	const text    = toast.pops < offered
-		? `+${formatCount(toast.pops)} pops - backpack full`
-		: `+${formatCount(toast.pops)} pops`
+		? `+${formatNumber(toast.pops)} pops - backpack full`
+		: `+${formatNumber(toast.pops)} pops`
 	return { text, color: popTint(toast.color) }
 }
 

@@ -5,6 +5,7 @@ import { resolveFontAwesomeIcon } from '@stom66/dcl-ui-component-kit'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { normalizeUserId } from 'src/shared/utils/userId'
 
 
@@ -70,7 +71,7 @@ export namespace AscensionBadges {
 			}
 			if (view.shown !== count) {
 				view.shown = count
-				TextShape.getMutable(view.count).text = `${count}`
+				TextShape.getMutable(view.count).text = formatNumber(count)
 			}
 		}
 

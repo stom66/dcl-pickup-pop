@@ -11,6 +11,7 @@ import { FONT_AWESOME_SOLID, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { describeLuckyReward, LuckyReward, SpecialPopKind, SpecialPopSettings as SP } from 'src/shared/specialPops'
 import { NotifySpecialPopCollectedPayload } from 'src/shared/types/shared-types'
 import { clockSync } from 'src/shared/utils/clockSync'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -156,8 +157,8 @@ export namespace SpecialPops {
 		const golden = data.kind === SpecialPopKind.GOLDEN
 		const parts  : string[] = []
 		if (!golden && data.reward) parts.push(describeLuckyReward(data.reward as LuckyReward))
-		if (data.xp > 0)   parts.push(`+${data.xp.toLocaleString()} XP`)
-		if (data.pops > 0) parts.push(`+${data.pops} pops`)
+		if (data.xp > 0)   parts.push(`+${formatNumber(data.xp)} XP`)
+		if (data.pops > 0) parts.push(`+${formatNumber(data.pops)} pops`)
 
 		if (golden) PopAudio.playGolden()
 		else        PopAudio.playLucky()

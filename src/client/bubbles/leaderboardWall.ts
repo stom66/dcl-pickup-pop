@@ -3,10 +3,10 @@ import { Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 import { resolveFontAwesomeIcon } from '@stom66/dcl-ui-component-kit'
 
-import { formatCount } from 'src/shared/achievements'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { LeaderboardAscensions, LeaderboardPops } from 'src/shared/components/definitions/shared.leaderboard'
 import { LeaderboardWallSettings as LW } from 'src/shared/shop'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { BOARD_BOTTOM, createBoardGlyph, createBoardPanel, createBoardRoot, createBoardText, FACE_Z, isLocalPlayerInShop, setBoardVisible, setTextIfChanged } from 'src/client/bubbles/shopBoardKit'
@@ -201,12 +201,12 @@ export namespace LeaderboardWall {
 
 		const isLocal = isSameUserId(data.userId, localId)
 		const name    = data.displayName.length > NAME_MAX ? `${data.displayName.slice(0, NAME_MAX - 1)}…` : data.displayName
-		setTextIfChanged(row.rank, `${data.rank}`, PODIUM[data.rank - 1] ?? WHITE)
+		setTextIfChanged(row.rank, formatNumber(data.rank), PODIUM[data.rank - 1] ?? WHITE)
 		setTextIfChanged(row.name, name || 'Guest', isLocal ? GOLD : WHITE)
-		setTextIfChanged(row.level, `${data.level}`)
+		setTextIfChanged(row.level, formatNumber(data.level))
 		setTextIfChanged(row.star, STAR_GLYPH)
-		setTextIfChanged(row.ascensions, `${data.ascensions}`)
-		setTextIfChanged(row.pops, formatCount(Math.floor(data.pops)))
+		setTextIfChanged(row.ascensions, formatNumber(data.ascensions))
+		setTextIfChanged(row.pops, formatNumber(Math.floor(data.pops)))
 	}
 
 

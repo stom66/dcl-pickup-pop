@@ -20,6 +20,7 @@ import { IS_DEV } from 'src/shared/settings'
 import { UpgradeSettings } from 'src/shared/upgrades'
 import { clockSync } from 'src/shared/utils/clockSync'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { AchievementToasts } from 'src/client/achievementToasts'
@@ -191,6 +192,7 @@ function formatDebugFieldValue(
 ): string {
 	if (label === 'startTime' || label === 'phaseEndsAt') return formatStartTimeDiff(value)
 	if (ACTIVITY_TIMESTAMP_FIELDS.has(label)) return formatActivityTimestamp(value)
+	if (/^-?\d+(\.\d+)?$/.test(value)) return formatNumber(Number(value))
 	return value
 }
 
@@ -393,14 +395,6 @@ function requestBubblesClear(): void {
 }
 
 
-// MARK: formatCount
-/** Short count for button labels: 2500 -> 2.5k. */
-function formatCount(value: number): string {
-	if (value >= 1000) return `${Math.round(value / 100) / 10}k`
-	return `${value}`
-}
-
-
 // MARK: requestGameStateNext
 function requestGameStateNext(): void {
 	touchClientData()
@@ -566,7 +560,7 @@ export class DebugMenuPanelLayer extends Layer {
 			rows.push(
 				<Row key={`debug-${id}-row-${start}`} spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
 					{slice.map((value) => {
-						const label = `${formatCount(value)}${suffix}`
+						const label = `${formatNumber(value)}${suffix}`
 						return (
 							<ButtonText
 								key       = {`debug-${id}-${value}`}
@@ -593,9 +587,9 @@ export class DebugMenuPanelLayer extends Layer {
 		const settings = readBubbleSettings()
 
 		return [
-			menuSectionHeader('debug-header-rate', `SPAWN RATE: ${settings.spawnRate}/s`),
+			menuSectionHeader('debug-header-rate', `SPAWN RATE: ${formatNumber(settings.spawnRate)}/s`),
 			...this.presetRows('rate', BubbleSettings.SPAWN_RATE_PRESETS, 4, settings.spawnRate, '/s', requestBubbleRate),
-			menuSectionHeader('debug-header-max', `MAX POPS: ${settings.liveCount} / ${settings.maxBubbles}`),
+			menuSectionHeader('debug-header-max', `MAX POPS: ${formatNumber(settings.liveCount)} / ${formatNumber(settings.maxBubbles)}`),
 			...this.presetRows('max', BubbleSettings.MAX_BUBBLE_PRESETS, 3, settings.maxBubbles, '', requestBubbleMax),
 			<Row key="debug-bubbles-clear" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
 				<ButtonText
@@ -667,7 +661,7 @@ export class DebugMenuPanelLayer extends Layer {
 		]
 
 		return [
-			menuSectionHeader('debug-header-reach', `PICKUP REACH: ${stats.pickupDiameter.toFixed(1)}m (bonus +${stats.reachBonus}m)`),
+			menuSectionHeader('debug-header-reach', `PICKUP REACH: ${formatNumber(stats.pickupDiameter, 1)}m (bonus +${formatNumber(stats.reachBonus)}m)`),
 			<Row key="debug-reach-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
 				{buttons.map((button) => (
 					<ButtonText
@@ -780,7 +774,7 @@ export class DebugMenuPanelLayer extends Layer {
 				{...this.ascensionRows()}
 				{menuSectionHeader('debug-header-admin', 'ADMIN: GAME STATE')}
 				{...this.gameStateRows()}
-				{menuSectionHeader('debug-header-score', `POPS (SCORE): ${score}`)}
+				{menuSectionHeader('debug-header-score', `POPS (SCORE): ${formatNumber(score)}`)}
 				{this.scoreRow()}
 				{menuSectionHeader('debug-header-local', 'LOCAL')}
 				{menuToggleRow('debug-stress', 'Show stress stats', stressOn, setStressStatsOpen)}
@@ -925,7 +919,7 @@ export class DebugComponentsLayer extends Layer {
 					fieldRows.push(debugFieldRow(
 						'debug-clock-offset',
 						'clockOffset',
-						String(clockOffset),
+						formatNumber(clockOffset),
 						theme.colors.info,
 					))
 				}
@@ -1073,7 +1067,7 @@ export class StressStatsLayer extends Layer {
 					<Code
 						key         = "debug-stress-fps-value"
 						uiTransform = {{ width: 'auto', height: 36, margin: { right: 6 }, minHeight: 0, alignSelf: 'flex-end' }}
-						value       = {`${frame.fps}`}
+						value       = {formatNumber(frame.fps)}
 						fontSize    = {30}
 						fontColor   = {fpsColor}
 						textAlign   = "bottom-left"
@@ -1089,14 +1083,14 @@ export class StressStatsLayer extends Layer {
 					<Text
 						key         = "debug-stress-worst"
 						uiTransform = {{ width: 'auto', height: 22, minHeight: 0, alignSelf: 'flex-end' }}
-						value       = {`slowest ${frame.worstMs} ms`}
+						value       = {`slowest ${formatNumber(frame.worstMs)} ms`}
 						fontSize    = {12}
 						fontColor   = {theme.colors.tertiary}
 						textAlign   = "bottom-left"
 					/>
 				</UiEntity>
 
-				{this.sectionLabel('debug-stress-server-label', `SERVER    ${formatCount(settings.spawnRate)} / s`)}
+				{this.sectionLabel('debug-stress-server-label', `SERVER    ${formatNumber(settings.spawnRate)} / s`)}
 				<UiEntity key="debug-stress-cap" uiTransform={{ width: '100%', height: 20, flexDirection: 'row', alignItems: 'center' }}>
 					<UiEntity
 						key          = "debug-stress-cap-track"
@@ -1112,7 +1106,7 @@ export class StressStatsLayer extends Layer {
 					<Code
 						key         = "debug-stress-cap-text"
 						uiTransform = {{ width: '40%', height: '100%', minHeight: 0, alignSelf: 'center' }}
-						value       = {`${formatCount(settings.liveCount)} / ${formatCount(settings.maxBubbles)}`}
+						value       = {`${formatNumber(settings.liveCount)} / ${formatNumber(settings.maxBubbles)}`}
 						fontSize    = {12}
 						fontColor   = {theme.colors.light}
 						textAlign   = "middle-right"
@@ -1121,10 +1115,10 @@ export class StressStatsLayer extends Layer {
 
 				{this.sectionLabel('debug-stress-client-label', 'THIS CLIENT')}
 				<UiEntity key="debug-stress-client" uiTransform={{ width: '100%', height: 34, flexDirection: 'row' }}>
-					{this.statCell('debug-stress-pops', 'pops', formatCount(local.views))}
-					{this.statCell('debug-stress-drawn', 'drawn', formatCount(local.drawn))}
-					{this.statCell('debug-stress-falling', 'falling', formatCount(local.falling))}
-					{this.statCell('debug-stress-flying', 'flying', formatCount(local.zooming + local.pending))}
+					{this.statCell('debug-stress-pops', 'pops', formatNumber(local.views))}
+					{this.statCell('debug-stress-drawn', 'drawn', formatNumber(local.drawn))}
+					{this.statCell('debug-stress-falling', 'falling', formatNumber(local.falling))}
+					{this.statCell('debug-stress-flying', 'flying', formatNumber(local.zooming + local.pending))}
 				</UiEntity>
 			</UiEntity>,
 		]

@@ -2,12 +2,13 @@ import { ColliderLayer, engine, Entity, InputAction, Material, MeshCollider, Mes
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { ACHIEVEMENTS, AchievementDef, formatAchievementProgress, formatCount, getAchievementPops } from 'src/shared/achievements'
+import { ACHIEVEMENTS, AchievementDef, formatAchievementProgress, getAchievementPops } from 'src/shared/achievements'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerAchievements } from 'src/shared/components/definitions/shared.playerAchievements'
 import { PlayerStatsAllTime } from 'src/shared/components/definitions/shared.playerStats'
 import { PlayerStatsRecord } from 'src/shared/metrics/playerStats'
 import { AchievementWallSettings as AW } from 'src/shared/shop'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BOARD_BOTTOM, createBoardGlyph, createBoardPanel, createBoardRoot, createBoardText, FACE_Z, isLocalPlayerInShop, setBoardVisible, setTextIfChanged } from 'src/client/bubbles/shopBoardKit'
 
@@ -101,7 +102,7 @@ export namespace AchievementWall {
 		MeshRenderer.setPlane(plate)
 		MeshCollider.setPlane(plate, ColliderLayer.CL_POINTER)
 		pointerEventsSystem.onPointerDown(
-			{ entity: plate, opts: { button: InputAction.IA_POINTER, hoverText: `${achievement.description}. Reward: ${formatCount(getAchievementPops(achievement.target))} pops`, maxDistance: 16 } },
+			{ entity: plate, opts: { button: InputAction.IA_POINTER, hoverText: `${achievement.description}. Reward: ${formatNumber(getAchievementPops(achievement.target))} pops`, maxDistance: 16 } },
 			() => {}
 		)
 
@@ -168,6 +169,6 @@ export namespace AchievementWall {
 			)
 		}
 
-		if (counter !== null) setTextIfChanged(counter, `${unlocked.size} / ${ACHIEVEMENTS.length}`)
+		if (counter !== null) setTextIfChanged(counter, `${formatNumber(unlocked.size)} / ${formatNumber(ACHIEVEMENTS.length)}`)
 	}
 }

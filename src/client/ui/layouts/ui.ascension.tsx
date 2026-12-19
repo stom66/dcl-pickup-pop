@@ -3,6 +3,7 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { ButtonText, Column, GameIcon, Layer, Row, Text, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
 
 import { hasPerk, isPerkOpen, PerkBranch, PerkDefinition, PERKS } from 'src/shared/ascension'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { AscensionTerminal, AscensionView } from 'src/client/bubbles/ascensionTerminal'
 import { menuPanelHeader } from 'src/client/ui/menus'
@@ -191,7 +192,7 @@ export class AscensionLayer extends Layer {
 				{...menuPanelHeader('ascension', 'ASCENSION', PANEL_PADDING, () => AscensionTerminal.closePanel())}
 				<Text
 					key         = "ascension-count"
-					value       = {`Ascended ${view.ascensions} time${view.ascensions === 1 ? '' : 's'}   ·   ${view.points} perk point${view.points === 1 ? '' : 's'} to spend`}
+					value       = {`Ascended ${formatNumber(view.ascensions)} time${view.ascensions === 1 ? '' : 's'}   ·   ${formatNumber(view.points)} perk point${view.points === 1 ? '' : 's'} to spend`}
 					fontSize    = {15}
 					fontColor   = {GOLD}
 					textAlign   = "middle-center"

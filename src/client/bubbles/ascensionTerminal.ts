@@ -6,6 +6,7 @@ import { AscensionSettings as AS, getPerkPoints, isAscensionUnlocked, isNearTerm
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { PopAudio } from 'src/client/bubbles/popAudio'
@@ -149,7 +150,7 @@ export namespace AscensionTerminal {
 		const view = getView()
 		if (!view.unlocked && view.points <= 0) {
 			const name = POP_COLORS[POP_COLORS.length - 1].name.toLowerCase()
-			Tanks.showHint(`Unavailable until ascension unlocked: send ${AS.UNLOCK_LAUNCHES} ${name} tanks (${view.launched} / ${AS.UNLOCK_LAUNCHES})`, HINT_COLOR)
+			Tanks.showHint(`Unavailable until ascension unlocked: send ${formatNumber(AS.UNLOCK_LAUNCHES)} ${name} tanks (${formatNumber(view.launched)} / ${formatNumber(AS.UNLOCK_LAUNCHES)})`, HINT_COLOR)
 			return
 		}
 		panelOpen = true
@@ -175,7 +176,7 @@ export namespace AscensionTerminal {
 		const text = view.unlocked
 			? 'ASCENSION\nready'
 			: view.points > 0
-				? `ASCENSION\n${view.points} perk point${view.points === 1 ? '' : 's'} to spend`
+				? `ASCENSION\n${formatNumber(view.points)} perk point${view.points === 1 ? '' : 's'} to spend`
 				: 'ASCENSION\nunavailable until\nascension unlocked'
 		if (text === shownKey) return
 		shownKey = text

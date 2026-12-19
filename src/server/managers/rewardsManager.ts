@@ -5,6 +5,7 @@ import { VERSION } from "src/shared/data/version"
 import { getRoombaSpeed } from "src/shared/gadgets"
 import { formatDuration, getNextGiftMinutes, getOfflinePops, getRewardXp, giftOfferId, isHourGift, isReturningReward, maxGiftAccrualSeconds, RewardKind, RewardOffer, RewardSettings, utcDay } from "src/shared/rewards"
 import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
+import { formatNumber } from "src/shared/utils/formatNumber"
 import { normalizeUserId } from "src/shared/utils/userId"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
@@ -234,7 +235,7 @@ export namespace RewardsManager {
 					id     : `offline-${now}`,
 					kind   : RewardKind.OFFLINE,
 					title  : 'Your Roombas kept busy!',
-					message: `While you were away for ${formatDuration(away)}${capped}, your Roombas collected ${total.toLocaleString()} pops.`,
+					message: `While you were away for ${formatDuration(away)}${capped}, your Roombas collected ${formatNumber(total)} pops.`,
 					xpShare: 0,
 					xp     : total,
 					pops,
@@ -311,7 +312,7 @@ export namespace RewardsManager {
 				offer.title   = 'Your Roombas kept busy!'
 				offer.message = offer.message.replace(
 					/collected [\d,]+ pops/,
-					`collected ${total.toLocaleString()} pops`
+					`collected ${formatNumber(total)} pops`
 				)
 			}
 		}

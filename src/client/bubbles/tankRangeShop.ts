@@ -5,6 +5,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import { ShopSettings, TANK_RANGE_SPOT } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import { canUpgrade, getDepositRangeCost, getUpgrade, getUpgradedStats, UpgradeId } from 'src/shared/upgrades'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
@@ -77,10 +78,10 @@ export namespace TankRangeShop {
 		const max     = upgrade?.maxRank ?? 0
 		const stats   = BubbleField.getLocalStats()
 
-		if (!canUpgrade(ranks, UpgradeId.DEPOSIT_RANGE)) return `TANK RANGE\n${stats.depositRange.toFixed(1)}m\nmaxed`
+		if (!canUpgrade(ranks, UpgradeId.DEPOSIT_RANGE)) return `TANK RANGE\n${formatNumber(stats.depositRange, 1)}m\nmaxed`
 
 		const next = getUpgradedStats(stats.level, ranks, stats.reachBonus, UpgradeId.DEPOSIT_RANGE)
-		return `TANK RANGE ${rank + 1} / ${max}\n${stats.depositRange.toFixed(1)}m > ${next.depositRange.toFixed(1)}m\n${getDepositRangeCost(rank)} pops`
+		return `TANK RANGE ${formatNumber(rank + 1)} / ${formatNumber(max)}\n${formatNumber(stats.depositRange, 1)}m > ${formatNumber(next.depositRange, 1)}m\n${formatNumber(getDepositRangeCost(rank))} pops`
 	}
 
 
@@ -99,7 +100,7 @@ export namespace TankRangeShop {
 		const cost    = getDepositRangeCost(rank)
 		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
 		if (carried < cost) {
-			Tanks.showHint(`That upgrade costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			Tanks.showHint(`That upgrade costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 
@@ -107,6 +108,6 @@ export namespace TankRangeShop {
 		const next  = getUpgradedStats(stats.level, ranks, stats.reachBonus, UpgradeId.DEPOSIT_RANGE)
 		ClientMessaging.requestTanksRangeUpgrade()
 		ScreenParticles.spendTo(getComputerScreenPosition(computer), cost)
-		Tanks.showHint(`Tank range is now ${next.depositRange.toFixed(1)}m`, SCREEN_COLOR)
+		Tanks.showHint(`Tank range is now ${formatNumber(next.depositRange, 1)}m`, SCREEN_COLOR)
 	}
 }

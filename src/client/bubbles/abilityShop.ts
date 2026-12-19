@@ -7,6 +7,7 @@ import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.play
 import { AbilityId, getAbilityCost, getMortarCooldownMs, getMortarUpgradeCost, MortarSettings as MS } from 'src/shared/gadgets'
 import { ABILITY_SPOTS, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
@@ -120,7 +121,7 @@ export namespace AbilityShop {
 		const cost    = getAbilityCost(id)
 		const carried = carriedPops()
 		if (carried < cost) {
-			Tanks.showHint(`${name} costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			Tanks.showHint(`${name} costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 
@@ -141,7 +142,7 @@ export namespace AbilityShop {
 		const cost    = getMortarUpgradeCost(rank)
 		const carried = carriedPops()
 		if (carried < cost) {
-			Tanks.showHint(`That upgrade costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			Tanks.showHint(`That upgrade costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 
@@ -153,14 +154,14 @@ export namespace AbilityShop {
 
 	// MARK: labelFor
 	function labelFor(id: AbilityId): string {
-		if (id === 'pulse') return BubbleField.localOwns('pulse') ? 'AUTO PULSE\nowned' : `AUTO PULSE\n${getAbilityCost('pulse')} pops`
-		if (!BubbleField.localOwns('mortar')) return `ZOOP\n${getAbilityCost('mortar')} pops`
+		if (id === 'pulse') return BubbleField.localOwns('pulse') ? 'AUTO PULSE\nowned' : `AUTO PULSE\n${formatNumber(getAbilityCost('pulse'))} pops`
+		if (!BubbleField.localOwns('mortar')) return `ZOOP\n${formatNumber(getAbilityCost('mortar'))} pops`
 
 		const rank = mortarRank()
 		const now  = seconds(getMortarCooldownMs(rank, BubbleField.getPerks(getPlayer()?.userId)))
 		if (rank >= MS.MAX_COOLDOWN_RANK) return `ZOOP COOLDOWN\n${now}\nmaxed`
 		const next = seconds(getMortarCooldownMs(rank + 1, BubbleField.getPerks(getPlayer()?.userId)))
-		return `ZOOP COOLDOWN\n${now} > ${next}\n${getMortarUpgradeCost(rank)} pops`
+		return `ZOOP COOLDOWN\n${now} > ${next}\n${formatNumber(getMortarUpgradeCost(rank))} pops`
 	}
 
 

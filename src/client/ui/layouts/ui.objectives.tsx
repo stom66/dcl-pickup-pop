@@ -9,6 +9,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { getObjective, Objective } from 'src/shared/progression'
 import { getTankCapacity } from 'src/shared/tanks'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 
@@ -78,7 +79,7 @@ function barRow(
 				<Text
 					key         = {`${key}-count`}
 					uiTransform = {{ width: '35%', height: '100%', minHeight: 0 }}
-					value       = {`${Math.min(value, maxValue)} / ${maxValue}`}
+					value       = {`${formatNumber(Math.min(value, maxValue))} / ${formatNumber(maxValue)}`}
 					fontSize    = {12}
 					fontColor   = {theme.colors.light}
 					textAlign   = "middle-right"
@@ -117,8 +118,8 @@ function objectiveBody(
 		const next  = POP_COLORS[objective.color + 1]?.name ?? ''
 		const color = popColor(objective.color)
 		return {
-			title: `Fill ${objective.needed} ${name} tanks`,
-			hint : `Collect ${name.toLowerCase()} pops, then run onto the ${name.toLowerCase()} tank. ${objective.needed} full tanks unlock ${next.toLowerCase()}`,
+			title: `Fill ${formatNumber(objective.needed)} ${name} tanks`,
+			hint : `Collect ${name.toLowerCase()} pops, then run onto the ${name.toLowerCase()} tank. ${formatNumber(objective.needed)} full tanks unlock ${next.toLowerCase()}`,
 			color,
 			bars : [
 				barRow('objectives-tanks', 'Tanks sent', objective.launched, objective.needed, color),
@@ -140,8 +141,8 @@ function objectiveBody(
 	}
 
 	return {
-		title: `Send ${needed} ${POP_COLORS[last].name} tanks`,
-		hint : `${needed} full ${POP_COLORS[last].name.toLowerCase()} tanks open the Ascension terminal`,
+		title: `Send ${formatNumber(needed)} ${POP_COLORS[last].name} tanks`,
+		hint : `${formatNumber(needed)} full ${POP_COLORS[last].name.toLowerCase()} tanks open the Ascension terminal`,
 		color,
 		bars : [
 			barRow('objectives-tanks', 'Tanks sent', lastLaunches, needed, color),

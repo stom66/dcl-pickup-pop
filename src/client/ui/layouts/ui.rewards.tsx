@@ -3,11 +3,11 @@ import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { ButtonText, Column, FontAwesome, Layer, Row, Text, ZoneType, getTheme } from '@stom66/dcl-ui-component-kit'
 
-import { formatCount } from 'src/shared/achievements'
 import { POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerRewards } from 'src/shared/components/definitions/shared.playerRewards'
 import { getRewardXp, RewardKind, RewardSettings } from 'src/shared/rewards'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { PopAudio } from 'src/client/bubbles/popAudio'
@@ -91,7 +91,7 @@ export class RewardsLayer extends Layer {
 			lines.push(
 				<Text
 					key         = "reward-xp"
-					value       = {`+${xp.toLocaleString()} XP`}
+					value       = {`+${formatNumber(xp)} XP`}
 					fontSize    = {40}
 					fontColor   = {GOLD}
 					textAlign   = "middle-center"
@@ -101,10 +101,10 @@ export class RewardsLayer extends Layer {
 			)
 		}
 		offer.pops.forEach((count, color) => {
-			if (count > 0) lines.push(this.grantLine(`reward-pops-${color}`, 'circle', SWATCHES[color], `+${formatCount(count)} ${POP_COLORS[color].name.toLowerCase()} pops`))
+			if (count > 0) lines.push(this.grantLine(`reward-pops-${color}`, 'circle', SWATCHES[color], `+${formatNumber(count)} ${POP_COLORS[color].name.toLowerCase()} pops`))
 		})
 		if (pops > room) {
-			lines.push(<Text key="reward-full" value={`Your backpack only has room for ${room.toLocaleString()}. Bank some pops first to keep them all.`} fontSize={13} fontColor={theme.colors.danger} textAlign="middle-center" uiTransform={{ width: '100%', height: 40 }} />)
+			lines.push(<Text key="reward-full" value={`Your backpack only has room for ${formatNumber(room)}. Bank some pops first to keep them all.`} fontSize={13} fontColor={theme.colors.danger} textAlign="middle-center" uiTransform={{ width: '100%', height: 40 }} />)
 		}
 
 		return [
