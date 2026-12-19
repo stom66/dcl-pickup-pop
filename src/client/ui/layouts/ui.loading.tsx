@@ -1,10 +1,13 @@
 import { Color4 } from '@dcl/sdk/math'
 import { getPlatform } from '@dcl/sdk/platform'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { Background, Column, H1, Layer, ProgressBarRadial, PropsController, Text, UiParticles, ZoneType, atlasSpritesProgressRadialDots, getTheme, particleHostLayer } from '@stom66/dcl-ui-component-kit'
+import { Background, Column, H1, Label, Layer, ProgressBarRadial, PropsController, Text, UiParticles, ZoneType, atlasSpritesProgressRadialDots, getTheme, particleHostLayer } from '@stom66/dcl-ui-component-kit'
 
+import { GameSettings } from 'src/shared/settings'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
+
+import { getLoadingNow } from 'src/client/loadingStatus'
 
 
 // MARK: Vars
@@ -37,6 +40,8 @@ const LOADING_LINES = [
  * Full-screen overlay shown until `ClientEvents.LOAD_COMPLETE`.
  * The title sits in the middle, with the dots spinner and a cycling line under it.
  * The line advances through `LOADING_LINES` and stays on the last one.
+ * If loading is still going after `GameSettings.LOADING_STATUS_DELAY`, a label
+ * names the stage `setLoadingNow` last reported.
  */
 export class LoadingLayer extends Layer {
 
@@ -47,7 +52,8 @@ export class LoadingLayer extends Layer {
 
 	// MARK: constructor
 	/**
-	 * Starts the spinner and the loading lines, and hides when the scene is ready.
+	 * Starts the spinner, the loading lines, and the delayed status label,
+	 * and hides when the scene is ready.
 	 */
 	constructor() {
 		super({
@@ -63,9 +69,24 @@ export class LoadingLayer extends Layer {
 		})
 
 		this.props = new PropsController<Record<string, unknown>>({
-			spin: 0,
-			line: 0,
+			spin         : 0,
+			line         : 0,
+			statusVisible: false,
 		})
+
+		timers.setTimeout(
+			() => {
+				if (!this.props) {
+					console.error('LoadingLayer: constructor: props controller missing')
+					return
+				}
+				this.props.set(
+					'statusVisible',
+					true,
+				)
+			},
+			GameSettings.LOADING_STATUS_DELAY,
+		)
 
 		this.spinTimer = timers.setInterval(
 			() => {
@@ -147,10 +168,11 @@ export class LoadingLayer extends Layer {
 			return []
 		}
 
-		const theme     = getTheme()
-		const spin      = this.props.get('spin') as number
-		const lineIndex = this.props.get('line') as number
-		const line      = LOADING_LINES[lineIndex] ?? LOADING_LINES[LOADING_LINES.length - 1]
+		const theme         = getTheme()
+		const spin          = this.props.get('spin') as number
+		const lineIndex     = this.props.get('line') as number
+		const line          = LOADING_LINES[lineIndex] ?? LOADING_LINES[LOADING_LINES.length - 1]
+		const statusVisible = this.props.get('statusVisible') as boolean
 
 		return [
 			<Background
@@ -203,6 +225,16 @@ export class LoadingLayer extends Layer {
 						textAlign   = "middle-center"
 						textWrap    = "nowrap"
 						uiTransform = {{ width: '100%', height: STATUS_HEIGHT, alignSelf: 'center' }}
+					/>
+					<Label
+						key             = "loading-wait"
+						value           = {`Waiting for ${getLoadingNow()}`}
+						fontSize        = {theme.typography.size.small}
+						backgroundColor = {theme.colors.warning}
+						textAlign       = "middle-center"
+						textWrap        = "nowrap"
+						alignSelf       = "center"
+						display         = {statusVisible ? 'flex' : 'none'}
 					/>
 				</Column>
 			</UiEntity>,

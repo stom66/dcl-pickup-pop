@@ -33,6 +33,7 @@ import { Vacuums } from 'src/client/bubbles/vacuums'
 import { WeatherStands } from 'src/client/bubbles/weatherStands'
 import { ClientHandler } from 'src/client/clientHandler'
 import { ClientStore } from 'src/client/clientStore'
+import { setLoadingNow } from 'src/client/loadingStatus'
 import { ClientPlayerSceneEventPayload, initPlayerLifecycle } from 'src/client/playerLifecycle'
 
 
@@ -41,6 +42,8 @@ import { ClientPlayerSceneEventPayload, initPlayerLifecycle } from 'src/client/p
  * Boots the client scene, UI, stores, and component sync.
  */
 export async function initClient() {
+
+	setLoadingNow('client init')
 
 	// MARK: Enter Scene Trigger
 	var hasEnteredScene = !!getPlayer()
@@ -60,17 +63,23 @@ export async function initClient() {
 		return new Promise((resolve) => {
 			// MARK: sys_waitForLoad
 			function sys_waitForLoad() {
+				setLoadingNow('getPlayer()')
 				if (!getPlayer())                                  { console.log("initClient: waitForSceneReady: userData");           return }
 
+				setLoadingNow('onEnterScene()')
 				if (!hasEnteredScene)                              { console.log("initClient: waitForSceneReady: onEnterScene");       return }
 
+				setLoadingNow('isStateSyncronized()')
 				if (!isStateSyncronized())                         { console.log("initClient: waitForSceneReady: isStateSyncronized"); return }
 
+				setLoadingNow('engine.PlayerEntity')
 				if (!Transform.getOrNull(engine.PlayerEntity))     { console.log("initClient: waitForSceneReady: PlayerEntity");       return }
 
+				setLoadingNow('engine.CameraEntity')
 				if (!Transform.getOrNull(engine.CameraEntity))     { console.log("initClient: waitForSceneReady: CameraEntity");       return }
 
 				engine.removeSystem(sys_waitForLoad)
+				if (!ComponentManager.isReady()) setLoadingNow('ComponentManager')
 				resolve()
 			}
 
@@ -112,6 +121,7 @@ export async function initClient() {
 		waitForSceneReady(),
 		ComponentManager.onClientReady(),
 	]).then(async () => {
+		setLoadingNow('ClientStore')
 		await ClientStore.getInstance().init()
 		BubbleField.init()
 		PickupRings.init()
@@ -135,6 +145,9 @@ export async function initClient() {
 		LeaderboardWall.init()
 		SpecialPops.init()
 		onGameLoaded()
+	}).catch((error: unknown) => {
+		console.error('initClient: load failed', error)
+		setLoadingNow(error instanceof Error ? error.message : 'init failed')
 	})
 
 
