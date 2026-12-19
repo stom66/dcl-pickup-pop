@@ -4,7 +4,7 @@ import { BubbleSettings as BS, POP_COLORS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
-import { getRoombaCap, getRoombaCost, getRoombaRefund, getRoombaSpeed, RoombaSettings as RS } from "src/shared/gadgets"
+import { getRoombaCap, getRoombaCost, getRoombaRefund, getRoombaSpeed, roombaKickLanding, RoombaSettings as RS } from "src/shared/gadgets"
 import { PlayerStatsEnum } from "src/shared/metrics/playerStats"
 import { getRoombaSpot, isNearShopSpot, ShopSettings } from "src/shared/shop"
 import { avoidTanks, getTankPosition, getTankScale, TankSettings } from "src/shared/tanks"
@@ -17,15 +17,16 @@ import { findPlayerPosition } from "src/server/utils/playerPosition"
 
 
 type Roomba = {
-	id        : number
-	owner     : string
-	color     : number
-	x         : number
-	z         : number
-	heading   : number
-	targetX   : number
-	targetZ   : number
-	retargetAt: number
+	id         : number
+	owner      : string
+	color      : number
+	x          : number
+	z          : number
+	heading    : number
+	targetX    : number
+	targetZ    : number
+	retargetAt : number
+	kickReadyAt: number
 }
 
 
@@ -37,6 +38,8 @@ type Roomba = {
  * and sends them to its owner's backpack through `BubbleManager`. Positions
  * are written to the synced component a few times a second. A Roomba sells
  * back at its colour's computer for `getRoombaRefund` pops of its colour.
+ * Another player can kick one: `kick` punts it `KICK_DISTANCE` metres and
+ * publishes at once.
  */
 export namespace RoombaManager {
 
@@ -229,8 +232,76 @@ export namespace RoombaManager {
 		const tank = getTankPosition(color)
 		const x    = tank.x + (Math.random() - 0.5) * 2
 		const z    = tank.z - TankSettings.BASE_RADIUS * getTankScale(color) - 1.5
-		roombas.push({ id: nextId++, owner: userId, color, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0 })
+		roombas.push({ id: nextId++, owner: userId, color, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0, kickReadyAt: 0 })
 		dirty = true
+	}
+
+
+	// MARK: kick
+	/**
+	 * Punts another player's Roomba `KICK_DISTANCE` metres along a horizontal
+	 * look direction. Rejected when the Roomba is missing, belongs to the
+	 * sender, was kicked a moment ago, the direction has no length, or the
+	 * sender is further than `KICK_RANGE` from it (skipped when the server
+	 * has no transform for them, the same local-preview case as the shop).
+	 * Publishes immediately so every client lands on the checked spot.
+	 */
+	export function kick(
+		userId: string,
+		id    : number,
+		dirX  : number,
+		dirZ  : number
+	): void {
+		const roomba = findById(id)
+		if (!roomba) {
+			console.log('RoombaManager: kick: rejected, no such Roomba', userId, id)
+			return
+		}
+		if (isSameUserId(roomba.owner, userId)) {
+			console.log('RoombaManager: kick: rejected, own Roomba', userId, id)
+			return
+		}
+
+		const now = Date.now()
+		if (now < roomba.kickReadyAt) {
+			console.log('RoombaManager: kick: rejected, cooling down', userId, id)
+			return
+		}
+
+		const position = findPlayerPosition(userId)
+		if (position !== null) {
+			const dx    = position.x - roomba.x
+			const dz    = position.z - roomba.z
+			const reach = RS.KICK_RANGE + 1.5
+			if (dx * dx + dz * dz > reach * reach) {
+				console.log('RoombaManager: kick: rejected, too far', userId, id)
+				return
+			}
+		}
+
+		const landing = roombaKickLanding(roomba.x, roomba.z, dirX, dirZ)
+		if (landing === null) {
+			console.log('RoombaManager: kick: rejected, bad direction', userId, id)
+			return
+		}
+
+		roomba.x           = landing.x
+		roomba.z           = landing.z
+		roomba.heading     = landing.heading
+		roomba.targetX     = landing.x
+		roomba.targetZ     = landing.z
+		roomba.retargetAt  = now
+		roomba.kickReadyAt = now + RS.KICK_COOLDOWN_MS
+		dirty = true
+		publish()
+		console.log('RoombaManager: kick:', userId, 'roomba', id, 'to', landing.x, landing.z)
+	}
+
+
+	// MARK: findById
+	function findById(id: number): Roomba | null {
+		for (const roomba of roombas) if (roomba.id === id) return roomba
+		return null
 	}
 
 

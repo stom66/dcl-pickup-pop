@@ -1,18 +1,20 @@
+import { engine } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { FontAwesome, Text, getTheme, resolveTypographySize, scaleThemeFontSize, showToast } from '@stom66/dcl-ui-component-kit'
+import { FontAwesome, hideToast, Text, getTheme, resolveTypographySize, scaleThemeFontSize, showToast } from '@stom66/dcl-ui-component-kit'
 
 import { AchievementDef, ACHIEVEMENTS_BY_ID, AchievementSettings, formatCount, getAchievementPops } from 'src/shared/achievements'
 import { RAIN_COLORS } from 'src/shared/bubbles'
 import { NotifyAchievementUnlockedPayload } from 'src/shared/types/shared-types'
-import { timers } from 'src/shared/utils/timers'
+import { timers, TimerId } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { ScreenStage } from 'src/client/ui/screenStage'
 
 
 // MARK: Vars
@@ -32,11 +34,21 @@ const FULL_RED      = Color4.fromHexString('#ff4d4dff')
 
 
 type QueuedToast = {
-	achievement: AchievementDef
+	achievement  : AchievementDef
 	/** Pops that went into the backpack. 0 when it was full. */
-	pops       : number
+	pops         : number
 	/** `RAIN_COLORS` index the pops were paid in. */
-	color      : number
+	color        : number
+	/** True once confetti and the fanfare have played, so a replay stays quiet. */
+	effectsPlayed: boolean
+}
+
+
+type ActiveToast = {
+	toast      : QueuedToast
+	toastId    : string
+	effectTimer: TimerId | null
+	endTimer   : TimerId | null
 }
 
 
@@ -55,12 +67,17 @@ function fitFontSize(px: number): number {
  * pop reward to the right. As it settles, confetti bursts from the icon,
  * a stream of pops flies from the icon into the backpack, and the
  * celebration sound plays. Several unlocks at once queue and show one after
- * another. Only the player who unlocked it sees it.
+ * another. A cinematic or a reward popup hides the current toast and puts
+ * it back on the queue until the screen is free. Only the player who
+ * unlocked it sees it.
  */
 export namespace AchievementToasts {
 
 	const queue: QueuedToast[] = []
-	let showing = false
+	let active    : ActiveToast | null = null
+	let watching  = false
+	/** Earliest time to show the next toast, so a hidden one can finish sliding out. */
+	let resumeAt  = 0
 
 
 	// MARK: handleUnlocked
@@ -78,9 +95,10 @@ export namespace AchievementToasts {
 
 	// MARK: show
 	/**
-	 * Queues an achievement's toast. `pops` and `color` are what the server
-	 * paid into the backpack. Omit them to preview the full reward in the
-	 * player's newest colour, which is what the debug menu does.
+	 * Queues an achievement's toast. It waits while a cinematic or a reward
+	 * popup has the screen. `pops` and `color` are what the server paid into
+	 * the backpack. Omit them to preview the full reward in the player's
+	 * newest colour, which is what the debug menu does.
 	 */
 	export function show(
 		achievement: AchievementDef,
@@ -89,23 +107,46 @@ export namespace AchievementToasts {
 	): void {
 		queue.push({
 			achievement,
-			pops : pops ?? getAchievementPops(achievement.target),
-			color: color ?? Math.max(0, BubbleField.getLocalUnlocked() - 1),
+			pops         : pops ?? getAchievementPops(achievement.target),
+			color        : color ?? Math.max(0, BubbleField.getLocalUnlocked() - 1),
+			effectsPlayed: false,
 		})
-		if (!showing) showNext()
+		watch()
+		pump()
 	}
 
 
-	// MARK: showNext
-	function showNext(): void {
-		const next = queue.shift()
-		if (!next) {
-			showing = false
+	// MARK: watch
+	/** Polls so a toast held for a cinematic or a reward can start when the screen frees. */
+	function watch(): void {
+		if (watching) return
+		watching = true
+		engine.addSystem(pump, undefined, 'AchievementToasts.pump')
+	}
+
+
+	// MARK: pump
+	/**
+	 * Starts the next toast when the screen allows it. Hides the one on
+	 * screen when a cinematic or a reward popup takes over, and queues it
+	 * to show again afterwards.
+	 */
+	function pump(): void {
+		if (active !== null && !ScreenStage.allowsNotices()) {
+			suspend()
 			return
 		}
-		showing = true
+		if (Date.now() < resumeAt) return
+		if (active === null && queue.length > 0 && ScreenStage.allowsNotices()) startNext()
+	}
 
-		showToast({
+
+	// MARK: startNext
+	function startNext(): void {
+		const next = queue.shift()
+		if (!next) return
+
+		const toastId = showToast({
 			position  : 'top',
 			duration  : AchievementSettings.TOAST_SECONDS,
 			width     : TOAST_WIDTH,
@@ -114,14 +155,37 @@ export namespace AchievementToasts {
 			content   : () => toastContent(next),
 		})
 
-		timers.setTimeout(() => {
+		const effectTimer = next.effectsPlayed ? null : timers.setTimeout(() => {
+			if (active === null || active.toast !== next) return
+			next.effectsPlayed = true
 			const at = toastScreenPoint()
 			ScreenParticles.confetti(at, AchievementSettings.CONFETTI_COUNT)
 			if (next.pops > 0) ScreenParticles.streamToPack(at, popTint(next.color), next.pops)
 			PopAudio.playAchievement()
 		}, ENTER_MS)
 
-		timers.setTimeout(showNext, ENTER_MS + AchievementSettings.TOAST_SECONDS * 1000 + EXIT_MS + AchievementSettings.TOAST_GAP_MS)
+		const endTimer    = timers.setTimeout(() => {
+			if (active === null || active.toast !== next) return
+			active = null
+			pump()
+		}, ENTER_MS + AchievementSettings.TOAST_SECONDS * 1000 + EXIT_MS + AchievementSettings.TOAST_GAP_MS)
+
+		active = { toast: next, toastId, effectTimer, endTimer }
+	}
+
+
+	// MARK: suspend
+	/** Hides the toast on screen and puts it back at the front of the queue. */
+	function suspend(): void {
+		if (active === null) return
+		const current = active
+		active = null
+		if (current.effectTimer !== null) timers.clearTimeout(current.effectTimer)
+		if (current.endTimer !== null) timers.clearTimeout(current.endTimer)
+		hideToast(current.toastId)
+		queue.unshift(current.toast)
+		resumeAt = Date.now() + EXIT_MS
+		console.log('AchievementToasts: suspend: holding', current.toast.achievement.id)
 	}
 
 

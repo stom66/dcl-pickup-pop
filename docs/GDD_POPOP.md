@@ -117,6 +117,7 @@
 - Bought at that colour's computer once the colour is unlocked. The first costs 100 pops, and each one after doubles, whatever its colour, up to six in total.
 - Roombas can be sold back at their colour's computer (F) for half the price of the most recent one bought, which lowers the price of the next.
 - Each Roomba shows its owner's face on a billboard above its coloured lid.
+- Another player's Roomba can be kicked. Walk up and left-click (a wide invisible target): it is punted 16 m along the way you are looking, arcing about 2.5 m up, with a dust ring at the kick and the landing (facing you, held up off the floor), a few dust clouds left in the air, an exclamation mark, and a random droid bark. Your own Roombas cannot be kicked. Everyone sees the same punt once the server agrees you were close enough.
 - Roombas work only while their owner is in the scene.
 - **Roomba upgrades** (built, in playtest): one computer beside the Roomba counter. Six speed ranks for all of a player's Roombas, from 200 pops doubling. Each rank adds 0.4 m/s (1.6 to 4 m/s) and a visible part: a stripe, a second stripe, a spoiler, an exhaust, twin exhausts, back wheels. The seventh upgrade is lights (1,600 pops, once).
 - Roombas are placeholder cubes today.
@@ -181,14 +182,14 @@ Notes on the proposal:
 
 ### 4.13 Converter Pipes *(built, V0)*
 
-- **What:** a pipe between each tank and the next colour up, at about 3.4 m, with a valve wheel on a post and a small clear **holding tank** in its middle. Five pipes in all.
-- **Control:** clicking a valve offers *Enable converter pipe* or *Disable converter pipe*. Each pipe is per player, and can only be enabled once the next colour is unlocked.
-- **First pipe:** unlocking the second colour plays a camera shot of the first valve, after the cloud shot, with a banner saying pops can now be converted by turning on the conversion pipe.
+- **What:** a pipe between each tank and the next colour up, at about 3.4 m, with a small clear **holding tank** in its middle. Five pipes in all.
+- **Control:** a pipe turns on by itself when the next colour's tank is unlocked, and stays on for that run. There is no valve switch. Each pipe is per player.
+- **First pipe:** unlocking the second colour plays a camera shot of the first holding tank, after the cloud shot, with a banner saying red pops now convert into the new colour.
 - **Effect:** while a tank's pipe is on, pops banked into that tank do not stay there (and do not count toward its launches). They fly into the holding tank and on to the next tank up, 3 to 1. Banking 300 red pops with the red pipe on puts 100 pops into orange.
-- **Remainder:** pops that do not divide by 3 wait in the holding tank, shown one or two thirds full, and join the next bank. Turning the valve off returns them to the source tank. While a bank flows through, the holding tank shows full until the last pops pass, then shows what is left, so it never flickers.
-- **Chaining:** pipes chain. With every pipe on, red pops flow to orange, then orange pops, both banked and arriving, flow on to yellow, and so on, at 3 to 1 at each step. Everything a player banks ends up feeding the highest tank that has no pipe on.
+- **Remainder:** pops that do not divide by 3 wait in the holding tank, shown one or two thirds full, and join the next bank. While a bank flows through, the holding tank shows full until the last pops pass, then shows what is left, so it never flickers.
+- **Chaining:** pipes chain. Each pipe whose next tank is unlocked is on, so red pops flow to orange, then orange pops, both banked and arriving, flow on to yellow, and so on, at 3 to 1 at each step. Everything a player banks ends up in the newest unlocked tank.
 - **Why:** with doubling tank sizes, the climb to purple, and so to ascension, takes much longer, but pops of earlier colours stay useful instead of pointless.
-- **Signal:** an enabled pipe glows in the next colour, its valve wheel turns and lights up, pops fly along it, the label over the holding tank reads "CONVERTING TO ORANGE" with its fill, and so does the source tank's label.
+- **Signal:** an enabled pipe glows in the next colour, pops fly along it, the label over the holding tank reads "CONVERTING TO ORANGE" with its fill, and so does the source tank's label. The glow is part of the pipe being on, so it is there again when the player comes back.
 - The tank exchange is switched off (section 4.6), since with doubling sizes it beat the pipe's rate.
 
 ---
@@ -210,6 +211,7 @@ Notes on the proposal:
 - 1, 2, 3 (or click) to pick an upgrade card.
 - Point at a shop computer and press E to buy.
 - Zoop: hold F to aim, left click to fire. *No touch or gamepad controls for Zoop yet.*
+- Left-click another player's Roomba, when the Kick prompt shows, to punt it.
 
 ## 7. Art & Style
 

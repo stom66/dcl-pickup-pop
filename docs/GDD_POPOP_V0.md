@@ -49,7 +49,7 @@ The backpack holds 50 pops at first and doubles with each Backpack upgrade. Six 
 
 ### 4.5 Colour Progression
 
-Players start with red. Three launches of the newest colour unlock the next, with a short camera shot of the new cloud dropping out of the ceiling vent. Converter pipes between the tanks, switched on at their valves, send banked pops up to the next colour at 3 to 1, with leftovers kept in a small holding tank for the next bank.
+Players start with red. Three launches of the newest colour unlock the next, with a short camera shot of the new cloud dropping out of the ceiling vent. Converter pipes between the tanks turn on when the next tank is unlocked, and send banked pops up to the next colour at 3 to 1, with leftovers kept in a small holding tank for the next bank.
 
 ### 4.6 The Shop
 
@@ -61,7 +61,7 @@ A side room off the main hall. Every item is a computer on the wall, grouped und
 
 ### 4.8 Roombas
 
-Helper robots of one colour each, which collect their colour's pops and send them to their owner. Up to six per player, with a basic speed upgrade; they can be sold back for pops. Each shows its owner's face. Placeholder models in V0.
+Helper robots of one colour each, which collect their colour's pops and send them to their owner. Up to six per player, with a basic speed upgrade; they can be sold back for pops. Each shows its owner's face. Another player can kick one: left-click near it punts it 16 m the way you are looking on a 2.5 m arc, and everyone sees it jump, with a dust ring facing them, a few dust clouds left in the air, an exclamation mark and a random droid bark. You cannot kick your own. Placeholder models in V0.
 
 ### 4.9 Weather
 
@@ -77,7 +77,7 @@ Show level progress, backpack count, an ability hotbar with cooldowns, a weather
 
 ## 6. Controls
 
-Standard movement; walk over pops to collect and onto a tank pad to bank. Keys 1-3 or a click pick an upgrade. E buys at a shop computer. Zoop: hold F to aim, left click to fire.
+Standard movement; walk over pops to collect and onto a tank pad to bank. Keys 1-3 or a click pick an upgrade. E buys at a shop computer. Zoop: hold F to aim, left click to fire. Left-click another player's Roomba to kick it.
 
 ## 7. Art & Style
 

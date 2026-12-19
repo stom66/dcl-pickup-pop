@@ -3,10 +3,14 @@ import { POP_COLORS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { PlayerStatsEnum } from "src/shared/metrics/playerStats"
+import { pipesOnForUnlocks } from "src/shared/tanks"
 import { normalizeUserId } from "src/shared/utils/userId"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
+import { LeaderboardManager } from "src/server/managers/leaderboardManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
+import { PlayerSessionManager } from "src/server/managers/playerSessionManager"
+import { ProgressReset } from "src/server/managers/progressReset"
 import { RoombaManager } from "src/server/managers/roombaManager"
 import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 import { findPlayerPosition } from "src/server/utils/playerPosition"
@@ -22,7 +26,8 @@ import { findPlayerPosition } from "src/server/utils/playerPosition"
 export namespace AscensionManager {
 
 	// Players whose ascension is being saved, so a double click ascends once
-	const ascending = new Set<string>()
+	const ascending  = new Set<string>()
+	let resettingAll = false
 
 
 	// MARK: isAtTerminal
@@ -89,6 +94,7 @@ export namespace AscensionManager {
 		launches[last]        = Math.max(launches[last], AscensionSettings.UNLOCK_LAUNCHES)
 		stats.launchesByColor = launches
 		stats.unlockedColors  = POP_COLORS.length
+		stats.pipesOn         = pipesOnForUnlocks(POP_COLORS.length)
 		console.log('AscensionManager: debugUnlock:', userId)
 	}
 
@@ -97,13 +103,13 @@ export namespace AscensionManager {
 	/**
 	 * Debug: resets a player to a brand new player, ascension and perks
 	 * included: removes their Roombas and queued pickups, then has
-	 * `PlayerProgressManager` save default progress. The caller checks the
-	 * sender is allowed.
+	 * `PlayerProgressManager` save default progress. Returns false when
+	 * nothing changed. The caller checks the sender is allowed.
 	 */
-	export async function debugReset(userId: string): Promise<void> {
+	export async function debugReset(userId: string): Promise<boolean> {
 		const key = normalizeUserId(userId)
-		if (!key || ascending.has(key)) return
-		if (!PlayerProgressManager.isReady(userId)) return
+		if (!key || ascending.has(key)) return false
+		if (!PlayerProgressManager.isReady(userId)) return false
 
 		ascending.add(key)
 		try {
@@ -111,8 +117,34 @@ export namespace AscensionManager {
 			BubbleManager.dropPending(userId)
 			const done = await PlayerProgressManager.reset(userId)
 			console.log('AscensionManager: debugReset:', userId, done ? 'reset' : 'failed')
+			return done
 		} finally {
 			ascending.delete(key)
+		}
+	}
+
+
+	// MARK: debugResetAll
+	/**
+	 * Debug: wipes saved progress for every player. People in the scene are
+	 * reset now, and the shop boards are emptied. Everyone else is reset
+	 * the next time they join. The caller checks the sender is allowed.
+	 */
+	export async function debugResetAll(): Promise<void> {
+		if (resettingAll) return
+		resettingAll = true
+		try {
+			const epoch   = await ProgressReset.bump()
+			const players = PlayerSessionManager.listActive()
+			for (const userId of players) {
+				const done = await debugReset(userId)
+				if (done) await PlayerStatsTracker.debugReset(userId)
+			}
+			// After the totals are zero, so a save during the loop cannot put the old rows back.
+			await LeaderboardManager.clearPlayerBoards()
+			console.log('AscensionManager: debugResetAll: epoch', epoch, 'players', players.length)
+		} finally {
+			resettingAll = false
 		}
 	}
 

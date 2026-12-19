@@ -33,6 +33,8 @@ export class PlayerBoard {
 	private readonly backed: ServerBackedState<PlayerBoardRow[]>
 	private readonly order : PlayerBoardOrder
 	private readonly limit : number
+	/** Bumped by `clear`, so a submit already in flight does not write the row back. */
+	private generation = 0
 
 
 	// MARK: constructor
@@ -62,7 +64,8 @@ export class PlayerBoard {
 	 * or are already on it. Skips the update when nothing would change.
 	 */
 	public async submit(entry: PlayerBoardSubmission): Promise<void> {
-		const key = normalizeUserId(entry.userId)
+		const key  = normalizeUserId(entry.userId)
+		const seen = this.generation
 		if (!key || !this.backed.isLoaded() || entry.pops <= 0) return
 
 		const rows     = this.backed.get()
@@ -76,12 +79,25 @@ export class PlayerBoard {
 		if (!existing && rows.length >= this.limit && this.order(candidate, rows[rows.length - 1]) >= 0) return
 
 		const displayName = await userProfileCache.getUserDisplayName(entry.userId)
+		if (seen !== this.generation) return
 
 		await this.backed.updateAsync(async (current) => {
+			if (seen !== this.generation) return current
 			const next = current.filter((row) => normalizeUserId(row.userId) !== key)
 			next.push({ ...candidate, displayName: displayName || candidate.displayName })
 			return next
 		})
+	}
+
+
+	// MARK: clear
+	/**
+	 * Drops every row and writes the empty board.
+	 */
+	public async clear(): Promise<void> {
+		this.generation += 1
+		await this.backed.updateAsync(async () => [])
+		await this.persist()
 	}
 
 

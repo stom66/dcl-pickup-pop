@@ -96,13 +96,12 @@ export const ExchangeSettings = {
 
 /**
  * Converter pipes: one between each tank and the next colour's, five in
- * all, each with a valve wheel and a small clear holding tank at its
- * middle. Pipes are per player. While a tank's pipe is on, pops banked
- * into it (and pops arriving from the pipe below) skip that tank and go
- * up to the next at `RATIO` to 1. What does not divide evenly waits in the
- * holding tank for the next bank; switching the valve off empties it back
- * into the source tank. A pipe can only be switched on once the next
- * colour is unlocked.
+ * all, each with a small clear holding tank at its middle. Pipes are
+ * per player. A pipe turns on by itself once the next
+ * colour's tank is unlocked, and stays on. While it is on, pops banked
+ * into its tank (and pops arriving from the pipe below) skip that tank
+ * and go up to the next at `RATIO` to 1. What does not divide evenly
+ * waits in the holding tank for the next bank.
  */
 export const PipeSettings = {
 	/** Pops in for each pop out. */
@@ -113,13 +112,6 @@ export const PipeSettings = {
 	/** The clear holding tank at the pipe's middle. */
 	MINI_RADIUS : 0.62,
 	MINI_HEIGHT : 1.7,
-	/** The valve wheel, on a post south of the holding tank, facing the hall. */
-	VALVE_Y     : 1.5,
-	VALVE_RADIUS: 0.5,
-	VALVE_SOUTH : 1.1,
-	/** Metres from the valve within which a click works. */
-	RANGE       : 8,
-	TOLERANCE   : 3,
 } as const
 
 
@@ -267,7 +259,7 @@ export function sumCounts(counts: readonly number[]): number {
 // MARK: getPipeCenter
 /**
  * Middle of the pipe from a colour's tank to the next, on the ground:
- * where its holding tank and valve stand.
+ * where its holding tank stands.
  */
 export function getPipeCenter(fromColor: number): TankPosition {
 	const a = getTankPosition(fromColor)
@@ -276,61 +268,42 @@ export function getPipeCenter(fromColor: number): TankPosition {
 }
 
 
-// MARK: getPipeValve
+// MARK: pipesOnForUnlocks
 /**
- * The valve wheel of a colour's pipe, on the ground, south of its
- * holding tank.
+ * Bit mask of converter pipes that run for a player with `unlocked`
+ * colours. The pipe into each unlocked tank after the first is on.
  */
-export function getPipeValve(fromColor: number): TankPosition {
-	const center = getPipeCenter(fromColor)
-	return { x: center.x, z: center.z - PipeSettings.VALVE_SOUTH }
-}
-
-
-// MARK: isNearPipeValve
-/**
- * True when (x, z) is close enough to a pipe's valve to turn it, with
- * `extra` metres of slack.
- */
-export function isNearPipeValve(
-	fromColor: number,
-	x        : number,
-	z        : number,
-	extra    : number = 0
-): boolean {
-	const valve = getPipeValve(fromColor)
-	const dx    = x - valve.x
-	const dz    = z - valve.z
-	const reach = PipeSettings.RANGE + extra
-	return dx * dx + dz * dz <= reach * reach
+export function pipesOnForUnlocks(unlocked: number): number {
+	const open = Math.max(0, Math.min(POP_COLORS.length, Math.floor(unlocked)))
+	if (open < 2) return 0
+	return (1 << (open - 1)) - 1
 }
 
 
 // MARK: isPipeOn
 /**
- * True when the pipe from `fromColor` is on in a `pipesOn` bit mask and
- * can carry pops: the next colour is unlocked.
+ * True when the pipe from `fromColor` carries pops. It runs on its own
+ * once the next colour's tank is unlocked.
  */
 export function isPipeOn(
-	pipesOn  : number,
 	fromColor: number,
 	unlocked : number
 ): boolean {
-	if (fromColor < 0 || fromColor + 1 >= Math.min(unlocked, POP_COLORS.length)) return false
-	return ((pipesOn >> fromColor) & 1) === 1
+	if (fromColor < 0 || fromColor >= POP_COLORS.length - 1) return false
+	return ((pipesOnForUnlocks(unlocked) >> fromColor) & 1) === 1
 }
 
 
 // MARK: routeThroughPipes
 /**
- * Where `amount` pops banked into `color`'s tank end up: while that tank's
- * pipe is on, they join its holding tank, `RATIO` of them become one pop
- * of the next colour, and the remainder stays held. Pipes chain, so the
- * pops climb until a tank with its pipe off (or nothing left to carry).
- * Pure: returns the new holding tanks instead of changing `held`.
+ * Where `amount` pops banked into `color`'s tank end up: while the next
+ * tank is unlocked, they join this pipe's holding tank, `RATIO` of them
+ * become one pop of the next colour, and the remainder stays held. Pipes
+ * chain, so the pops climb until the next tank is still locked (or
+ * nothing is left to carry). Pure: returns the new holding tanks instead
+ * of changing `held`.
  */
 export function routeThroughPipes(
-	pipesOn : number,
 	held    : readonly number[],
 	color   : number,
 	amount  : number,
@@ -341,7 +314,7 @@ export function routeThroughPipes(
 	let at         = color
 	let carry      = Math.max(0, Math.floor(amount))
 
-	while (carry > 0 && isPipeOn(pipesOn, at, unlocked)) {
+	while (carry > 0 && isPipeOn(at, unlocked)) {
 		const total  = nextHeld[at] + carry
 		through[at]  = carry
 		nextHeld[at] = total % PipeSettings.RATIO

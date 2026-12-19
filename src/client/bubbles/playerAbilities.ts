@@ -12,6 +12,7 @@ import { Mortar } from 'src/client/bubbles/mortar'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { ScreenStage } from 'src/client/ui/screenStage'
 import { upgradeCardRestCenter } from 'src/client/ui/upgradeCardPlace'
 
 
@@ -129,6 +130,8 @@ export namespace PlayerAbilities {
 	let offerSince      = 0
 	let offerPoints     = 0
 	let pick            : { options: UpgradeOption[], chosen: UpgradeId, startedAt: number } | null = null
+	let pickHeldAt      = 0
+	let offerHeldAt     = 0
 	let didInit         = false
 
 
@@ -175,8 +178,10 @@ export namespace PlayerAbilities {
 				after : upgrade.format(getUpgradedStats(stats.level, ranks, bonus, upgrade.id, BubbleField.getPerks(userId))),
 			}))
 
+		const now     = Date.now()
 		const waiting = pendingChoice !== null
-		const idle    = !waiting && pick === null && offerSince > 0 && Date.now() - offerSince >= OFFER_NUDGE_MS
+		const held    = offerHeldAt === 0 ? 0 : now - offerHeldAt
+		const idle    = !waiting && pick === null && offerSince > 0 && now - offerSince - held >= OFFER_NUDGE_MS
 		return { points, options, waiting, idle }
 	}
 
@@ -186,9 +191,11 @@ export namespace PlayerAbilities {
 	 * Asks the server to spend a point on `id`. The request is sent again
 	 * until that rank increases, so a dropped message or a session that is
 	 * still loading does not swallow the pick. Ignored while an earlier
-	 * pick is still pending.
+	 * pick is still pending. Ignored while a cinematic or a reward popup
+	 * has the screen, since the cards are hidden then.
 	 */
 	export function chooseUpgrade(id: UpgradeId): void {
+		if (!ScreenStage.allowsNotices()) return
 		if (pendingChoice !== null || pick !== null || BubbleField.getLocalUnspentPoints() <= 0) return
 
 		const options = getUpgradeOffer().options
@@ -218,8 +225,8 @@ export namespace PlayerAbilities {
 	export function getUpgradePick(): UpgradePick | null {
 		if (pick === null) return null
 
-		const elapsedMs = Date.now() - pick.startedAt
-		if (elapsedMs >= PickTiming.END) {
+		const elapsedMs = pickElapsed(Date.now())
+		if (pickHeldAt === 0 && elapsedMs >= PickTiming.END) {
 			pick = null
 			return null
 		}
@@ -311,11 +318,48 @@ export namespace PlayerAbilities {
 	}
 
 
+	// MARK: holdPresentation
+	/**
+	 * Freezes the pick animation and the unpicked-card clock while a
+	 * cinematic or a reward popup has the screen, then carries on from
+	 * the same moment.
+	 */
+	function holdPresentation(): void {
+		const allowed = ScreenStage.allowsNotices()
+		const now     = Date.now()
+
+		if (pick !== null && !allowed) {
+			if (pickHeldAt === 0) pickHeldAt = now
+		} else if (pickHeldAt !== 0) {
+			if (pick !== null) pick.startedAt += now - pickHeldAt
+			pickHeldAt = 0
+		}
+
+		const offering = offerSince > 0 && pick === null && pendingChoice === null
+		if (offering && !allowed) {
+			if (offerHeldAt === 0) offerHeldAt = now
+		} else if (offerHeldAt !== 0) {
+			if (offerSince > 0) offerSince += now - offerHeldAt
+			offerHeldAt = 0
+		}
+	}
+
+
+	// MARK: pickElapsed
+	/** Ms the pick animation has been on screen, skipping time the screen was held. */
+	function pickElapsed(now: number): number {
+		if (pick === null) return 0
+		const held = pickHeldAt === 0 ? 0 : now - pickHeldAt
+		return now - pick.startedAt - held
+	}
+
+
 	// MARK: update
 	function update(): void {
 		settleChoice()
+		holdPresentation()
 		trackOffer()
-		if (pick !== null && Date.now() - pick.startedAt >= PickTiming.END) pick = null
+		if (pick !== null && pickHeldAt === 0 && pickElapsed(Date.now()) >= PickTiming.END) pick = null
 
 		const stats = BubbleField.getLocalStats()
 		if (stats.jogSpeed !== appliedJog) applySpeed(stats)
@@ -324,6 +368,8 @@ export namespace PlayerAbilities {
 		if (BubbleField.localOwns('pulse') && Date.now() >= pulseReadyAt && BubbleField.getLocalRoom() > 0 && BubbleField.anyLandedWithin(stats.pulseRadius)) {
 			tryPulse()
 		}
+
+		if (!ScreenStage.allowsNotices()) return
 
 		for (let i = 0; i < CHOICE_ACTIONS.length; i++) {
 			if (!inputSystem.isTriggered(CHOICE_ACTIONS[i], PointerEventType.PET_DOWN)) continue

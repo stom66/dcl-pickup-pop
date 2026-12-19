@@ -4,6 +4,7 @@ import { createAscendedProgress, createDefaultPlayerProgress, normalizePlayerPro
 import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
 import { normalizeUserId } from "src/shared/utils/userId"
 
+import { ProgressReset } from "src/server/managers/progressReset"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
 
 
@@ -23,6 +24,8 @@ export namespace PlayerProgressManager {
 
 	const STORAGE_KEY = 'playerProgress'
 	const sessions    = new Map<string, ProgressSession>()
+	/** Players whose loaded save was behind `ProgressReset` and has been replaced. */
+	const wiped       = new Set<string>()
 	let onReady       : ((userId: string) => void) | null = null
 
 
@@ -54,6 +57,8 @@ export namespace PlayerProgressManager {
 			// Publishing then would write over the next visit's entity.
 			onPublish    : (state) => {
 				if (sessions.get(key) !== session) return
+				// A save from before the latest wipe is replaced before anyone sees it.
+				if (state.resetEpoch < ProgressReset.current()) return
 				publish(userId, state)
 			},
 		})
@@ -119,6 +124,7 @@ export namespace PlayerProgressManager {
 		if (stats === null) return null
 
 		return normalizePlayerProgress({
+			resetEpoch        : 0,
 			score             : ScoreBoard.getScore(userId),
 			roombasByColor    : roombas,
 			reachRank         : stats.reachRank,
@@ -172,6 +178,8 @@ export namespace PlayerProgressManager {
 		const wasLoaded = session.backed.isLoaded()
 		await session.backed.init()
 		if (sessions.get(key) !== session) return
+		await applyStoredReset(session)
+		if (sessions.get(key) !== session) return
 		if (!wasLoaded && session.backed.isLoaded()) notifyReady(userId)
 	}
 
@@ -186,6 +194,8 @@ export namespace PlayerProgressManager {
 			if (session.backed.isLoaded()) continue
 			await session.backed.init()
 			if (sessions.get(normalizeUserId(session.userId)) !== session) continue
+			await applyStoredReset(session)
+			if (sessions.get(normalizeUserId(session.userId)) !== session) continue
 			if (session.backed.isLoaded()) notifyReady(session.userId)
 		}
 	}
@@ -199,6 +209,20 @@ export namespace PlayerProgressManager {
 	 */
 	export function isReady(userId: string): boolean {
 		return sessions.get(normalizeUserId(userId))?.backed.isLoaded() ?? false
+	}
+
+
+	// MARK: takeWiped
+	/**
+	 * True once, when this player's loaded save was behind the current wipe
+	 * and has been replaced with a new player's progress. The caller resets
+	 * the stats that would otherwise put them back on the boards.
+	 */
+	export function takeWiped(userId: string): boolean {
+		const key = normalizeUserId(userId)
+		if (!wiped.has(key)) return false
+		wiped.delete(key)
+		return true
 	}
 
 
@@ -229,6 +253,8 @@ export namespace PlayerProgressManager {
 				console.error('PlayerProgressManager: capture: no player entity, leaving stored progress unchanged', userId)
 				return current
 			}
+			// The component has no wipe generation; keep the one already saved.
+			live.resetEpoch = current.resetEpoch
 			if (samePlayerProgress(current, live)) return current
 			return live
 		})
@@ -256,20 +282,48 @@ export namespace PlayerProgressManager {
 	}
 
 
+	// MARK: applyStoredReset
+	/**
+	 * Replaces a save from before the current wipe with a new player's
+	 * progress. Remembers the player for `takeWiped`.
+	 */
+	async function applyStoredReset(session: ProgressSession): Promise<void> {
+		if (!session.backed.isLoaded()) return
+		if (session.backed.get().resetEpoch >= ProgressReset.current()) return
+
+		console.log('PlayerProgressManager: applyStoredReset:', session.userId, 'epoch', ProgressReset.current())
+		await writeDefaults(session)
+		wiped.add(normalizeUserId(session.userId))
+	}
+
+
+	// MARK: writeDefaults
+	/**
+	 * Saves a new player's progress at the current wipe generation, and
+	 * publishes it. Publishing goes through the store, which skips a save
+	 * that is still behind the wipe.
+	 */
+	async function writeDefaults(session: ProgressSession): Promise<void> {
+		const fresh = createDefaultPlayerProgress()
+		fresh.resetEpoch = ProgressReset.current()
+		await session.backed.updateAsync(async () => fresh)
+		await session.backed.persist()
+	}
+
+
 	// MARK: reset
 	/**
-	 * Debug: puts a player back to a new player's progress, ascension and
-	 * all-time stats included, and saves it. The caller removes their
-	 * Roombas first. Returns false, changing nothing, when their progress
-	 * is not loaded or their entity is gone.
+	 * Debug: puts a player back to a new player's progress, ascension
+	 * included, and saves it at the current wipe generation. The caller
+	 * removes their Roombas first. Returns false, changing nothing, when
+	 * their progress is not loaded or their entity is gone.
 	 */
 	export async function reset(userId: string): Promise<boolean> {
 		const session = sessions.get(normalizeUserId(userId))
 		if (!session?.backed.isLoaded()) return false
 		if (ComponentStore.getOrNull(PlayerBubbleStats, userId) === null) return false
 
-		publish(userId, createDefaultPlayerProgress())
-		await persist(userId, () => [])
+		await writeDefaults(session)
 		return true
 	}
 

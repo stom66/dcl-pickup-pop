@@ -72,8 +72,9 @@ const STRESS_ACCENT   = Color4.fromHexString('#7fd8ff')
 // Second click within this resets progress
 const RESET_CONFIRM_MS = 4000
 
-// When the reset button was armed by a first click; a second click before this resets
-let resetArmedUntil = 0
+// When a reset button was armed by a first click; a second click before this resets
+let resetArmedUntil    = 0
+let resetAllArmedUntil = 0
 
 
 // MARK: abbreviateUserId
@@ -361,6 +362,22 @@ function requestProgressReset(): void {
 }
 
 
+// MARK: requestProgressResetAll
+/**
+ * The first click arms the wipe; a second click within `RESET_CONFIRM_MS`
+ * resets saved progress for every player.
+ */
+function requestProgressResetAll(): void {
+	touchClientData()
+	if (Date.now() >= resetAllArmedUntil) {
+		resetAllArmedUntil = Date.now() + RESET_CONFIRM_MS
+		return
+	}
+	resetAllArmedUntil = 0
+	ClientMessaging.requestPlayerProgressResetAll()
+}
+
+
 // MARK: requestAscensionUnlock
 function requestAscensionUnlock(): void {
 	touchClientData()
@@ -495,8 +512,8 @@ export class DebugMenuPanelLayer extends Layer {
 
 	// MARK: scoreRow
 	/**
-	 * Score buttons for the local player. The server applies these through
-	 * the gameplay score hook in `serverHandler`, not the admin check.
+	 * Score buttons for the local player. The server accepts these only in
+	 * development or from an admin wallet.
 	 */
 	private scoreRow(): ReactEcs.JSX.Element {
 		const theme   = getTheme()
@@ -669,13 +686,14 @@ export class DebugMenuPanelLayer extends Layer {
 
 	// MARK: ascensionRows
 	/**
-	 * Progress tools for the local player: unlock ascension (every colour
-	 * and three purple launches), and reset all progress to a new
-	 * player's, ascension included (two clicks). Admins only.
+	 * Progress tools: unlock ascension (every colour and three purple
+	 * launches), reset this player's progress (two clicks), and reset
+	 * every player's saved progress (two clicks). Admins only, outside development.
 	 */
 	private ascensionRows(): ReactEcs.JSX.Element[] {
-		const theme = getTheme()
-		const armed = Date.now() < resetArmedUntil
+		const theme    = getTheme()
+		const armed    = Date.now() < resetArmedUntil
+		const allArmed = Date.now() < resetAllArmedUntil
 
 		return [
 			menuSectionHeader('debug-header-ascension', 'PROGRESS AND ASCENSION'),
@@ -687,6 +705,16 @@ export class DebugMenuPanelLayer extends Layer {
 					height    = {DEBUG_BUTTON_HEIGHT}
 					fontSize  = {theme.typography.size.small}
 					callback  = {() => requestProgressReset()}
+				/>
+			</Row>,
+			<Row key="debug-reset-all-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				<ButtonText
+					id        = "debug-progress-reset-all"
+					textLabel = {allArmed ? 'Click again to reset EVERY player' : 'Reset every player\'s progress'}
+					cols      = {12}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => requestProgressResetAll()}
 				/>
 			</Row>,
 			<Row key="debug-ascension-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>

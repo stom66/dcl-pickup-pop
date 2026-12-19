@@ -40,7 +40,7 @@ export const PlayerBubbleStats = engine.defineComponent(
 		unlockedColors    : Schemas.Int,
 		/** Full tanks held, per `POP_COLORS` index: launches, changed by trades at the tank exchange. */
 		launchesByColor   : Schemas.Array(Schemas.Int),
-		/** Converter pipes switched on, one bit per source colour; see `PipeSettings`. */
+		/** Converter pipes that run, one bit per source colour. Follows unlocked colours; see `pipesOnForUnlocks`. */
 		pipesOn           : Schemas.Int,
 		/** Pops waiting in each pipe's holding tank, by source colour (0 to `RATIO` - 1). */
 		pipeHeld          : Schemas.Array(Schemas.Int),

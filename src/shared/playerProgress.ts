@@ -2,7 +2,7 @@ import { ALL_PERKS } from "src/shared/ascension"
 import { CARRY_SLOTS, POP_COLORS } from "src/shared/bubbles"
 import { getRoombaCap, MortarSettings, RoombaSettings } from "src/shared/gadgets"
 import { clampUnlocked, getEarnedUnlocks } from "src/shared/progression"
-import { PipeSettings } from "src/shared/tanks"
+import { pipesOnForUnlocks, PipeSettings } from "src/shared/tanks"
 import { RANK_FIELDS, UPGRADES, UpgradeId } from "src/shared/upgrades"
 
 
@@ -10,7 +10,9 @@ import { RANK_FIELDS, UPGRADES, UpgradeId } from "src/shared/upgrades"
  * Per-player progress saved across visits: score (XP and level), upgrade
  * ranks, abilities bought, backpack, tank fill, colour tallies, unlocked colours, how
  * many Roombas of each colour they own, converter pipes, and ascension.
- * The debug reach bonus is not part of it.
+ * The debug reach bonus is not part of it. `resetEpoch` is the server's
+ * progress-wipe generation: a save from before the current one loads as a
+ * new player's.
  */
 export type PlayerProgressState = {
 	score             : number
@@ -36,6 +38,7 @@ export type PlayerProgressState = {
 	pipeHeld          : number[]
 	ascensions        : number
 	perks             : number
+	resetEpoch        : number
 }
 
 
@@ -68,6 +71,7 @@ export function createDefaultPlayerProgress(): PlayerProgressState {
 		pipeHeld          : emptyCounts(),
 		ascensions        : 0,
 		perks             : 0,
+		resetEpoch        : 0,
 	}
 }
 
@@ -85,6 +89,7 @@ export function createAscendedProgress(current: PlayerProgressState): PlayerProg
 		popsByColor  : [...current.popsByColor],
 		ascensions   : current.ascensions + 1,
 		perks        : current.perks,
+		resetEpoch   : current.resetEpoch,
 	}
 }
 
@@ -119,9 +124,18 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		carried[0] += carried[c]
 		carried[c]  = 0
 	}
-	const perks           = readInt(record.perks, 0, ALL_PERKS) & ALL_PERKS
-	const roombasByColor  = readRoombas(record, unlockedColors, getRoombaCap(perks))
-	const pipeHeld        = readCounts(record.pipeHeld).map((held) => held % PipeSettings.RATIO)
+	const perks          = readInt(record.perks, 0, ALL_PERKS) & ALL_PERKS
+	const roombasByColor = readRoombas(record, unlockedColors, getRoombaCap(perks))
+	const pipesOn        = pipesOnForUnlocks(unlockedColors)
+	const tankFill       = readCounts(record.tankFill)
+	const pipeHeld       = readCounts(record.pipeHeld).map((held) => held % PipeSettings.RATIO)
+	// A pipe only holds pops while its next tank is unlocked. Anything left
+	// in a closed pipe goes back to that colour's tank.
+	for (let i = 0; i < pipeHeld.length; i++) {
+		if (((pipesOn >> i) & 1) === 1) continue
+		tankFill[i] += pipeHeld[i]
+		pipeHeld[i]  = 0
+	}
 
 	return {
 		score             : readInt(record.score, 0, Number.MAX_SAFE_INTEGER),
@@ -138,15 +152,16 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		roombaSpeedRank   : readInt(record.roombaSpeedRank, 0, RoombaSettings.MAX_SPEED_RANK),
 		roombaLights      : record.roombaLights === true,
 		carried           : carried,
-		tankFill          : readCounts(record.tankFill),
+		tankFill          : tankFill,
 		tanksLaunched     : readInt(record.tanksLaunched, 0, Number.MAX_SAFE_INTEGER),
 		popsByColor       : readCounts(record.popsByColor),
 		unlockedColors    : unlockedColors,
 		launchesByColor   : launchesByColor,
-		pipesOn           : readInt(record.pipesOn, 0, (1 << (POP_COLORS.length - 1)) - 1),
+		pipesOn           : pipesOn,
 		pipeHeld          : pipeHeld,
 		ascensions        : readInt(record.ascensions, 0, Number.MAX_SAFE_INTEGER),
 		perks             : perks,
+		resetEpoch        : readInt(record.resetEpoch, 0, Number.MAX_SAFE_INTEGER),
 	}
 }
 
@@ -169,7 +184,7 @@ export function samePlayerProgress(
 	if (a.unlockedColors !== b.unlockedColors) return false
 	if (!sameCounts(a.launchesByColor, b.launchesByColor)) return false
 	if (a.pipesOn !== b.pipesOn || !sameCounts(a.pipeHeld, b.pipeHeld)) return false
-	if (a.ascensions !== b.ascensions || a.perks !== b.perks) return false
+	if (a.ascensions !== b.ascensions || a.perks !== b.perks || a.resetEpoch !== b.resetEpoch) return false
 	return sameCounts(a.carried, b.carried) && sameCounts(a.tankFill, b.tankFill) && sameCounts(a.popsByColor, b.popsByColor)
 }
 

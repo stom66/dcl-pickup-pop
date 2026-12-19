@@ -3,7 +3,7 @@ import { isStateSyncronized } from '@dcl/sdk/network'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentManager } from 'src/shared/components/componentManager'
-import { GameSettings } from 'src/shared/settings'
+import { GameSettings, IS_DEV } from 'src/shared/settings'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
@@ -33,7 +33,6 @@ import { Vacuums } from 'src/client/bubbles/vacuums'
 import { WeatherStands } from 'src/client/bubbles/weatherStands'
 import { ClientHandler } from 'src/client/clientHandler'
 import { ClientStore } from 'src/client/clientStore'
-import { setLoadingNow } from 'src/client/loadingStatus'
 import { ClientPlayerSceneEventPayload, initPlayerLifecycle } from 'src/client/playerLifecycle'
 
 
@@ -42,8 +41,6 @@ import { ClientPlayerSceneEventPayload, initPlayerLifecycle } from 'src/client/p
  * Boots the client scene, UI, stores, and component sync.
  */
 export async function initClient() {
-
-	setLoadingNow('client init')
 
 	// MARK: Enter Scene Trigger
 	var hasEnteredScene = !!getPlayer()
@@ -63,19 +60,14 @@ export async function initClient() {
 		return new Promise((resolve) => {
 			// MARK: sys_waitForLoad
 			function sys_waitForLoad() {
-				setLoadingNow('getPlayer()')
 				if (!getPlayer())                                  { console.log("initClient: waitForSceneReady: userData");           return }
 
-				setLoadingNow('onEnterScene()')
 				if (!hasEnteredScene)                              { console.log("initClient: waitForSceneReady: onEnterScene");       return }
 
-				setLoadingNow('isStateSyncronized()')
 				if (!isStateSyncronized())                         { console.log("initClient: waitForSceneReady: isStateSyncronized"); return }
 
-				setLoadingNow('engine.PlayerEntity')
 				if (!Transform.getOrNull(engine.PlayerEntity))     { console.log("initClient: waitForSceneReady: PlayerEntity");       return }
 
-				setLoadingNow('engine.CameraEntity')
 				if (!Transform.getOrNull(engine.CameraEntity))     { console.log("initClient: waitForSceneReady: CameraEntity");       return }
 
 				engine.removeSystem(sys_waitForLoad)
@@ -89,14 +81,17 @@ export async function initClient() {
 
 	// MARK: onGameLoaded
 	/**
-	 * Emits LOAD_COMPLETE after the loading-screen delay.
+	 * Emits LOAD_COMPLETE once the scene is ready.
+	 * Production holds the loading screen for `GameSettings.LOADING_SCREEN_DELAY`.
+	 * Development dismisses it immediately.
 	 * Call only after SetupUI so the loading layer has already subscribed.
 	 */
 	function onGameLoaded() {
 		console.log("initClient: onGameLoaded")
+		const delay = IS_DEV ? 0 : GameSettings.LOADING_SCREEN_DELAY
 		timers.setTimeout(() => {
 			eventBus.emit(ClientEvents.LOAD_COMPLETE, {})
-		}, GameSettings.LOADING_SCREEN_DELAY)
+		}, delay)
 	}
 
 

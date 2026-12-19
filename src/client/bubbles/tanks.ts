@@ -216,13 +216,10 @@ export namespace Tanks {
 		const range = BubbleField.getLocalStats().depositRange
 		if (range !== appliedRange) applyRange(range)
 
-		const stats   = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
-		const pipesOn = stats?.pipesOn ?? 0
-
 		tanks.forEach((tank, index) => {
 			updateLock(tank, index >= unlocked)
 			updateFill(tank, tank.locked ? 0 : fill[index] / getTankCapacity(index), dt, now)
-			updateLabel(tank, index, fill[index], isPipeOn(pipesOn, index, unlocked))
+			updateLabel(tank, index, fill[index], isPipeOn(index, unlocked))
 			updateUnlockBar(tank, index, unlocked, objective)
 			updateFlash(tank, now)
 		})

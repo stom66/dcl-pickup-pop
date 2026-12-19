@@ -115,8 +115,8 @@ When adding a request:
 
 Name client-to-server messages `REQUEST_*` and server-to-client messages `NOTIFY_*`,
 broad-to-narrow (`REQUEST_PLAYER_SCORE_CHANGE`). Group related names together in
-`MessageType`. The score-change request is the shipped example: the client asks, the
-server validates and writes `SharedScoreBoard`, and clients read the synced component.
+`MessageType`. The score-change request is a debug request: the client asks, the
+server accepts it in development or from an admin, and writes `SharedScoreBoard`.
 
 Every `NOTIFY_*` message carries `sentAt`, the server clock at send time:
 
@@ -146,8 +146,12 @@ The top-right menu buttons are built from [`src/client/ui/menus.tsx`](../../src/
   where a setting is used. The template has no sound, particle or camera-shake code, so
   nothing reads them yet.
 - **Debug** ([`ui.debug.tsx`](../../src/client/ui/layouts/ui.debug.tsx)) shows in development
-  or to an admin wallet. It holds the game-state requests, score buttons, and a
-  "Show component data" toggle for the component readout, which starts hidden.
+  or to an admin wallet. Outside development the server rejects every debug request
+  unless the sender is in [`admins.ts`](../../src/shared/data/admins.ts). Server controls
+  are spawn rate, pop cap, clear, pickup reach, game state and score. "Reset every
+  player's progress" wipes saved progress for everyone in the scene now, and for
+  anyone else the next time they join. "Show component data" opens the readout,
+  which starts hidden.
 
 ## Persistence
 
@@ -294,6 +298,17 @@ The game for this scene. Rules and tuning live in
   [`roombas.ts`](../../src/client/bubbles/roombas.ts) draws the Roomba computers, the Roombas with
   a lid in their colour, each owner's face snapshot on a billboard above the lid, and
   flies the owner's pickups on from the Roomba to them.
+  Another player's Roomba has an invisible click sphere (`KICK_HIT_DIAMETER`). Within
+  `KICK_RANGE` a left click shows "Kick" and lands the Roomba `KICK_DISTANCE` metres
+  along the camera's horizontal look on that client, then `REQUEST_ROOMBAS_KICK` asks
+  the server to do the same from its own position. `RoombaManager.kick` rejects the
+  sender's own Roomba, a kick still cooling down, a bad direction, or a sender standing
+  too far away, and publishes `SharedRoombas` immediately. Every client plays that
+  jump as an arc (`KICK_ARC_HEIGHT`) from where the Roomba already is, with the stomp dust ring
+  (`sprites-kaiju-stomp-ring.png`) at the kick and at the landing. That plane faces the
+  camera and is slid toward it so the ground does not cut it off. A few dust puffs
+  (`sprites-kaiju-dust-puff.png`) stay in the air along the arc, an exclamation
+  mark sits above it, and a random droid bark plays from `assets/audio/roomba_emote_*.ogg`.
   A speed computer on the shop's east wall, just north of the Roomba counter
   (`ROOMBA_SPEED_SPOT`), sells six speed ranks (`REQUEST_ROOMBAS_UPGRADE`,
   `BubbleManager.upgradeRoombaSpeed`) for all of a player's Roombas, from 200 pops

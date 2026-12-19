@@ -69,6 +69,15 @@ export namespace LeaderboardManager {
 	}
 
 
+	// MARK: clearPlayerBoards
+	/**
+	 * Empties the pops and ascensions boards and writes them.
+	 */
+	export async function clearPlayerBoards(): Promise<void> {
+		await Promise.all(playerBoards.map((board) => board.clear()))
+	}
+
+
 	// MARK: submitPlayer
 	/**
 	 * Puts a player's current level, ascensions and all-time pops on every

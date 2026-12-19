@@ -3,7 +3,7 @@ import { AbilityId } from 'src/shared/gadgets'
 import { MessageType, net } from 'src/shared/net'
 import { PlayerPreferencesState } from 'src/shared/playerPreferences'
 import { UpgradeId } from 'src/shared/upgrades'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestPipesSetPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 
 export namespace ClientMessaging {
@@ -77,6 +77,21 @@ export namespace ClientMessaging {
 
 		const payload: RequestRoombasBuyPayload = { color }
 		net.send(MessageType.REQUEST_ROOMBAS_BUY, payload)
+	}
+
+
+	// MARK: requestRoombasKick
+	/**
+	 * Asks the server to punt another player's Roomba along the local
+	 * player's look direction. The client has already shown the landing.
+	 */
+	export function requestRoombasKick(
+		id  : number,
+		dirX: number,
+		dirZ: number
+	): void {
+		const payload: RequestRoombasKickPayload = { id, dirX, dirZ }
+		net.send(MessageType.REQUEST_ROOMBAS_KICK, payload)
 	}
 
 
@@ -170,22 +185,6 @@ export namespace ClientMessaging {
 	}
 
 
-	// MARK: requestPipesSet
-	/**
-	 * Asks the server to turn the local player's converter pipe from one
-	 * colour on or off.
-	 */
-	export function requestPipesSet(
-		color: number,
-		on   : boolean
-	): void {
-		console.log('ClientMessaging: requestPipesSet:', color, on)
-
-		const payload: RequestPipesSetPayload = { color, on }
-		net.send(MessageType.REQUEST_PIPES_SET, payload)
-	}
-
-
 	// MARK: requestAscensionAscend
 	/**
 	 * Asks the server to ascend the local player at the Ascension terminal.
@@ -215,6 +214,16 @@ export namespace ClientMessaging {
 	export function requestPlayerProgressReset(): void {
 		console.log('ClientMessaging: requestPlayerProgressReset')
 		net.send(MessageType.REQUEST_PLAYER_PROGRESS_RESET, {})
+	}
+
+
+	// MARK: requestPlayerProgressResetAll
+	/**
+	 * Debug: asks the server to reset every player's saved progress.
+	 */
+	export function requestPlayerProgressResetAll(): void {
+		console.log('ClientMessaging: requestPlayerProgressResetAll')
+		net.send(MessageType.REQUEST_PLAYER_PROGRESS_RESET_ALL, {})
 	}
 
 

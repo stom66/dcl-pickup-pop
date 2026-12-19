@@ -48,12 +48,11 @@ export const SceneSettings = {
 
 
 export const GameSettings = {
-	GAME_NAME                  : "Game Template",
-	LOADING_SCREEN_DELAY       : 1000 * 2,
-	LOADING_STATUS_DELAY       : 1000 * 6,
-	GAME_STARTING_DURATION     : 1000 * 5,
-	GAME_RUNNING_DURATION      : 1000 * 15,
-	GAME_ENDING_DURATION       : 1000 * 5,
+	GAME_NAME              : "Game Template",
+	LOADING_SCREEN_DELAY   : 1000,
+	GAME_STARTING_DURATION : 1000 * 5,
+	GAME_RUNNING_DURATION  : 1000 * 15,
+	GAME_ENDING_DURATION   : 1000 * 5,
 } as const
 
 export const ServerSettings = {

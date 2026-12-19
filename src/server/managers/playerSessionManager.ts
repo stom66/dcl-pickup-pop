@@ -255,6 +255,11 @@ export namespace PlayerSessionManager {
 				PlayerStatsTracker.sessionStart(userId),
 				PlayerProgressManager.sessionStart(userId),
 			])
+			// A wipe replaces progress during the load above. Clear the totals
+			// before this visit is counted, or the boards fill back up.
+			if (PlayerProgressManager.takeWiped(userId)) {
+				await PlayerStatsTracker.debugReset(userId)
+			}
 			// Achievements wait for stats, so a first check sees the stored totals
 			PlayerStatsTracker.increment(userId, PlayerStatsEnum.PLAY_SESSIONS)
 			await AchievementManager.sessionStart(userId)
@@ -320,5 +325,27 @@ export namespace PlayerSessionManager {
 	 */
 	export function isActive(userId: string): boolean {
 		return activePlayers.has(normalizeUserId(userId))
+	}
+
+
+	// MARK: listActive
+	/**
+	 * User ids in the scene right now.
+	 */
+	export function listActive(): string[] {
+		return Array.from(activePlayers.values())
+	}
+
+
+	// MARK: resetWipedStats
+	/**
+	 * Zeroes all-time stats for players whose progress a wipe just replaced.
+	 * Joins do this themselves; this covers a load that succeeded later.
+	 */
+	export async function resetWipedStats(): Promise<void> {
+		for (const userId of activePlayers.values()) {
+			if (!PlayerProgressManager.takeWiped(userId)) continue
+			await PlayerStatsTracker.debugReset(userId)
+		}
 	}
 }

@@ -16,6 +16,7 @@ import { BubbleManager } from "src/server/managers/bubbleManager"
 import { LeaderboardManager } from "src/server/managers/leaderboardManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { PlayerSessionManager } from "src/server/managers/playerSessionManager"
+import { ProgressReset } from "src/server/managers/progressReset"
 import { RoombaManager } from "src/server/managers/roombaManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
 import { SpecialPopManager } from "src/server/managers/specialPopManager"
@@ -90,6 +91,7 @@ function seedPresentPlayers(): void {
 export async function initServer(): Promise<void> {
 		console.log("initServer: starting")
 
+	await ProgressReset.init()
 	await Metrics.init()
 
 	ComponentManager.init()
@@ -191,7 +193,7 @@ function reconcileTick(dt: number): void {
 		ensureConnectedPlayer(userId, userId)
 	}
 
-	void PlayerProgressManager.retryUnloaded()
+	void PlayerProgressManager.retryUnloaded().then(() => PlayerSessionManager.resetWipedStats())
 
 	for (const [key, left] of leftAt) {
 		if (now - left >= RECONCILE_GRACE_MS) leftAt.delete(key)

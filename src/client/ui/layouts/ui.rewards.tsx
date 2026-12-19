@@ -13,6 +13,7 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { ScreenStage } from 'src/client/ui/screenStage'
 
 
 // MARK: Vars
@@ -38,7 +39,9 @@ const ICONS: Record<string, string> = {
  * `PlayerRewards` queue (daily login, streak, update, offline Roombas,
  * playtime gifts), with what it gives and a Claim button. Claiming bursts
  * confetti and plays the fanfare; the server grants it. Waits a few
- * seconds after joining so it does not cover the loading view.
+ * seconds after joining so it does not cover the loading view, and stays
+ * hidden during a cinematic. While any reward is still unclaimed, upgrade
+ * choices and achievement toasts wait.
  */
 export class RewardsLayer extends Layer {
 
@@ -51,11 +54,23 @@ export class RewardsLayer extends Layer {
 	// MARK: constructor
 	constructor() {
 		super({ id: 'rewards', zone: ZoneType.None, zIndex: 1500 })
+		ScreenStage.setRewardOccupier(() => this.hasPending())
+	}
+
+
+	// MARK: hasPending
+	/** True while the local player still has a reward waiting to be claimed. */
+	private hasPending(): boolean {
+		const userId  = getPlayer()?.userId
+		const pending = userId ? ComponentStore.getOrNull(PlayerRewards, userId)?.pending : undefined
+		return (pending?.length ?? 0) > 0
 	}
 
 
 	// MARK: body
 	protected body() {
+		if (!ScreenStage.allowsReward()) return []
+
 		const now = Date.now()
 		if (now - this.joinedAt < RewardSettings.FIRST_POPUP_DELAY_MS || now < this.showAfter) return []
 

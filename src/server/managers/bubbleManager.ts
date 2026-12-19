@@ -12,7 +12,7 @@ import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
 import { ABILITY_SPOTS, isNearShopSpot, isShopOpen, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
-import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearPipeValve, isNearTank, isPipeOn, PipeSettings, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
+import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearTank, pipesOnForUnlocks, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 import { activeExtraUntil, getEffectiveSpawnRate, getRainScale, getRateWander, getStormSpawnRate, perCloudRate } from "src/shared/weather"
@@ -444,8 +444,9 @@ export namespace BubbleManager {
 	 * if the server has no transform for them). Every
 	 * `getTankCapacity` banked launches the tank: bonus XP, and a broadcast so every
 	 * client plays the launch. Extra pops roll over into the next tankful.
-	 * While the tank's converter pipe is on, the pops go up the pipes
-	 * instead (`routeThroughPipes`). Tanks of locked colours are refused.
+	 * While the next tank is unlocked, its converter pipe is on and the pops
+	 * go up the pipes instead (`routeThroughPipes`). Tanks of locked colours
+	 * are refused.
 	 */
 	export function bank(
 		userId: string,
@@ -498,7 +499,10 @@ export namespace BubbleManager {
 		carried[WHITE_POP] = 0
 		stats.carried      = carried
 
-		const route = routeThroughPipes(stats.pipesOn ?? 0, readCounts(stats.pipeHeld), color, amount, clampUnlocked(stats.unlockedColors))
+		const unlocked = clampUnlocked(stats.unlockedColors)
+		const pipesOn  = pipesOnForUnlocks(unlocked)
+		const route    = routeThroughPipes(readCounts(stats.pipeHeld), color, amount, unlocked)
+		if (stats.pipesOn !== pipesOn) stats.pipesOn = pipesOn
 		stats.pipeHeld = route.held
 		if (route.amount > 0) depositToTank(userId, stats, route.color, route.amount)
 		console.log('BubbleManager: bank:', userId, 'colour', color, 'banked', amount, 'into', route.color, 'as', route.amount, 'held', route.held)
@@ -515,7 +519,7 @@ export namespace BubbleManager {
 	 */
 	function depositToTank(
 		userId: string,
-		stats : { tankFill: number[], tanksLaunched: number, launchesByColor: number[], unlockedColors: number },
+		stats : { tankFill: number[], tanksLaunched: number, launchesByColor: number[], unlockedColors: number, pipesOn: number },
 		color : number,
 		amount: number
 	): void {
@@ -552,12 +556,17 @@ export namespace BubbleManager {
 	 */
 	function applyEarnedUnlocks(
 		userId: string,
-		stats : { launchesByColor: number[], unlockedColors: number }
+		stats : { launchesByColor: number[], unlockedColors: number, pipesOn: number }
 	): void {
 		const unlocked = clampUnlocked(stats.unlockedColors)
 		const earned   = getEarnedUnlocks({ unlockedColors: unlocked, launchesByColor: readCounts(stats.launchesByColor) })
-		if (earned <= unlocked) return
+		if (earned <= unlocked) {
+			const mask = pipesOnForUnlocks(unlocked)
+			if (stats.pipesOn !== mask) stats.pipesOn = mask
+			return
+		}
 		stats.unlockedColors = earned
+		stats.pipesOn        = pipesOnForUnlocks(earned)
 		refreshActiveColors()
 		console.log('BubbleManager: applyEarnedUnlocks:', userId, 'unlocked colours', unlocked, '->', earned)
 	}
@@ -608,54 +617,6 @@ export namespace BubbleManager {
 		stats.launchesByColor = held
 		console.log('BubbleManager: tradeTanks:', userId, 'colour', from, '->', from + 1, 'held', held)
 		applyEarnedUnlocks(userId, stats)
-	}
-
-
-	// MARK: setPipe
-	/**
-	 * Turns a player's converter pipe from colour `from` on or off, for a
-	 * player at its valve. On needs the next colour unlocked. Off empties
-	 * the pipe's holding tank back into the source tank.
-	 */
-	export function setPipe(
-		userId: string,
-		from  : number,
-		on    : boolean
-	): void {
-		if (!Number.isInteger(from) || from < 0 || from >= POP_COLORS.length - 1) {
-			console.log('BubbleManager: setPipe: rejected, bad colour', userId, from)
-			return
-		}
-		if (!progressReady(userId)) return
-
-		const position = findPlayerPosition(userId)
-		if (position !== null && !isNearPipeValve(from, position.x, position.z, PipeSettings.TOLERANCE)) {
-			console.log('BubbleManager: setPipe: rejected, too far from the valve', userId, from)
-			return
-		}
-
-		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
-		if (stats === null) return
-		const unlocked = clampUnlocked(stats.unlockedColors)
-		const mask     = stats.pipesOn ?? 0
-
-		if (on) {
-			if (from + 1 >= unlocked) {
-				console.log('BubbleManager: setPipe: rejected, next colour locked', userId, from)
-				return
-			}
-			stats.pipesOn = mask | (1 << from)
-			console.log('BubbleManager: setPipe:', userId, 'pipe', from, 'on')
-			return
-		}
-
-		stats.pipesOn = mask & ~(1 << from)
-		const held    = readCounts(stats.pipeHeld)
-		const back    = held[from]
-		held[from]     = 0
-		stats.pipeHeld = held
-		if (back > 0) depositToTank(userId, stats, from, back)
-		console.log('BubbleManager: setPipe:', userId, 'pipe', from, 'off, returned', back)
 	}
 
 

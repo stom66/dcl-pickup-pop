@@ -22,19 +22,46 @@ const LINGER_MS       = 2000
  * cuts to a camera below the ceiling vent that follows the new cloud as it
  * drops out and drifts to its path, and the avatar stands still meanwhile.
  * The view returns by itself after `CLOUD_EMERGE_MS` plus a short hold.
+ * A shot waits while the shop-opening cinematic has the camera.
  */
 export namespace UnlockCamera {
 
-	let camera  : Entity | null = null
-	let endTimer: TimerId | null = null
+	let camera        : Entity | null = null
+	let endTimer      : TimerId | null = null
+	let deferredColor : number | null = null
+	let deferTimer    : TimerId | null = null
+	/** True while `playShot` is waiting for the camera to be free. */
+	let shotWaiting   = false
+	let otherCinematic: () => boolean = () => false
+
+
+	// MARK: setOtherCinematic
+	/**
+	 * Registers another shot that holds the camera, so `play` and `playShot`
+	 * wait for it. The shop opening reports itself here.
+	 */
+	export function setOtherCinematic(isPlaying: () => boolean): void {
+		otherCinematic = isPlaying
+	}
 
 
 	// MARK: play
 	/**
 	 * Starts the shot on a colour's base cloud. A second call during a shot
-	 * switches to the newer cloud and restarts the timer.
+	 * switches to the newer cloud and restarts the timer. Waits when another
+	 * cinematic has the camera, and keeps the queued colour so a newer call
+	 * replaces it.
 	 */
 	export function play(color: number): void {
+		if (camera === null && otherCinematic()) {
+			const first   = deferredColor === null
+			deferredColor = color
+			scheduleDeferred()
+			if (first) console.log('UnlockCamera: play: waiting for the current shot, colour', color)
+			return
+		}
+		deferredColor = null
+
 		const cloud = Clouds.getBaseCloud(color)
 		if (cloud === null) {
 			console.log('UnlockCamera: play: no cloud for colour', color)
@@ -68,8 +95,9 @@ export namespace UnlockCamera {
 	/**
 	 * A still shot from `from` looking at `lookAt` (both world positions),
 	 * holding the view and freezing the avatar for `holdMs`. Waits for a
-	 * shot already playing to end first, so a colour unlock's cloud shot
-	 * plays out before this one. `onStart` runs as the shot begins.
+	 * shot already playing to end first, including the shop opening and a
+	 * colour unlock that is itself waiting, so one shot plays at a time.
+	 * `onStart` runs as the shot begins.
 	 */
 	export function playShot(
 		from    : Vector3,
@@ -77,10 +105,12 @@ export namespace UnlockCamera {
 		holdMs  : number,
 		onStart?: () => void
 	): void {
-		if (camera !== null) {
+		if (camera !== null || otherCinematic() || deferredColor !== null) {
+			shotWaiting = true
 			timers.setTimeout(() => playShot(from, lookAt, holdMs, onStart), 500)
 			return
 		}
+		shotWaiting = false
 
 		const target = engine.addEntity()
 		Transform.create(target, { position: lookAt })
@@ -108,9 +138,29 @@ export namespace UnlockCamera {
 
 
 	// MARK: isPlaying
-	/** True while the shot holds the view. */
+	/** True while a shot holds the view, or is waiting for its turn. */
 	export function isPlaying(): boolean {
-		return camera !== null
+		return camera !== null || deferredColor !== null || shotWaiting
+	}
+
+
+	// MARK: scheduleDeferred
+	/** Queues another try of a colour unlock that is waiting for the camera. */
+	function scheduleDeferred(): void {
+		if (deferTimer !== null) return
+		deferTimer = timers.setTimeout(flushDeferred, 500)
+	}
+
+
+	// MARK: flushDeferred
+	function flushDeferred(): void {
+		deferTimer = null
+		if (deferredColor === null) return
+		if (camera !== null || otherCinematic()) {
+			scheduleDeferred()
+			return
+		}
+		play(deferredColor)
 	}
 
 

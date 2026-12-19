@@ -342,6 +342,34 @@ export namespace PlayerStatsTracker {
 	}
 
 
+	// MARK: debugReset
+	/**
+	 * Debug: zeroes this player's all-time, session and game stats and
+	 * saves that. No-op until their stored stats have been read, so a wipe
+	 * cannot replace a save that failed to load.
+	 */
+	export async function debugReset(userId: string): Promise<void> {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session || session.stored === undefined) {
+			console.log('PlayerStatsTracker: debugReset: skipped, stats not loaded', userId)
+			return
+		}
+
+		const empty        = createEmptyStats()
+		session.stored     = { ...empty }
+		session.earned     = createEmptyStats()
+		session.session    = createEmptyStats()
+		session.game       = session.game ? createEmptyStats() : undefined
+		session.hasUnsaved = true
+		session.needsSync  = true
+		await persist(userId)
+		publishGameStats(session)
+		publishSessionStats(session)
+		publishAllTimeStats(session)
+		console.log('PlayerStatsTracker: debugReset:', userId)
+	}
+
+
 	// MARK: getAllTimeStats
 	/**
 	 * Returns the player's all-time stats. While storage is still loading

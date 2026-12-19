@@ -1,4 +1,6 @@
 import { getAscensionBonuses, PerkStat } from 'src/shared/ascension'
+import { BubbleSettings } from 'src/shared/bubbles'
+import { avoidTanks } from 'src/shared/tanks'
 
 
 /**
@@ -16,6 +18,8 @@ import { getAscensionBonuses, PerkStat } from 'src/shared/ascension'
  * pops of its own colour, and sends them to its owner's backpack, while
  * there is room in it. The server simulates them. A Roomba sells back at
  * its colour's computer for half the price of the player's latest one.
+ * Another player's Roomba can be kicked: it lands `KICK_DISTANCE` metres
+ * along the kicker's look direction (`roombaKickLanding`).
  */
 /**
  * Abilities bought in the shop (`ABILITY_SPOTS` in `shop.ts`). A new player has neither: Auto pulse pulls in nearby pops by itself
@@ -75,28 +79,39 @@ export const MortarSettings = {
 
 export const RoombaSettings = {
 	/** Price of a player's first Roomba; each one after costs double. */
-	BASE_COST       : 100,
-	MAX_PER_PLAYER  : 6,
+	BASE_COST        : 100,
+	MAX_PER_PLAYER   : 6,
 	/** Metres per second. */
-	SPEED           : 1.6,
-	PICKUP_RADIUS   : 1.2,
-	SEEK_RADIUS     : 12,
-	RETARGET_MS     : 4000,
-	SIM_INTERVAL_MS : 100,
-	SYNC_INTERVAL_MS: 200,
+	SPEED            : 1.6,
+	PICKUP_RADIUS    : 1.2,
+	SEEK_RADIUS      : 12,
+	RETARGET_MS      : 4000,
+	SIM_INTERVAL_MS  : 100,
+	SYNC_INTERVAL_MS : 200,
 	/** Keeps Roombas off the hall walls. */
-	EDGE_MARGIN     : 2,
-	SIZE            : 0.8,
+	EDGE_MARGIN      : 2,
+	SIZE             : 0.8,
+
+	/** How far a kick punts another player's Roomba, in metres. */
+	KICK_DISTANCE    : 16,
+	/** How high a kicked Roomba rises above the floor at the top of its arc, in metres. */
+	KICK_ARC_HEIGHT  : 2.5,
+	/** How close you must be before the Kick prompt shows, in metres. */
+	KICK_RANGE       : 4,
+	/** Diameter of the invisible click sphere around a Roomba. */
+	KICK_HIT_DIAMETER: 2.4,
+	/** Minimum gap between kicks of the same Roomba, so one click is one punt. */
+	KICK_COOLDOWN_MS : 400,
 
 	// Speed ranks, bought in the shop; one rank covers all of a player's Roombas
-	MAX_SPEED_RANK  : 6,
+	MAX_SPEED_RANK   : 6,
 	/** Metres per second added by each speed rank. */
-	SPEED_STEP      : 0.4,
+	SPEED_STEP       : 0.4,
 	/** Price of the first speed rank; each one after costs double. */
-	SPEED_BASE_COST : 200,
+	SPEED_BASE_COST  : 200,
 
 	/** Price of Roomba lights, the seventh Roomba upgrade, bought once at the upgrade computer after the speed ranks: a band round the base of every one of the player's Roombas, glowing in its pop colour. */
-	LIGHTS_COST     : 1600,
+	LIGHTS_COST      : 1600,
 } as const
 
 
@@ -190,4 +205,44 @@ export function getMortarBlastRadius(perks: number = 0): number {
  */
 export function getMortarUpgradeCost(rank: number): number {
 	return MortarSettings.UPGRADE_BASE_COST * Math.pow(2, Math.max(0, Math.floor(rank)))
+}
+
+
+// MARK: RoombaKickLanding
+/** Where a kick puts a Roomba: ground position and the heading it faces. */
+export type RoombaKickLanding = {
+	x      : number
+	z      : number
+	heading: number
+}
+
+
+// MARK: roombaKickLanding
+/**
+ * Where a kick sends a Roomba that is at (x, z): `KICK_DISTANCE` metres
+ * along a horizontal look direction. The direction is normalised, so a
+ * client cannot stretch the punt. Null when the direction has no length.
+ * The spot is kept inside the hall and pushed out of any tank.
+ */
+export function roombaKickLanding(
+	x   : number,
+	z   : number,
+	dirX: number,
+	dirZ: number
+): RoombaKickLanding | null {
+	if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(dirX) || !Number.isFinite(dirZ)) return null
+	const length = Math.hypot(dirX, dirZ)
+	if (length < 0.01) return null
+
+	const nx     = dirX / length
+	const nz     = dirZ / length
+	const minX   = RoombaSettings.EDGE_MARGIN
+	const maxX   = BubbleSettings.ARENA_SIZE_X - RoombaSettings.EDGE_MARGIN
+	const minZ   = RoombaSettings.EDGE_MARGIN
+	const maxZ   = BubbleSettings.ARENA_SIZE_Z - RoombaSettings.EDGE_MARGIN
+	const landed = avoidTanks(
+		Math.max(minX, Math.min(maxX, x + nx * RoombaSettings.KICK_DISTANCE)),
+		Math.max(minZ, Math.min(maxZ, z + nz * RoombaSettings.KICK_DISTANCE))
+	)
+	return { x: landed.x, z: landed.z, heading: Math.atan2(nx, nz) }
 }

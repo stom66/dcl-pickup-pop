@@ -11,6 +11,7 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, UpgradePick } from 'src/client/bubbles/playerAbilities'
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { ScreenStage } from 'src/client/ui/screenStage'
 import { upgradeCardRise } from 'src/client/ui/upgradeCardPlace'
 
 
@@ -254,7 +255,8 @@ function upgradeCardFace(
 /**
  * Bottom-centre HUD, top to bottom: BACKPACK FULL (while the pack is full,
  * kept at least a third of the way up the screen), the tank launch banner, upgrade cards
- * (only while the player has points to spend), the ability hotbar with
+ * (only while the player has points to spend, and no cinematic or reward popup
+ * has the screen), the ability hotbar with
  * radial cooldowns, the backpack meter (filled by colour), and the level
  * progress bar with a level badge. Reads the local predicted total so the
  * bar moves the moment a pop is collected.
@@ -659,12 +661,13 @@ export class HudLayer extends Layer {
 
 	// MARK: body
 	protected body() {
-		const offer  = PlayerAbilities.getUpgradeOffer()
-		const pick   = PlayerAbilities.getUpgradePick()
-		const total  = BubbleField.getLocalTotal()
-		const banner = Tanks.getBanner()
-		const full   = getPlayer() !== null && BubbleField.isLocalPackFull()
-		const canvas = virtualCanvas().height
+		const offer   = PlayerAbilities.getUpgradeOffer()
+		const pick    = PlayerAbilities.getUpgradePick()
+		const notices = ScreenStage.allowsNotices()
+		const total   = BubbleField.getLocalTotal()
+		const banner  = Tanks.getBanner()
+		const full    = getPlayer() !== null && BubbleField.isLocalPackFull()
+		const canvas  = virtualCanvas().height
 		// Keeps BACKPACK FULL about a third of the way up, higher when the stack is taller
 		const minimum = Math.round(canvas / 3) - ROOT_MARGIN - FULL_GAP
 		const slots   = PlayerAbilities.getSlots()
@@ -681,7 +684,7 @@ export class HudLayer extends Layer {
 					uiTransform = {{ width: 'auto', height: 'auto', minHeight: full ? minimum : 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}
 				>
 					{banner !== null && this.bannerRow(banner)}
-					{(pick !== null || offer.options.length > 0) && this.upgradePanel(offer, pick)}
+					{notices && (pick !== null || offer.options.length > 0) && this.upgradePanel(offer, pick)}
 					<UiEntity
 						key         = "hud-hotbar"
 						uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
@@ -700,7 +703,8 @@ export class HudLayer extends Layer {
 /**
  * The chosen upgrade card, on its own full-screen layer so the hold lands
  * on the middle of the screen. It rises from its slot, where the confetti
- * launched, holds and pulses, then flies off the top. Empty until a pick starts.
+ * launched, holds and pulses, then flies off the top. Empty until a pick starts,
+ * and hidden while a cinematic or a reward popup has the screen.
  */
 export class UpgradePickLayer extends Layer {
 
@@ -717,6 +721,8 @@ export class UpgradePickLayer extends Layer {
 
 	// MARK: body
 	protected body() {
+		if (!ScreenStage.allowsNotices()) return null
+
 		const pick = PlayerAbilities.getUpgradePick()
 		if (pick === null) return null
 

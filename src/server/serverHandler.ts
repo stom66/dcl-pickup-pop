@@ -4,7 +4,7 @@ import { isAdmin } from 'src/shared/data/admins'
 import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { IS_DEV } from 'src/shared/settings'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestPipesSetPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 import { GameStateManager } from 'src/server/gameStates/gameStateManager'
 import { AscensionManager } from 'src/server/managers/ascensionManager'
@@ -61,6 +61,9 @@ export namespace serverHandler {
 		net.onMessage(MessageType.REQUEST_ROOMBAS_BUY, (data, context) => {
 			handleRequestRoombasBuy(data, context)
 		})
+		net.onMessage(MessageType.REQUEST_ROOMBAS_KICK, (data, context) => {
+			handleRequestRoombasKick(data, context)
+		})
 		net.onMessage(MessageType.REQUEST_ROOMBAS_SELL, (data, context) => {
 			handleRequestRoombasSell(data, context)
 		})
@@ -115,9 +118,6 @@ export namespace serverHandler {
 		net.onMessage(MessageType.REQUEST_PLAYER_UPGRADE_CHOOSE, (data, context) => {
 			handleRequestPlayerUpgradeChoose(data, context)
 		})
-		net.onMessage(MessageType.REQUEST_PIPES_SET, (data, context) => {
-			handleRequestPipesSet(data, context)
-		})
 		net.onMessage(MessageType.REQUEST_REWARD_CLAIM, (data, context) => {
 			const userId = getUserId(context)
 			if (!userId) return
@@ -139,6 +139,9 @@ export namespace serverHandler {
 		})
 		net.onMessage(MessageType.REQUEST_PLAYER_PROGRESS_RESET, (_data, context) => {
 			handleRequestPlayerProgressReset(context)
+		})
+		net.onMessage(MessageType.REQUEST_PLAYER_PROGRESS_RESET_ALL, (_data, context) => {
+			handleRequestPlayerProgressResetAll(context)
 		})
 	}
 
@@ -245,6 +248,25 @@ export namespace serverHandler {
 		}
 		if (isShopClosed(userId, 'handleRequestRoombasBuy')) return
 		RoombaManager.buy(userId, data?.color)
+	}
+
+
+	// MARK: handleRequestRoombasKick
+	/**
+	 * Punts another player's Roomba along the sender's look direction. The
+	 * manager checks that it is not their own, that they are close enough,
+	 * and that the direction is usable.
+	 */
+	export function handleRequestRoombasKick(
+		data   : RequestRoombasKickPayload,
+		context: any
+	) {
+		const userId = getUserId(context)
+		if (!userId) {
+			console.error('serverHandler: handleRequestRoombasKick: missing sender')
+			return
+		}
+		RoombaManager.kick(userId, data?.id, data?.dirX, data?.dirZ)
 	}
 
 
@@ -514,15 +536,15 @@ export namespace serverHandler {
 
 	// MARK: handleRequestPlayerScoreChange
 	/**
-	 * Applies a client-requested score delta. Trust only `context.from`.
-	 *
-	 * PROJECT HOOK: replace this structural check with gameplay validation
-	 * (earned points, anti-cheat, rate limits) before accepting the change.
+	 * Applies a debug score delta for the sender. Trust only `context.from`.
+	 * Gameplay score is applied on the server; this request is the debug menu.
 	 */
 	export function handleRequestPlayerScoreChange(
 		data   : RequestPlayerScoreChangePayload,
 		context: any
 	) {
+		if (!assertDebugRequest(context, 'handleRequestPlayerScoreChange')) return
+
 		const userId = getUserId(context)
 		if (!userId) {
 			console.error('serverHandler: handleRequestPlayerScoreChange: missing sender')
@@ -535,7 +557,6 @@ export namespace serverHandler {
 			return
 		}
 
-		// PROJECT HOOK: authenticate that this score change is valid for the current game.
 		const next = ScoreBoard.applyDelta(userId, delta)
 		if (next === null) return
 
@@ -563,24 +584,6 @@ export namespace serverHandler {
 			return
 		}
 		BubbleManager.chooseUpgrade(userId, data?.upgrade, data?.token ?? 0)
-	}
-
-
-	// MARK: handleRequestPipesSet
-	/**
-	 * Turns one of the sender's converter pipes on or off. The manager
-	 * checks the colour, the valve distance and the unlock.
-	 */
-	export function handleRequestPipesSet(
-		data   : RequestPipesSetPayload,
-		context: any
-	) {
-		const userId = getUserId(context)
-		if (!userId) {
-			console.error('serverHandler: handleRequestPipesSet: missing sender')
-			return
-		}
-		BubbleManager.setPipe(userId, data?.color, data?.on === true)
 	}
 
 
@@ -633,5 +636,15 @@ export namespace serverHandler {
 	export function handleRequestPlayerProgressReset(context: any) {
 		if (!assertDebugRequest(context, 'handleRequestPlayerProgressReset')) return
 		void AscensionManager.debugReset(getUserId(context))
+	}
+
+
+	// MARK: handleRequestPlayerProgressResetAll
+	/**
+	 * Debug-only: resets saved progress for every player.
+	 */
+	export function handleRequestPlayerProgressResetAll(context: any) {
+		if (!assertDebugRequest(context, 'handleRequestPlayerProgressResetAll')) return
+		void AscensionManager.debugResetAll()
 	}
 }

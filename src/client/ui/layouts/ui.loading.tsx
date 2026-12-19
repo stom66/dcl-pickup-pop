@@ -1,28 +1,47 @@
-import ReactEcs from '@dcl/sdk/react-ecs'
-import { Background, Column, FontAwesome, Label, Layer, PropsController, Spinner, ZoneType, getTheme } from '@stom66/dcl-ui-component-kit'
+import { Color4 } from '@dcl/sdk/math'
+import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
+import { Background, Column, H1, Layer, ProgressBarRadial, PropsController, Text, ZoneType, atlasSpritesProgressRadialDots, getTheme } from '@stom66/dcl-ui-component-kit'
 
-import { GameSettings } from 'src/shared/settings'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
-import { getLoadingNow } from 'src/client/loadingStatus'
-
 
 // MARK: Vars
-const SPINNER_SIZE = 48
+const TITLE_SIZE    = 72
+const TITLE_HEIGHT  = 88
+const STATUS_SIZE   = 18
+const STATUS_HEIGHT = 28
+const CONTENT_WIDTH = 560
+const SPINNER_SIZE  = 80
+const SPIN_TICK_MS  = 50
+const SPIN_STEP     = 1 / 32
+const LINE_INTERVAL = 1200
+
+const LOADING_LINES = [
+	'Tuning pop frequency',
+	'Levitating clouds',
+	'Preloading precipitation',
+	'Removing silver linings',
+	'Remembering Cirrus',
+	'Building expectations',
+]
 
 
 // MARK: LoadingLayer
 /**
  * Full-screen overlay shown until `ClientEvents.LOAD_COMPLETE`.
- * Status text appears after `GameSettings.LOADING_STATUS_DELAY`.
+ * The title sits in the middle, with the dots spinner and a cycling line under it.
+ * The line advances through `LOADING_LINES` and stays on the last one.
  */
 export class LoadingLayer extends Layer {
+
+	private spinTimer = 0
+	private lineTimer = 0
 
 
 	// MARK: constructor
 	/**
-	 * Starts the delayed status label and subscribes to load completion.
+	 * Starts the spinner and the loading lines, and hides when the scene is ready.
 	 */
 	constructor() {
 		super({
@@ -38,28 +57,51 @@ export class LoadingLayer extends Layer {
 		})
 
 		this.props = new PropsController<Record<string, unknown>>({
-			statusVisible: false,
+			spin: 0,
+			line: 0,
 		})
 
-		timers.setTimeout(
+		this.spinTimer = timers.setInterval(
 			() => {
 				if (!this.props) {
 					console.error('LoadingLayer: constructor: props controller missing')
 					return
 				}
+				const spin = this.props.get('spin') as number
 				this.props.set(
-					'statusVisible',
-					true
+					'spin',
+					(spin + SPIN_STEP) % 1,
 				)
 			},
-			GameSettings.LOADING_STATUS_DELAY
+			SPIN_TICK_MS,
+		)
+
+		this.lineTimer = timers.setInterval(
+			() => {
+				if (!this.props) {
+					console.error('LoadingLayer: constructor: props controller missing')
+					return
+				}
+				const line = this.props.get('line') as number
+				if (line >= LOADING_LINES.length - 1) {
+					timers.clearInterval(this.lineTimer)
+					return
+				}
+				this.props.set(
+					'line',
+					line + 1,
+				)
+			},
+			LINE_INTERVAL,
 		)
 
 		eventBus.on(
 			ClientEvents.LOAD_COMPLETE,
 			() => {
+				timers.clearInterval(this.spinTimer)
+				timers.clearInterval(this.lineTimer)
 				this.hide()
-			}
+			},
 		)
 	}
 
@@ -71,8 +113,10 @@ export class LoadingLayer extends Layer {
 			return []
 		}
 
-		const theme         = getTheme()
-		const statusVisible = this.props.get('statusVisible') as boolean
+		const theme     = getTheme()
+		const spin      = this.props.get('spin') as number
+		const lineIndex = this.props.get('line') as number
+		const line      = LOADING_LINES[lineIndex] ?? LOADING_LINES[LOADING_LINES.length - 1]
 
 		return [
 			<Background
@@ -80,34 +124,54 @@ export class LoadingLayer extends Layer {
 				borderRadius = {0}
 				borderWidth  = {0}
 			/>,
-			<Column
-				key            = "loading-content"
-				alignItems     = "center"
-				justifyContent = "center"
+			<UiEntity
+				key         = "loading-screen"
+				uiTransform = {{
+					positionType  : 'absolute',
+					position      : { top: 0, left: 0, right: 0, bottom: 0 },
+					flexDirection : 'column',
+					alignItems    : 'center',
+					justifyContent: 'center',
+					pointerFilter : 'none',
+				}}
 			>
-				<Spinner
-					key           = "loading-spinner"
-					id            = "loading-spinner"
-					duration      = {1}
-					degrees       = {360}
-					burstInterval = {0}
-					width         = {SPINNER_SIZE}
-					height        = {SPINNER_SIZE}
+				<Column
+					key            = "loading-content"
+					width          = {CONTENT_WIDTH}
+					alignItems     = "center"
+					justifyContent = "center"
+					spacing        = {20}
 				>
-					<FontAwesome
-						icon     = "ellipsis"
-						fontSize = {SPINNER_SIZE}
+					<H1
+						key         = "loading-title"
+						value       = "OPOP"
+						fontSize    = {TITLE_SIZE}
+						fontColor   = {theme.colors.light}
+						textAlign   = "middle-center"
+						uiTransform = {{ width: '100%', height: TITLE_HEIGHT, alignSelf: 'center' }}
 					/>
-				</Spinner>
-				<Label
-					key             = "loading-status"
-					value           = {`Waiting for ${getLoadingNow()}`}
-					fontSize        = {theme.typography.size.small}
-					backgroundColor = {theme.colors.warning}
-					display         = {statusVisible ? 'flex' : 'none'}
-					margin          = {{ top: 16 }}
-				/>
-			</Column>,
+					<ProgressBarRadial
+						key             = "loading-spinner"
+						progress        = {spin}
+						width           = {SPINNER_SIZE}
+						height          = {SPINNER_SIZE}
+						atlas           = {atlasSpritesProgressRadialDots}
+						fillColor       = {theme.colors.light}
+						backgroundColor = {Color4.create(0, 0, 0, 0)}
+						borderWidth     = {0}
+						uiTransform     = {{ alignSelf: 'center' }}
+					/>
+					<Text
+						key         = "loading-status"
+						value       = {line}
+						fontSize    = {STATUS_SIZE}
+						fontColor   = {theme.colors.light}
+						textAlign   = "middle-center"
+						textWrap    = "nowrap"
+						uiTransform = {{ width: '100%', height: STATUS_HEIGHT, alignSelf: 'center' }}
+					/>
+				</Column>
+			</UiEntity>,
 		]
 	}
 }

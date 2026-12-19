@@ -26,8 +26,10 @@ export enum MessageType {
 	REQUEST_PLAYER_UPGRADE_CHOOSE     = 'requestPlayerUpgradeChoose',
 	REQUEST_PLAYER_SCORE_CHANGE       = 'requestPlayerScoreChange',
 	REQUEST_PLAYER_PROGRESS_RESET     = 'requestPlayerProgressReset',
+	REQUEST_PLAYER_PROGRESS_RESET_ALL = 'requestPlayerProgressResetAll',
 
 	REQUEST_ROOMBAS_BUY     = 'requestRoombasBuy',
+	REQUEST_ROOMBAS_KICK    = 'requestRoombasKick',
 	REQUEST_ROOMBAS_SELL    = 'requestRoombasSell',
 	REQUEST_ROOMBAS_UPGRADE = 'requestRoombasUpgrade',
 	REQUEST_ROOMBAS_LIGHTS  = 'requestRoombasLights',
@@ -40,8 +42,6 @@ export enum MessageType {
 	REQUEST_ASCENSION_ASCEND = 'requestAscensionAscend',
 	REQUEST_ASCENSION_PERK   = 'requestAscensionPerk',
 	REQUEST_ASCENSION_UNLOCK = 'requestAscensionUnlock',
-
-	REQUEST_PIPES_SET = 'requestPipesSet',
 
 	REQUEST_REWARD_CLAIM         = 'requestRewardClaim',
 	REQUEST_SPECIAL_POP_COLLECT  = 'requestSpecialPopCollect',
@@ -109,6 +109,13 @@ const Messages = {
 		color: Schemas.Int,
 	}),
 
+	// Punts another player's Roomba along the sender's look direction
+	[MessageType.REQUEST_ROOMBAS_KICK]: Schemas.Map({
+		id  : Schemas.Int,
+		dirX: Schemas.Number,
+		dirZ: Schemas.Number,
+	}),
+
 	// Sells one of the sender's Roombas of one colour, refunded into the backpack
 	[MessageType.REQUEST_ROOMBAS_SELL]: Schemas.Map({
 		color: Schemas.Int,
@@ -137,12 +144,6 @@ const Messages = {
 
 	// Debug: gives the sender every colour and three launches of the last, so the terminal unlocks
 	[MessageType.REQUEST_ASCENSION_UNLOCK]: Schemas.Map({}),
-
-	// Turns the sender's converter pipe from one colour on or off, at its valve
-	[MessageType.REQUEST_PIPES_SET]: Schemas.Map({
-		color: Schemas.Int,
-		on   : Schemas.Boolean,
-	}),
 
 	// Next Roomba speed rank, paid from the backpack at the Roomba upgrade computer
 	[MessageType.REQUEST_ROOMBAS_UPGRADE]: Schemas.Map({}),
@@ -202,6 +203,9 @@ const Messages = {
 
 	// Debug: resets all of the sender's saved progress, ascension included, to a new player's
 	[MessageType.REQUEST_PLAYER_PROGRESS_RESET]: Schemas.Map({}),
+
+	// Debug: resets every player's saved progress, including players who are not here
+	[MessageType.REQUEST_PLAYER_PROGRESS_RESET_ALL]: Schemas.Map({}),
 
 	[MessageType.REQUEST_PLAYER_SCORE_CHANGE]: Schemas.Map({
 		delta: Schemas.Int,

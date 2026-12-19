@@ -76,6 +76,7 @@ export namespace ShopDoor {
 	export function init(): void {
 		if (didInit) return
 		didInit = true
+		UnlockCamera.setOtherCinematic(() => state === 'opening')
 		engine.addSystem(update, undefined, 'ShopDoor.update')
 	}
 
@@ -86,6 +87,17 @@ export namespace ShopDoor {
 	 */
 	export function isOpen(): boolean {
 		return state === 'open'
+	}
+
+
+	// MARK: isCinematic
+	/**
+	 * True from the moment the opening shot is due until it hands the view
+	 * back. The wait before the cut counts too, so nothing else takes the
+	 * screen in that gap.
+	 */
+	export function isCinematic(): boolean {
+		return state === 'waiting' || state === 'opening'
 	}
 
 

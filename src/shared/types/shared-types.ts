@@ -57,6 +57,14 @@ export type RequestRoombasBuyPayload = {
 }
 
 
+// MARK: RequestRoombasKickPayload
+export type RequestRoombasKickPayload = {
+	id  : number
+	dirX: number
+	dirZ: number
+}
+
+
 // MARK: RequestRoombasSellPayload
 export type RequestRoombasSellPayload = {
 	color: number
@@ -78,13 +86,6 @@ export type RequestAbilitiesBuyPayload = {
 // MARK: RequestAscensionPerkPayload
 export type RequestAscensionPerkPayload = {
 	perk: number
-}
-
-
-// MARK: RequestPipesSetPayload
-export type RequestPipesSetPayload = {
-	color: number
-	on   : boolean
 }
 
 
