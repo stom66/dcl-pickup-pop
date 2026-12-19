@@ -1,4 +1,4 @@
-import { Layer, SetupUiComponentKit, toastHostLayer } from '@stom66/dcl-ui-component-kit'
+import { Layer, SetupUiComponentKit, particleHostLayer, toastHostLayer } from '@stom66/dcl-ui-component-kit'
 
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
 
@@ -20,7 +20,8 @@ import { WeatherLayer } from 'src/client/ui/layouts/ui.weather'
 
 // MARK: SetupUI
 /**
- * Registers scene UI layers. The loading overlay is always last so it covers the rest.
+ * Registers scene UI layers. The loading overlay covers the scene. The particle
+ * host is stacked above it so the welcome snowfall stays visible.
  * The debug layers render nothing unless the scene runs in development or the
  * local wallet is an admin.
  */
@@ -48,6 +49,7 @@ export function SetupUI() {
 		new StressStatsLayer(),
 	]
 
+	layers.push(particleHostLayer)
 	layers.push(loadingLayer)
 
 	SetupUiComponentKit({

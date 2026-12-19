@@ -1,6 +1,7 @@
 import { Color4 } from '@dcl/sdk/math'
+import { getPlatform } from '@dcl/sdk/platform'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { Background, Column, H1, Layer, ProgressBarRadial, PropsController, Text, ZoneType, atlasSpritesProgressRadialDots, getTheme } from '@stom66/dcl-ui-component-kit'
+import { Background, Column, H1, Layer, ProgressBarRadial, PropsController, Text, UiParticles, ZoneType, atlasSpritesProgressRadialDots, getTheme, particleHostLayer } from '@stom66/dcl-ui-component-kit'
 
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
@@ -16,6 +17,10 @@ const SPINNER_SIZE  = 80
 const SPIN_TICK_MS  = 50
 const SPIN_STEP     = 1 / 32
 const LINE_INTERVAL = 1200
+/** How long the welcome snowfall keeps emitting. */
+const SNOW_SECONDS  = 20
+/** How often to retry the snowfall until the particle host knows the platform. */
+const SNOW_POLL_MS  = 100
 
 const LOADING_LINES = [
 	'Tuning pop frequency',
@@ -37,6 +42,7 @@ export class LoadingLayer extends Layer {
 
 	private spinTimer = 0
 	private lineTimer = 0
+	private snowTimer = 0
 
 
 	// MARK: constructor
@@ -103,6 +109,34 @@ export class LoadingLayer extends Layer {
 				this.hide()
 			},
 		)
+
+		this.startWelcomeSnow()
+	}
+
+
+	// MARK: startWelcomeSnow
+	/**
+	 * Starts the kit's ambient snowfall as this screen appears, and keeps
+	 * emitting for `SNOW_SECONDS`. A spawn before the host knows the platform
+	 * is ignored, so this waits until that resolves.
+	 */
+	private startWelcomeSnow(): void {
+		const tryStart = () => {
+			if (particleHostLayer.isEnabled()) {
+				timers.clearInterval(this.snowTimer)
+				this.snowTimer = 0
+				UiParticles.snow({ duration: SNOW_SECONDS })
+				return
+			}
+
+			if (getPlatform() !== null) {
+				timers.clearInterval(this.snowTimer)
+				this.snowTimer = 0
+			}
+		}
+
+		this.snowTimer = timers.setInterval(tryStart, SNOW_POLL_MS)
+		tryStart()
 	}
 
 
@@ -144,7 +178,7 @@ export class LoadingLayer extends Layer {
 				>
 					<H1
 						key         = "loading-title"
-						value       = "OPOP"
+						value       = "oPop!"
 						fontSize    = {TITLE_SIZE}
 						fontColor   = {theme.colors.light}
 						textAlign   = "middle-center"
