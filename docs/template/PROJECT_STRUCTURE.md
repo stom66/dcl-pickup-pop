@@ -253,10 +253,10 @@ The game for this scene. Rules and tuning live in
   launch bonuses. While a player has only red and a full backpack,
   [`guideArrows.ts`](../../src/client/bubbles/guideArrows.ts) draws a trail of Font Awesome
   chevrons on the floor to the red tank (the Kaiju scene's guidance trail) and the
-  banner tells them to bank. Otherwise, once the backpack can hold an ability's price
-  (Auto pulse 800, Zoop 3,200) and the player does not own it, the banner announces it
-  once a session and the trail leads to its shop computer, through the shop door
-  (`SHOP_DOOR`) when the player is in the hall.
+  banner tells them to bank. Otherwise, once the ability stall is open, the backpack
+  can hold an ability's price (Auto pulse 800, Zoop 3,200) and the player does not own
+  it, the banner announces it once a session and the trail leads to its shop computer,
+  through the shop door (`SHOP_DOOR`) when the player is in the hall.
 - Tank exchange (`ExchangeSettings` in `tanks.ts`,
   [`tankExchange.ts`](../../src/client/bubbles/tankExchange.ts)): a screen on the
   shop's west wall, north of the door from the hall, shows the local player's full tanks per colour
@@ -357,6 +357,13 @@ The game for this scene. Rules and tuning live in
   and a heading over each wall ([`shopSigns.ts`](../../src/client/bubbles/shopSigns.ts)).
   [`computerScreen.ts`](../../src/client/bubbles/computerScreen.ts) places
   `computer-screen.gltf` with a recolourable screen plate and a billboard label.
+  On a first run the door opens at level 3 (`isShopOpen`) and each stall stays hidden
+  until its level (`isShopStationOpen` in [`shop.ts`](../../src/shared/shop.ts)):
+  Roombas 6, abilities 10, weather 15, Roomba upgrades 20, tank range 25. The
+  Ascension terminal appears after three purple launches. After the first ascension
+  every stall stays visible. [`shopStations.ts`](../../src/client/bubbles/shopStations.ts)
+  hides locked stalls for the local player and plays a camera shot when one opens.
+  The server refuses a request made at a locked stall.
 - Auto pulse, once bought, fires itself when off cooldown, with room in the pack and a pop in reach.
   Each level-up offers three upgrades (`getOfferedUpgrades`), picked with keys 1-3. The
   first three offers always include Backpack while it can still rank up.

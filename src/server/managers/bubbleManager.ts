@@ -13,7 +13,7 @@ import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
 import { getExtraReindeerSource, getRainFallDuration, getReindeerDropPose } from "src/shared/reindeer"
 import { CHRISTMAS_REINDEER } from "src/shared/settings"
-import { ABILITY_SPOTS, isNearShopSpot, isShopOpen, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
+import { ABILITY_SPOTS, isAscensionTerminalVisible, isNearShopSpot, isShopOpen, isShopStationOpen, ROOMBA_SPEED_SPOT, ShopSettings, ShopStation, TANK_RANGE_SPOT } from "src/shared/shop"
 import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
@@ -735,7 +735,32 @@ export namespace BubbleManager {
 	export function isShopOpenFor(userId: string): boolean {
 		const stats = ComponentStore.getOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return false
-		return isShopOpen(clampUnlocked(stats.unlockedColors), getStatsFor(userId).backpackCapacity, stats.ascensions ?? 0)
+		return isShopOpen(getLevelInfo(ScoreBoard.getScore(userId)).level, stats.ascensions ?? 0)
+	}
+
+
+	// MARK: isShopStationOpenFor
+	/**
+	 * True once `station` is available to a player (`isShopStationOpen`).
+	 */
+	export function isShopStationOpenFor(
+		userId : string,
+		station: ShopStation
+	): boolean {
+		const stats = ComponentStore.getOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return false
+		return isShopStationOpen(station, getLevelInfo(ScoreBoard.getScore(userId)).level, stats.ascensions ?? 0)
+	}
+
+
+	// MARK: isAscensionTerminalVisibleFor
+	/**
+	 * True once the Ascension terminal is in the shop for a player.
+	 */
+	export function isAscensionTerminalVisibleFor(userId: string): boolean {
+		const stats = ComponentStore.getOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return false
+		return isAscensionTerminalVisible(stats.ascensions ?? 0, stats.launchesByColor ?? [])
 	}
 
 

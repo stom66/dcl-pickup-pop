@@ -25,6 +25,7 @@ import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Roombas } from 'src/client/bubbles/roombas'
 import { ShopDoor } from 'src/client/bubbles/shopDoor'
 import { ShopSigns } from 'src/client/bubbles/shopSigns'
+import { ShopStations } from 'src/client/bubbles/shopStations'
 import { ShopZones } from 'src/client/bubbles/shopZones'
 import { TankExchange } from 'src/client/bubbles/tankExchange'
 import { TankRangeShop } from 'src/client/bubbles/tankRangeShop'
@@ -141,6 +142,7 @@ export async function initClient() {
 		AscensionTerminal.init()
 		AscensionBadges.init()
 		ShopDoor.init()
+		ShopStations.init()
 		GuideArrows.init()
 		AchievementWall.init()
 		LeaderboardWall.init()

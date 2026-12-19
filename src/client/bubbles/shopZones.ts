@@ -1,12 +1,15 @@
-import { engine, Font, Material, MaterialTransparencyMode, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
+import { engine, Entity, Font, Material, MaterialTransparencyMode, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
 import { AscensionSettings as AS } from 'src/shared/ascension'
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 
+import { setShopEntitiesVisible } from 'src/client/bubbles/computerScreen'
+
 
 type ShopZone = {
+	id   : string
 	text : string
 	/** Centre and size on the floor, in scene metres. */
 	x    : number
@@ -45,10 +48,10 @@ const ASCENSION_ZONE_Z     = AS.TERMINAL_Z + Math.cos(ascensionFacing) * ASCENSI
  * the east end; weather is on the south wall.
  */
 const ZONES: ShopZone[] = [
-	{ text: 'ABILITIES  &  UPGRADES', x: 175,              z: 82.4,             sizeX: 15.6,                sizeZ: 4.6,                 yaw: 0,   color: Color4.fromHexString('#7fe7ffff') },
-	{ text: 'ASCENSION',              x: ASCENSION_ZONE_X, z: ASCENSION_ZONE_Z, sizeX: ASCENSION_ZONE_SIZE, sizeZ: ASCENSION_ZONE_SIZE, yaw: 45,  spin: 45, color: Color4.fromHexString('#ffd257ff') },
-	{ text: 'ROOMBAS',                x: 181.6,            z: 62.2,             sizeX: 4.6,                 sizeZ: 21.2,                yaw: 90,  color: Color4.fromHexString('#7cf27cff') },
-	{ text: 'WEATHER',                x: 171,              z: 45.6,             sizeX: 7.6,                 sizeZ: 4.6,                 yaw: 180, color: Color4.fromHexString('#9fa8ffff') },
+	{ id: 'abilities', text: 'ABILITIES  &  UPGRADES', x: 175,              z: 82.4,             sizeX: 15.6,                sizeZ: 4.6,                 yaw: 0,   color: Color4.fromHexString('#7fe7ffff') },
+	{ id: 'ascension', text: 'ASCENSION',              x: ASCENSION_ZONE_X, z: ASCENSION_ZONE_Z, sizeX: ASCENSION_ZONE_SIZE, sizeZ: ASCENSION_ZONE_SIZE, yaw: 45,  spin: 45, color: Color4.fromHexString('#ffd257ff') },
+	{ id: 'roombas',   text: 'ROOMBAS',                x: 181.6,            z: 62.2,             sizeX: 4.6,                 sizeZ: 21.2,                yaw: 90,  color: Color4.fromHexString('#7cf27cff') },
+	{ id: 'weather',   text: 'WEATHER',                x: 171,              z: 45.6,             sizeX: 7.6,                 sizeZ: 4.6,                 yaw: 180, color: Color4.fromHexString('#9fa8ffff') },
 ]
 
 
@@ -59,7 +62,9 @@ const ZONES: ShopZone[] = [
  */
 export namespace ShopZones {
 
-	let didInit = false
+	const zones  = new Map<string, Entity[]>()
+	const shown  = new Map<string, boolean>()
+	let didInit  = false
 
 
 	// MARK: init
@@ -70,12 +75,32 @@ export namespace ShopZones {
 		if (didInit) return
 		didInit = true
 
-		for (const zone of ZONES) createZone(zone)
+		for (const zone of ZONES) {
+			zones.set(zone.id, createZone(zone))
+			shown.set(zone.id, true)
+			setVisible(zone.id, false)
+		}
+	}
+
+
+	// MARK: setVisible
+	/**
+	 * Shows or hides one floor marking for the local player.
+	 */
+	export function setVisible(
+		id     : string,
+		visible: boolean
+	): void {
+		const entities = zones.get(id)
+		if (entities === undefined || shown.get(id) === visible) return
+		shown.set(id, visible)
+		setShopEntitiesVisible(entities, visible)
 	}
 
 
 	// MARK: createZone
-	function createZone(zone: ShopZone): void {
+	function createZone(zone: ShopZone): Entity[] {
+		const entities: Entity[] = []
 		const y    = BS.FLOOR_Y + FLOOR_LIFT
 		const glow = Color3.create(zone.color.r, zone.color.g, zone.color.b)
 		const root = engine.addEntity()
@@ -83,6 +108,7 @@ export namespace ShopZones {
 			position: Vector3.create(zone.x, y, zone.z),
 			rotation: Quaternion.fromEulerDegrees(0, zone.spin ?? 0, 0),
 		})
+		entities.push(root)
 
 		const fill = engine.addEntity()
 		Transform.create(fill, {
@@ -100,6 +126,7 @@ export namespace ShopZones {
 			metallic         : 0,
 			castShadows      : false,
 		})
+		entities.push(fill)
 
 		// Four glowing strips around the edge
 		const halfX = zone.sizeX / 2
@@ -126,6 +153,7 @@ export namespace ShopZones {
 				metallic         : 0,
 				castShadows      : false,
 			})
+			entities.push(strip)
 		}
 
 		// The name lies on the floor at the edge nearest the room's middle,
@@ -147,5 +175,7 @@ export namespace ShopZones {
 			font        : Font.F_SANS_SERIF,
 			fontSrc     : DYNAPUFF_FONT,
 		})
+		entities.push(label)
+		return entities
 	}
 }

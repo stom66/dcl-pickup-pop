@@ -1,9 +1,11 @@
-import { engine, Font, Material, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
+import { engine, Entity, Font, Material, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
-import { SHOP_SIGNS, ShopSign } from 'src/shared/shop'
+import { SHOP_SIGNS, SHOP_SIGN_IDS, ShopSign } from 'src/shared/shop'
+
+import { setShopEntitiesVisible } from 'src/client/bubbles/computerScreen'
 
 
 // MARK: Vars
@@ -22,7 +24,9 @@ const TEXT_COLOR   = Color4.create(1, 1, 1, 1)
  */
 export namespace ShopSigns {
 
-	let didInit = false
+	const signs  = new Map<string, Entity[]>()
+	const shown  = new Map<string, boolean>()
+	let didInit  = false
 
 
 	// MARK: init
@@ -33,15 +37,41 @@ export namespace ShopSigns {
 		if (didInit) return
 		didInit = true
 
-		for (const sign of SHOP_SIGNS) createSign(sign)
+		SHOP_SIGNS.forEach((sign, index) => {
+			const id = SHOP_SIGN_IDS[index] ?? sign.text
+			signs.set(id, createSign(sign))
+			shown.set(id, true)
+		})
+		setVisible('abilities', false)
+		setVisible('tankRange', false)
+		setVisible('roombas', false)
+		setVisible('roombaUpgrades', false)
+		setVisible('weather', false)
+	}
+
+
+	// MARK: setVisible
+	/**
+	 * Shows or hides one heading for the local player. The hall door sign
+	 * stays visible.
+	 */
+	export function setVisible(
+		id     : string,
+		visible: boolean
+	): void {
+		const entities = signs.get(id)
+		if (entities === undefined || shown.get(id) === visible) return
+		shown.set(id, visible)
+		setShopEntitiesVisible(entities, visible)
 	}
 
 
 	// MARK: createSign
 	/**
 	 * One sign: outlined white text on a dark board, flat against its wall.
+	 * Returns the root, board and text so the heading can be hidden.
 	 */
-	export function createSign(sign: ShopSign): void {
+	export function createSign(sign: ShopSign): Entity[] {
 		const root = engine.addEntity()
 		Transform.create(root, {
 			position: Vector3.create(sign.x, BS.FLOOR_Y + sign.y, sign.z),
@@ -75,5 +105,13 @@ export namespace ShopSigns {
 			font        : Font.F_SANS_SERIF,
 			fontSrc     : DYNAPUFF_FONT,
 		})
+
+		const entities = [root, board, text]
+		if (sign.text === 'ASCENSION') {
+			signs.set('ascension', entities)
+			shown.set('ascension', true)
+			setVisible('ascension', false)
+		}
+		return entities
 	}
 }

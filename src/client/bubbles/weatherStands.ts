@@ -12,7 +12,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { activeExtraUntil, getExtraCloudCost, StandId, WeatherSettings as WS, WEATHER_STANDS } from 'src/shared/weather'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
-import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { createShopComputer, setComputerScreenColor, setShopComputerVisible, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
@@ -45,6 +45,7 @@ const COLORS: Record<StandId, Color4> = {
 export namespace WeatherStands {
 
 	const views: StandView[] = []
+	let visible   = true
 	let didInit   = false
 	let seenBurst = 0
 	let seenStorm = 0
@@ -59,7 +60,19 @@ export namespace WeatherStands {
 		didInit = true
 
 		for (const id of WEATHER_STANDS) views.push(createStand(id))
+		setVisible(false)
 		engine.addSystem(update, undefined, 'WeatherStands.update')
+	}
+
+
+	// MARK: setVisible
+	/**
+	 * Shows or hides both weather computers for the local player.
+	 */
+	export function setVisible(shown: boolean): void {
+		if (visible === shown) return
+		visible = shown
+		for (const view of views) setShopComputerVisible(view.computer, shown)
 	}
 
 
@@ -67,6 +80,7 @@ export namespace WeatherStands {
 	function update(): void {
 		announceBurst()
 		announceStorm()
+		if (!visible) return
 		for (const view of views) {
 			const text = labelFor(view.id)
 			if (text === view.shown) continue

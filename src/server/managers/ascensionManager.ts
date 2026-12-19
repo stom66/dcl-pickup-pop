@@ -60,6 +60,10 @@ export namespace AscensionManager {
 
 		const stats = ComponentStore.getOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return
+		if (!BubbleManager.isAscensionTerminalVisibleFor(userId)) {
+			console.log('AscensionManager: ascend: rejected, terminal hidden', userId)
+			return
+		}
 		if (!isAscensionUnlocked(stats.launchesByColor ?? [])) {
 			console.log('AscensionManager: ascend: rejected, terminal locked', userId)
 			return
@@ -165,6 +169,10 @@ export namespace AscensionManager {
 		}
 		if (!PlayerProgressManager.isReady(userId)) return
 		if (!isAtTerminal(userId, 'choosePerk')) return
+		if (!BubbleManager.isAscensionTerminalVisibleFor(userId)) {
+			console.log('AscensionManager: choosePerk: rejected, terminal hidden', userId)
+			return
+		}
 
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return

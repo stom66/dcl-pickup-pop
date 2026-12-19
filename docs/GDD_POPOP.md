@@ -6,7 +6,7 @@
 
 - A cosy, multiplayer collect-and-upgrade game set inside a giant sci-fi factory in Decentraland.
 - Coloured clouds drift through the hall raining "pops". Players vacuum them up, bank them in giant colour tanks, and launch full tanks up through the roof.
-- Every launch earns XP; levels buy upgrades; pops buy abilities, Roombas and weather from the shop. Launching enough tanks of a colour unlocks the next colour of rain.
+- Every launch earns XP; levels buy upgrades and, on a first run, open shop stalls; pops buy abilities, Roombas and weather from the shop. Launching enough tanks of a colour unlocks the next colour of rain.
 - Six colours to unlock: red, orange, yellow, green, blue and purple.
 - **Genre:** An incremental game with minor idle elements: it can support a degree of idle play. Every system makes numbers grow, and Auto pulse and Roombas collect for the player while they stand back.
 - **Ascension:** the end of the full loop. After launching three purple tanks, a player can reset their progress for a permanent perk (section 4.12).
@@ -18,7 +18,7 @@
 - **Bank** - Walk onto the pad of the matching colour's tank. Your pops fly into its glass column.
 - **Launch** - Filling a tank (500 pops for red, doubling each colour) launches it: the column drains up its pipe and out through the roof, for 400 bonus XP.
 - **Level up** - Each level gives one upgrade point; pick one of three offered upgrades (reach, speed, backpack, and pulse upgrades once you own Auto pulse).
-- **Spend** - Spend backpack pops in the shop on abilities, Roombas, Roomba speed, tank range and weather.
+- **Spend** - Once a stall is open, spend backpack pops in the shop on abilities, Roombas, Roomba speed, tank range and weather.
 - **Unlock** - Launch three tanks of your newest colour to unlock the next. A new cloud of that colour drops out of the ceiling vent in a short camera shot.
 
 ---
@@ -101,24 +101,25 @@
 
 - The side room through the door at the east end of the hall, under a SHOP & UPGRADES sign. Most things for sale are a small computer against a wall, with a glowing screen and a heading above it:
   - **ABILITIES and UPGRADES** (left wall): Auto pulse, Zoop and Tank range. The Ascension terminal sits in the northeast corner, turned 45 degrees so it faces into the room (section 4.12).
-  - **ROOMBAS** (far end): a counter across the room with a podium per colour behind it, and the Roomba upgrade computer just north of the counter. On each podium a display Roomba hovers, bobbing and slowly turning, over a glowing ring, with sparks rising in a shallow cone. Players buy (E) or sell (F) by clicking the display over the counter. A colour not yet unlocked shows its Roomba see-through, with a padlock floating in front. The upgrade computer sells six speed ranks, then lights as the seventh (1,600 pops, once): every one of the player's Roombas gets a band round its base glowing in its pop colour (emissive only, no light sources).
+  - **ROOMBAS** (far end): a counter across the room with a podium per colour behind it, and the Roomba upgrade computer just north of the counter. On each podium a display Roomba hovers, bobbing and slowly turning, over a glowing ring, with sparks rising in a shallow cone. Players buy (E) or sell (F) by clicking the display over the counter. Only colours the player has unlocked are shown. The upgrade computer sells six speed ranks, then lights as the seventh (1,600 pops, once): every one of the player's Roombas gets a band round its base glowing in its pop colour (emissive only, no light sources).
   - **WEATHER** (right wall): Boost and Extra cloud.
   - **LEADERBOARDS and ACHIEVEMENTS** (west wall, facing the main hall).
-- Each wall's zone is marked on the floor: a softly lit, outlined area with its name (ABILITIES & UPGRADES, ASCENSION, ROOMBAS, WEATHER).
-- When the shop opens for a player, the camera watches the doors slide open ("THE SHOP IS OPEN!"), then flies in through the doorway to the Roomba counter ("YOU CAN NOW BUY A ROOMBA!").
-- Unlocks (a colour, the shop, Roomba lights, Ascension) play a fanfare. A chosen level-up card rises to the middle of the screen, holds for a second, pulses once and bursts into confetti with a sparkle sound, then flies off the top.
+- Each wall's zone is marked on the floor: a softly lit, outlined area with its name (ABILITIES & UPGRADES, ASCENSION, ROOMBAS, WEATHER). A hidden stall also hides its heading and floor zone.
+- On a first run the shop door stays shut until level 3. Inside, only the leaderboards and achievements show. Later levels open the stalls: Roombas at 6, abilities at 10, weather at 15, Roomba upgrades at 20, tank range at 25. The Ascension terminal appears after three purple launches. After the first ascension the door and every stall stay open.
+- When the shop opens for a player, the camera watches the doors slide open ("THE SHOP IS OPEN!"), then flies in through the doorway to the leaderboards and achievements. Each later stall unlock plays a short camera shot of that stall with a "NEW SHOP UNLOCKED!" banner.
+- Unlocks (a colour, the shop, a shop stall, Roomba lights, Ascension) play a fanfare. A chosen level-up card rises to the middle of the screen, holds for a second, pulses once and bursts into confetti with a sparkle sound, then flies off the top.
 - All prices are paid in pops from the backpack, so bigger purchases also need Backpack ranks.
 
 ### 4.8 Abilities
 
 - **Auto pulse** (800 pops, once): fires by itself when off cooldown, the pack has room and a pop is in range. An expanding ring pulls in every pop inside the pulse radius (6 m, 8 s cooldown at first).
 - **Zoop** (3,200 pops, once): hold F to aim a blast circle on the ground (up to 30 m away), left click to fire a shell. The shell lands in 0.6 s, with a launch sound, a dust trail behind it, and a dust ring and impact sound where it hits. On landing, every pop inside the player's current pickup radius flies back to them, up to the pack's free space. 20 s cooldown, reduced by 3 s per rank at the Zoop computer (5 ranks, 100 pops doubling).
-- Floor arrows and a banner announce each ability the first time the player's pack can afford it, and lead them to its computer until they buy it.
+- Floor arrows and a banner announce each ability the first time the ability stall is open and the player's pack can afford it, and lead them to its computer until they buy it.
 
 ### 4.9 Roombas
 
 - Each Roomba has a colour and only collects pops of that colour, sending them to its owner's backpack while there is room. With a full pack it wanders.
-- Bought at that colour's computer once the colour is unlocked. The first costs 100 pops, and each one after doubles, whatever its colour, up to six in total.
+- Bought at that colour's display once the Roomba counter and that colour are unlocked. The first costs 100 pops, and each one after doubles, whatever its colour, up to six in total.
 - Roombas can be sold back at their colour's computer (F) for half the price of the most recent one bought, which lowers the price of the next.
 - Each Roomba shows its owner's face on a billboard above its coloured lid.
 - Another player's Roomba can be kicked. Walk up and left-click (a wide invisible target): it is punted 16 m along the way you are looking, arcing about 2.5 m up, with a dust ring at the kick and the landing (facing you, held up off the floor), a few dust clouds left in the air, an exclamation mark, and a random droid bark. Your own Roombas cannot be kicked. Everyone sees the same punt once the server agrees you were close enough.
@@ -139,7 +140,7 @@
 
 ### 4.12 Ascension *(built, V0)*
 
-- **Unlock:** the **Ascension terminal** is a computer in the shop. Until the player has launched three purple tanks in the current run it reads *unavailable until ascension unlocked*. The launch that unlocks it plays a camera shot of the terminal with an *Ascension unlocked* banner.
+- **Unlock:** the **Ascension terminal** is a computer in the shop. On a first run it stays hidden until the player has launched three purple tanks; that launch plays a camera shot of the terminal with an *Ascension unlocked* banner. After the first ascension the terminal stays in the room and reads *unavailable until ascension unlocked* until the current run has launched three purple tanks.
 - **Ascend:** at the terminal, the player can ascend (a second click confirms). Ascending reverts them to a new user: XP, levels, upgrades, backpack, tank fill, tanks held, colours, abilities, shop ranks, Roombas and pipes all reset. It keeps their perks, ascension count and all-time stats (pops by colour, tanks launched), and gives one perk point. Every further ascension needs three more purple launches.
 - **Spend:** the terminal opens the **ascension panel**: the count, the Ascend button, and the tree as connected icons. A perk can only be taken once a perk it connects from is owned. A player with a point to spend can open the panel while the terminal is locked, so the point from an ascension is spent straight after it.
 - **Badge:** each player's name tag gets a badge over their head, a star with the number of times they have ascended.

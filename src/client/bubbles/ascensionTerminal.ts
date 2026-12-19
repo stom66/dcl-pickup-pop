@@ -8,7 +8,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
-import { createShopComputer, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { createShopComputer, setComputerScreenColor, setShopComputerVisible, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ShopSigns } from 'src/client/bubbles/shopSigns'
 import { Tanks } from 'src/client/bubbles/tanks'
@@ -63,6 +63,7 @@ export namespace AscensionTerminal {
 	let panelOpen = false
 	let seenReady : boolean | null = null
 	let statsSeen = 0
+	let visible   = true
 	let didInit   = false
 
 
@@ -76,6 +77,7 @@ export namespace AscensionTerminal {
 
 		computer = createShopComputer({ x: AS.TERMINAL_X, z: AS.TERMINAL_Z, yaw: AS.TERMINAL_YAW }, GOLD)
 		ShopSigns.createSign({ text: 'ASCENSION', x: SIGN_X, y: SIGN_Y, z: SIGN_Z, yaw: SIGN_YAW, width: SIGN_WIDTH })
+		setVisible(false)
 		pointerEventsSystem.onPointerDown(
 			{
 				entity: computer.model,
@@ -89,6 +91,19 @@ export namespace AscensionTerminal {
 			use
 		)
 		engine.addSystem(update, undefined, 'AscensionTerminal.update')
+	}
+
+
+	// MARK: setVisible
+	/**
+	 * Shows or hides the terminal and its heading for the local player.
+	 */
+	export function setVisible(shown: boolean): void {
+		if (computer === null || visible === shown) return
+		visible = shown
+		setShopComputerVisible(computer, shown)
+		ShopSigns.setVisible('ascension', shown)
+		if (!shown) panelOpen = false
 	}
 
 
@@ -147,6 +162,7 @@ export namespace AscensionTerminal {
 
 	// MARK: use
 	function use(): void {
+		if (!visible) return
 		const view = getView()
 		if (!view.unlocked && view.points <= 0) {
 			const name = POP_COLORS[POP_COLORS.length - 1].name.toLowerCase()
@@ -160,7 +176,7 @@ export namespace AscensionTerminal {
 	// MARK: update
 	function update(): void {
 		const view = getView()
-		updateLabel(view)
+		if (visible) updateLabel(view)
 		announceUnlock(view)
 
 		if (!panelOpen) return
@@ -205,6 +221,7 @@ export namespace AscensionTerminal {
 		}
 		if (seenReady) return
 		seenReady = true
+		setVisible(true)
 
 		const facing = AS.TERMINAL_YAW * Math.PI / 180
 		const from   = Vector3.create(

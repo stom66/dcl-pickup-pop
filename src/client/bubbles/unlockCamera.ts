@@ -10,6 +10,14 @@ import { Reindeer } from 'src/client/bubbles/reindeer'
 import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 
 
+type QueuedShot = {
+	from   : Vector3
+	lookAt : Vector3
+	holdMs : number
+	onStart?: () => void
+}
+
+
 // MARK: Vars
 // The shot stands on the south side of the hall, below and in front of the vent
 const CAMERA_POSITION = Vector3.create(PS.VENT_X, BS.FLOOR_Y + 5, PS.VENT_Z - 20)
@@ -33,7 +41,10 @@ export namespace UnlockCamera {
 	let deferredColor : number | null = null
 	let deferTimer    : TimerId | null = null
 	/** True while `playShot` is waiting for the camera to be free. */
+	let shotTarget    : Entity | null = null
+	let shotOrigin    : Vector3 | null = null
 	let shotWaiting   = false
+	const shotQueue   : QueuedShot[] = []
 	let otherCinematic: () => boolean = () => false
 
 
@@ -88,6 +99,7 @@ export namespace UnlockCamera {
 		endTimer = timers.setTimeout(() => {
 			endTimer = null
 			release()
+			flushShotQueue()
 		}, PS.CLOUD_EMERGE_MS + LINGER_MS)
 		console.log('UnlockCamera: play: following the cloud for colour', color)
 	}
@@ -107,14 +119,29 @@ export namespace UnlockCamera {
 		holdMs  : number,
 		onStart?: () => void
 	): void {
-		if (camera !== null || otherCinematic() || deferredColor !== null) {
+		if (camera !== null || otherCinematic() || deferredColor !== null || shotWaiting) {
+			shotQueue.push({ from, lookAt, holdMs, onStart })
 			shotWaiting = true
-			timers.setTimeout(() => playShot(from, lookAt, holdMs, onStart), 500)
+			scheduleShotQueue()
 			return
 		}
+		startShot(from, lookAt, holdMs, onStart)
+	}
+
+
+	// MARK: startShot
+	/** Plays one still shot now. The camera is free. */
+	function startShot(
+		from    : Vector3,
+		lookAt  : Vector3,
+		holdMs  : number,
+		onStart?: () => void
+	): void {
 		shotWaiting = false
 
 		const target = engine.addEntity()
+		shotOrigin = from
+		shotTarget = target
 		Transform.create(target, { position: lookAt })
 		camera = engine.addEntity()
 		Transform.create(camera, { position: from })
@@ -133,9 +160,50 @@ export namespace UnlockCamera {
 		endTimer = timers.setTimeout(() => {
 			endTimer = null
 			release()
-			timers.setTimeout(() => engine.removeEntity(target), 1000)
+			flushShotQueue()
 		}, holdMs)
 		console.log('UnlockCamera: playShot: holding for', holdMs, 'ms')
+	}
+
+
+	// MARK: cancelShot
+	/** Withdraws a still shot by its original camera position object. */
+	export function cancelShot(from: Vector3): void {
+		const index = shotQueue.findIndex(shot => shot.from === from)
+		if (index >= 0) shotQueue.splice(index, 1)
+		shotWaiting = shotQueue.length > 0
+		if (shotOrigin !== from) return
+		if (endTimer !== null) timers.clearTimeout(endTimer)
+		endTimer = null
+		release()
+	}
+
+
+	// MARK: scheduleShotQueue
+	/** Tries the queued still shots again shortly. */
+	function scheduleShotQueue(): void {
+		timers.setTimeout(flushShotQueue, 500)
+	}
+
+
+	// MARK: flushShotQueue
+	/** Starts the next queued still shot when the camera is free. */
+	function flushShotQueue(): void {
+		if (shotQueue.length === 0) {
+			shotWaiting = false
+			return
+		}
+		if (camera !== null || otherCinematic() || deferredColor !== null) {
+			shotWaiting = true
+			scheduleShotQueue()
+			return
+		}
+		const next = shotQueue.shift()
+		if (next === undefined) {
+			shotWaiting = false
+			return
+		}
+		startShot(next.from, next.lookAt, next.holdMs, next.onStart)
 	}
 
 
@@ -176,7 +244,11 @@ export namespace UnlockCamera {
 		if (main) main.virtualCameraEntity = undefined
 		InputModifier.deleteFrom(engine.PlayerEntity)
 
-		const old = camera
+		const target = shotTarget
+		const old    = camera
+		shotOrigin = null
+		shotTarget = null
+		if (target !== null) timers.setTimeout(() => engine.removeEntity(target), 1000)
 		camera    = null
 		if (old !== null) timers.setTimeout(() => engine.removeEntity(old), 1000)
 	}

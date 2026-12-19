@@ -4,6 +4,7 @@ import { isAdmin } from 'src/shared/data/admins'
 import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { IS_DEV } from 'src/shared/settings'
+import type { ShopStation } from 'src/shared/shop'
 import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 import { GameStateManager } from 'src/server/gameStates/gameStateManager'
@@ -37,6 +38,22 @@ export namespace serverHandler {
 	): boolean {
 		if (BubbleManager.isShopOpenFor(userId)) return false
 		console.log(`serverHandler: ${label}: rejected, the shop is closed`, userId)
+		return true
+	}
+
+
+	// MARK: isStationClosed
+	/**
+	 * True, with a log line, when `station` is still locked for a player.
+	 * Shop requests made at that stall check this after the door.
+	 */
+	function isStationClosed(
+		userId : string,
+		station: ShopStation,
+		label  : string
+	): boolean {
+		if (BubbleManager.isShopStationOpenFor(userId, station)) return false
+		console.log(`serverHandler: ${label}: rejected, the ${station} stall is locked`, userId)
 		return true
 	}
 
@@ -247,6 +264,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestRoombasBuy')) return
+		if (isStationClosed(userId, 'roombas', 'handleRequestRoombasBuy')) return
 		RoombaManager.buy(userId, data?.color)
 	}
 
@@ -285,6 +303,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestRoombasSell')) return
+		if (isStationClosed(userId, 'roombas', 'handleRequestRoombasSell')) return
 		RoombaManager.sell(userId, data?.color)
 	}
 
@@ -320,6 +339,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestTanksRangeUpgrade')) return
+		if (isStationClosed(userId, 'tankRange', 'handleRequestTanksRangeUpgrade')) return
 		BubbleManager.upgradeDepositRange(userId)
 	}
 
@@ -339,6 +359,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestAbilitiesBuy')) return
+		if (isStationClosed(userId, 'abilities', 'handleRequestAbilitiesBuy')) return
 		BubbleManager.buyAbility(userId, data?.ability)
 	}
 
@@ -355,6 +376,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestRoombasUpgrade')) return
+		if (isStationClosed(userId, 'roombaUpgrades', 'handleRequestRoombasUpgrade')) return
 		BubbleManager.upgradeRoombaSpeed(userId)
 	}
 
@@ -371,6 +393,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestRoombasLights')) return
+		if (isStationClosed(userId, 'roombaUpgrades', 'handleRequestRoombasLights')) return
 		BubbleManager.buyRoombaLights(userId)
 	}
 
@@ -387,6 +410,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestMortarUpgrade')) return
+		if (isStationClosed(userId, 'abilities', 'handleRequestMortarUpgrade')) return
 		BubbleManager.upgradeMortar(userId)
 	}
 
@@ -403,6 +427,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestWeatherBoost')) return
+		if (isStationClosed(userId, 'weather', 'handleRequestWeatherBoost')) return
 		WeatherManager.boost(userId)
 	}
 
@@ -418,6 +443,7 @@ export namespace serverHandler {
 			return
 		}
 		if (isShopClosed(userId, 'handleRequestWeatherCloud')) return
+		if (isStationClosed(userId, 'weather', 'handleRequestWeatherCloud')) return
 		WeatherManager.summonCloud(userId)
 	}
 

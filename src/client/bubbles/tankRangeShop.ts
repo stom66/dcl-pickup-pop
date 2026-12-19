@@ -8,7 +8,7 @@ import { canUpgrade, getDepositRangeCost, getUpgrade, getUpgradedStats, UpgradeI
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
-import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, setShopComputerVisible, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
@@ -29,6 +29,7 @@ export namespace TankRangeShop {
 
 	let computer: ShopComputer | null = null
 	let shown   = ''
+	let visible = true
 	let didInit = false
 
 
@@ -42,14 +43,26 @@ export namespace TankRangeShop {
 
 		computer = createShopComputer(TANK_RANGE_SPOT, SCREEN_COLOR)
 		setComputerScreenColor(computer, SCREEN_COLOR, SCREEN_GLOW)
+		setVisible(false)
 		engine.addSystem(update, undefined, 'TankRangeShop.update')
+	}
+
+
+	// MARK: setVisible
+	/**
+	 * Shows or hides the tank-range computer for the local player.
+	 */
+	export function setVisible(shown: boolean): void {
+		if (computer === null || visible === shown) return
+		visible = shown
+		setShopComputerVisible(computer, shown)
 	}
 
 
 	// MARK: update
 	/** Shows the local player's next rank and price. Writes only on change. */
 	function update(): void {
-		if (computer === null) return
+		if (computer === null || !visible) return
 
 		const text = labelText()
 		if (text === shown) return

@@ -1,4 +1,4 @@
-import { AbilitySettings } from 'src/shared/gadgets'
+import { isAscensionUnlocked } from 'src/shared/ascension'
 import type { AbilityId } from 'src/shared/gadgets'
 import type { StandId } from 'src/shared/weather'
 
@@ -36,10 +36,26 @@ export type ShopSign = {
 
 export const ShopSettings = {
 	/** Metres from a computer within which a click works. */
-	RANGE    : 4,
+	RANGE               : 4,
 	/** Extra metres the server allows for latency. */
-	TOLERANCE: 3,
+	TOLERANCE           : 3,
+	/** Level that opens the shop door on a first run. */
+	OPEN_LEVEL          : 3,
+	/** Level that shows the Roomba counter on a first run. */
+	ROOMBA_LEVEL        : 6,
+	/** Level that shows the ability computers on a first run. */
+	ABILITY_LEVEL       : 10,
+	/** Level that shows the weather computers on a first run. */
+	WEATHER_LEVEL       : 15,
+	/** Level that shows the Roomba upgrade computer on a first run. */
+	ROOMBA_UPGRADE_LEVEL: 20,
+	/** Level that shows the tank-range computer on a first run. */
+	TANK_RANGE_LEVEL    : 25,
 } as const
+
+
+/** A shop stall that can stay hidden until its first-run unlock. */
+export type ShopStation = 'roombas' | 'abilities' | 'weather' | 'roombaUpgrades' | 'tankRange'
 
 
 /** The doorway from the hall into the shop, in the hall's east wall, on the ground. */
@@ -145,6 +161,10 @@ export const SHOP_SIGNS: ShopSign[] = [
 ]
 
 
+/** Station heading ids, matching `SHOP_SIGNS` after the hall door sign. */
+export const SHOP_SIGN_IDS = ['door', 'abilities', 'tankRange', 'roombas', 'roombaUpgrades', 'weather'] as const
+
+
 // MARK: getRoombaSpot
 /**
  * The podium behind the Roomba counter that sells Roombas of a colour.
@@ -197,18 +217,49 @@ export function getShopSpotFront(
 
 // MARK: isShopOpen
 /**
- * True once the shop is open to a player: their backpack can hold the
- * first ability's price, or they have unlocked a second colour, or they
- * have ascended. Once open it stays open: backpack and colours only grow
- * within a run, and ascending (which needs the shop) keeps it open after
- * the reset.
+ * True once the shop is open to a player: they have reached
+ * `ShopSettings.OPEN_LEVEL`, or they have ascended. Once open it stays
+ * open through later runs, because ascending keeps the count above zero.
  */
 export function isShopOpen(
-	unlockedColors  : number,
-	backpackCapacity: number,
-	ascensions      : number
+	level     : number,
+	ascensions: number
 ): boolean {
-	return ascensions > 0 || unlockedColors >= 2 || backpackCapacity >= AbilitySettings.PULSE_COST
+	return ascensions > 0 || level >= ShopSettings.OPEN_LEVEL
+}
+
+
+// MARK: isShopStationOpen
+/**
+ * True when a shop stall is available. After the first ascension every
+ * stall stays open. On a first run the stall waits for its level.
+ */
+export function isShopStationOpen(
+	station   : ShopStation,
+	level     : number,
+	ascensions: number
+): boolean {
+	if (ascensions > 0) return true
+	if (!isShopOpen(level, ascensions)) return false
+	if (station === 'roombas')        return level >= ShopSettings.ROOMBA_LEVEL
+	if (station === 'abilities')      return level >= ShopSettings.ABILITY_LEVEL
+	if (station === 'weather')        return level >= ShopSettings.WEATHER_LEVEL
+	if (station === 'roombaUpgrades') return level >= ShopSettings.ROOMBA_UPGRADE_LEVEL
+	return level >= ShopSettings.TANK_RANGE_LEVEL
+}
+
+
+// MARK: isAscensionTerminalVisible
+/**
+ * True when the Ascension terminal is in the shop. After the first
+ * ascension it stays, even while the current run is still locked. On a
+ * first run it appears once that run has launched enough purple tanks.
+ */
+export function isAscensionTerminalVisible(
+	ascensions     : number,
+	launchesByColor: readonly number[]
+): boolean {
+	return ascensions > 0 || isAscensionUnlocked(launchesByColor)
 }
 
 

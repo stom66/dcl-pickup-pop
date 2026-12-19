@@ -17,7 +17,7 @@ import { isSameUserId } from 'src/shared/utils/userId'
 import { userProfileCache } from 'src/shared/utils/userProfileCache'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
-import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, setShopComputerVisible, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { DustSprites } from 'src/client/bubbles/dustSprites'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { CounterDisplay, RoombaCounter } from 'src/client/bubbles/roombaCounter'
@@ -192,6 +192,8 @@ export namespace Roombas {
 	const shops        : ShopView[] = []
 	let latest         : RoombaState[] = []
 	let speedShop      : SpeedShopView | null = null
+	let counterShown   = true
+	let upgradesShown  = true
 	let didInit        = false
 
 
@@ -207,10 +209,43 @@ export namespace Roombas {
 		for (let color = 0; color < POP_COLORS.length; color++) shops.push(createShop(color))
 		speedShop = { computer: createShopComputer(ROOMBA_SPEED_SPOT, SPEED_COLOR), shown: '' }
 		setComputerScreenColor(speedShop.computer, SPEED_COLOR, 1.2)
+		setCounterVisible(false)
+		setUpgradeVisible(false)
 		ComponentStore.onChange(SharedRoombas, (data) => {
 			latest = (data?.roombas ?? []).map((roomba) => ({ ...roomba }))
 		})
 		engine.addSystem(update, undefined, 'Roombas.update')
+	}
+
+
+	// MARK: setCounterVisible
+	/**
+	 * Shows or hides the Roomba counter for the local player.
+	 */
+	export function setCounterVisible(shown: boolean): void {
+		if (counterShown === shown) return
+		counterShown = shown
+		RoombaCounter.setVisible(shown)
+		if (!shown) {
+			for (const shop of shops) {
+				shop.labelText = ''
+				shop.hoverText = ''
+				shop.sellText  = ''
+			}
+			return
+		}
+		updateShops()
+	}
+
+
+	// MARK: setUpgradeVisible
+	/**
+	 * Shows or hides the Roomba upgrade computer for the local player.
+	 */
+	export function setUpgradeVisible(shown: boolean): void {
+		if (speedShop === null || upgradesShown === shown) return
+		upgradesShown = shown
+		setShopComputerVisible(speedShop.computer, shown)
 	}
 
 
@@ -266,8 +301,8 @@ export namespace Roombas {
 
 	// MARK: update
 	function update(): void {
-		updateShops()
-		updateSpeedShop()
+		if (counterShown) updateShops()
+		if (upgradesShown) updateSpeedShop()
 
 		const seen = new Set<number>()
 		const now  = Date.now()
@@ -932,27 +967,28 @@ export namespace Roombas {
 			const name       = POP_COLORS[color].name.toUpperCase()
 			const lower      = POP_COLORS[color].name.toLowerCase()
 			const locked     = color >= unlocked
+			RoombaCounter.setDisplayVisible(color, !locked)
+			if (locked) {
+				shop.labelText = ''
+				shop.hoverText = ''
+				return
+			}
 			const colorOwned = getOwnedOfColor(color)
-			const canSell    = !locked && colorOwned > 0
+			const canSell    = colorOwned > 0
 			const sell       = canSell ? '\nPress F to sell' : ''
 			const title      = `${name} ROOMBA`
 			const ownedLine  = `${formatNumber(colorOwned)} owned`
-			const text       = locked
-				? `${name} ROOMBA\nLOCKED`
-				: soldOut
-					? `${ownedLine}\n${title}${sell}`
-					: `${ownedLine}\n${title}\n${formatNumber(cost)} pops${sell}`
+			const text       = soldOut
+				? `${ownedLine}\n${title}${sell}`
+				: `${ownedLine}\n${title}\n${formatNumber(cost)} pops${sell}`
 			if (text === shop.labelText) return
 
-			const wasLocked = shop.labelText === '' || shop.labelText.endsWith('LOCKED')
 			shop.labelText = text
 			TextShape.getMutable(shop.display.label).text = text
-			if (wasLocked !== locked || shop.hoverText === '') applyShopLook(shop, color, locked)
+			if (shop.hoverText === '') applyShopLook(shop, color, false)
 
 			const action = soldOut ? 'You own every Roomba' : `Buy a ${lower} Roomba (${formatNumber(cost)} pops)`
-			const hover  = locked
-				? `Unlock ${lower} first`
-				: canSell ? `${action}  ·  Press F to sell a Roomba` : action
+			const hover  = canSell ? `${action}  ·  Press F to sell a Roomba` : action
 			if (hover === shop.hoverText) return
 			shop.hoverText = hover
 			pointerEventsSystem.onPointerDown(
@@ -981,7 +1017,7 @@ export namespace Roombas {
 		color : number,
 		refund: number
 	): void {
-		const has  = getOwnedOfColor(color) > 0
+		const has  = color < BubbleField.getLocalUnlocked() && getOwnedOfColor(color) > 0
 		const text = has ? `Press F to sell a Roomba (+${formatNumber(refund)} pops)` : ''
 		if (text === shop.sellText) return
 		shop.sellText = text
@@ -1004,7 +1040,7 @@ export namespace Roombas {
 
 
 	// MARK: applyShopLook
-	/** Shows a colour's display Roomba for sale, or see-through and padlocked with a grey label while the colour is locked. */
+	/** Shows a colour's display Roomba for sale. */
 	function applyShopLook(
 		shop  : ShopView,
 		color : number,

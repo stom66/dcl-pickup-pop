@@ -10,7 +10,7 @@ import { sumCounts } from 'src/shared/tanks'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
-import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, setShopComputerVisible, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
@@ -46,6 +46,7 @@ const NAMES: Record<AbilityId, string> = {
 export namespace AbilityShop {
 
 	const views: ShopView[] = []
+	let visible = true
 	let didInit = false
 
 
@@ -59,12 +60,25 @@ export namespace AbilityShop {
 
 		views.push(createShop('pulse'))
 		views.push(createShop('mortar'))
+		setVisible(false)
 		engine.addSystem(update, undefined, 'AbilityShop.update')
+	}
+
+
+	// MARK: setVisible
+	/**
+	 * Shows or hides both ability computers for the local player.
+	 */
+	export function setVisible(shown: boolean): void {
+		if (visible === shown) return
+		visible = shown
+		for (const view of views) setShopComputerVisible(view.computer, shown)
 	}
 
 
 	// MARK: update
 	function update(): void {
+		if (!visible) return
 		for (const view of views) {
 			const text = labelFor(view.id)
 			if (text === view.shown) continue

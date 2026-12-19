@@ -9,6 +9,7 @@ import { getTankPosition, TankSettings as TS } from 'src/shared/tanks'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { ShopDoor } from 'src/client/bubbles/shopDoor'
+import { ShopStations } from 'src/client/bubbles/shopStations'
 import { Tanks } from 'src/client/bubbles/tanks'
 
 
@@ -53,9 +54,9 @@ const ABILITY_COLORS    : Record<AbilityId, Color4> = {
  *
  * 1. While they only have red unlocked and their backpack is full, to the
  *    red tank, with a banner telling them to bank there.
- * 2. Otherwise, once the shop is open (`ShopDoor`), their backpack can
- *    hold an ability's price and they do not own it yet, to that
- *    ability's computer in the shop, Auto pulse
+ * 2. Otherwise, once the shop is open (`ShopDoor`) and the ability stall
+ *    is unlocked, their backpack can hold an ability's price and they do
+ *    not own it yet, to that ability's computer in the shop, Auto pulse
  *    first. The banner announces each ability once a session, when it
  *    first becomes affordable.
  *
@@ -161,6 +162,7 @@ export namespace GuideArrows {
 	function isAbilityDue(id: AbilityId): boolean {
 		// Waits for the shop's doors, so the banner follows "THE SHOP IS OPEN!"
 		if (!ShopDoor.isOpen()) return false
+		if (!ShopStations.isStationOpen('abilities')) return false
 		if (BubbleField.localOwns(id)) return false
 		return BubbleField.getLocalStats().backpackCapacity >= getAbilityCost(id)
 	}

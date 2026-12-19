@@ -1,4 +1,4 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, TextShape, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
@@ -22,6 +22,7 @@ export type CounterDisplay = {
 
 type DisplayView = CounterDisplay & {
 	color   : Color4
+	podium  : Entity
 	pivot   : Entity
 	body    : Entity
 	lid     : Entity
@@ -31,6 +32,7 @@ type DisplayView = CounterDisplay & {
 	emitter : Entity
 	phase   : number
 	locked  : boolean | null
+	shown   : boolean | null
 }
 
 
@@ -71,7 +73,10 @@ const FLAT            = Quaternion.fromEulerDegrees(90, 0, 0)
 export namespace RoombaCounter {
 
 	const displays: DisplayView[] = []
+	const counter : Entity[] = []
+	const solids  : Entity[] = []
 	let elapsed   = 0
+	let visible   = true
 	let didInit   = false
 
 
@@ -88,7 +93,9 @@ export namespace RoombaCounter {
 		for (let color = 0; color < POP_COLORS.length; color++) {
 			displays.push(buildDisplay(color))
 			setLocked(color, true)
+			setDisplayVisible(color, false)
 		}
+		setVisible(false)
 		engine.addSystem(update, undefined, 'RoombaCounter.update')
 	}
 
@@ -98,6 +105,48 @@ export namespace RoombaCounter {
 	export function getDisplay(color: number): CounterDisplay {
 		init()
 		return displays[color] ?? displays[0]
+	}
+
+
+	// MARK: setVisible
+	/**
+	 * Shows or hides the whole counter for the local player. Hidden
+	 * counters drop their physics colliders so they cannot be walked into.
+	 */
+	export function setVisible(shown: boolean): void {
+		if (visible === shown) return
+		visible = shown
+		for (const entity of counter) VisibilityComponent.createOrReplace(entity, { visible: shown })
+		for (const entity of solids) MeshCollider.setBox(entity, shown ? ColliderLayer.CL_PHYSICS : ColliderLayer.CL_NONE)
+		if (!shown) {
+			for (let color = 0; color < displays.length; color++) setDisplayVisible(color, false)
+		}
+	}
+
+
+	// MARK: isVisible
+	/** True while the counter is shown for the local player. */
+	export function isVisible(): boolean {
+		return visible
+	}
+
+
+	// MARK: setDisplayVisible
+	/**
+	 * Shows or hides one colour's podium, Roomba and label. A hidden
+	 * display cannot be clicked.
+	 */
+	export function setDisplayVisible(
+		color: number,
+		shown: boolean
+	): void {
+		const view = displays[color]
+		if (view === undefined || view.shown === shown) return
+		view.shown = shown
+		const visibleNow = shown && visible
+		for (const entity of displayEntities(view)) VisibilityComponent.createOrReplace(entity, { visible: visibleNow })
+		MeshCollider.setBox(view.click, visibleNow ? ColliderLayer.CL_POINTER : ColliderLayer.CL_NONE)
+		ParticleSystem.getMutable(view.emitter).active = visibleNow && view.locked !== true
 	}
 
 
@@ -119,7 +168,7 @@ export namespace RoombaCounter {
 		applyBodyMaterial(view.band, view.color, false, locked ? 0.15 : 1.4)
 		applyRingMaterial(view.ring, locked ? Color4.create(0.5, 0.52, 0.55, 1) : view.color, locked ? 0.25 : 2.2)
 		TextShape.getMutable(view.padlock).text = locked ? PADLOCK_GLYPH : ''
-		ParticleSystem.getMutable(view.emitter).active = !locked
+		ParticleSystem.getMutable(view.emitter).active = !locked && view.shown === true && visible
 	}
 
 
@@ -139,8 +188,10 @@ export namespace RoombaCounter {
 	// MARK: update
 	/** Bobs and turns each display Roomba, and bobs the padlocks. */
 	function update(dt: number): void {
+		if (!visible) return
 		elapsed += dt
 		for (const view of displays) {
+			if (view.shown !== true) continue
 			const bob   = Math.sin((elapsed * BOB_HZ + view.phase) * Math.PI * 2) * CS.BOB
 			const pivot = Transform.getMutable(view.pivot)
 			pivot.position = Vector3.create(view.anchor.x, view.anchor.y + bob, view.anchor.z)
@@ -199,6 +250,8 @@ export namespace RoombaCounter {
 		MeshRenderer.setBox(body)
 		MeshCollider.setBox(body, ColliderLayer.CL_PHYSICS)
 		Material.setPbrMaterial(body, { albedoColor: COUNTER_COLOR, metallic: 0.3, roughness: 0.5, castShadows: false })
+		counter.push(body)
+		solids.push(body)
 
 		const top = engine.addEntity()
 		Transform.create(top, {
@@ -207,6 +260,7 @@ export namespace RoombaCounter {
 		})
 		MeshRenderer.setBox(top)
 		Material.setPbrMaterial(top, { albedoColor: TOP_COLOR, metallic: 0.6, roughness: 0.25, castShadows: false })
+		counter.push(top)
 	}
 
 
@@ -230,6 +284,7 @@ export namespace RoombaCounter {
 			emissiveIntensity: 2,
 			castShadows      : false,
 		})
+		counter.push(trim)
 	}
 
 
@@ -340,11 +395,19 @@ export namespace RoombaCounter {
 		const view: DisplayView = {
 			click, label, anchor,
 			color  : accent,
-			pivot, body, lid, ring, band, padlock, emitter,
+			podium, pivot, body, lid, ring, band, padlock, emitter,
 			phase  : color / POP_COLORS.length,
 			locked : null,
+			shown  : null,
 		}
 		return view
+	}
+
+
+	// MARK: displayEntities
+	/** Every entity that belongs to one colour's display. */
+	function displayEntities(view: DisplayView): Entity[] {
+		return [view.podium, view.band, view.ring, view.emitter, view.pivot, view.body, view.lid, view.padlock, view.click, view.label]
 	}
 
 

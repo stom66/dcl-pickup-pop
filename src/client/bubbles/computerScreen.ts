@@ -1,4 +1,4 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, GltfContainer, Material, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, GltfContainer, Material, MeshRenderer, TextShape, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
@@ -132,4 +132,32 @@ export function createShopComputer(
 	Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
 
 	return { ...computer, label }
+}
+
+
+// MARK: setShopEntitiesVisible
+/**
+ * Shows or hides shop entities with `VisibilityComponent`.
+ */
+export function setShopEntitiesVisible(
+	entities: Entity[],
+	visible : boolean
+): void {
+	for (const entity of entities) VisibilityComponent.createOrReplace(entity, { visible })
+}
+
+
+// MARK: setShopComputerVisible
+/**
+ * Shows or hides a shop computer, its screen plate and its label, and
+ * drops its colliders while hidden so it cannot be walked into or clicked.
+ */
+export function setShopComputerVisible(
+	computer: ShopComputer,
+	visible : boolean
+): void {
+	setShopEntitiesVisible([computer.model, computer.screen, computer.label], visible)
+	const gltf = GltfContainer.getMutableOrNull(computer.model)
+	if (gltf === null) return
+	gltf.visibleMeshesCollisionMask = visible ? ColliderLayer.CL_PHYSICS | ColliderLayer.CL_POINTER : ColliderLayer.CL_NONE
 }
