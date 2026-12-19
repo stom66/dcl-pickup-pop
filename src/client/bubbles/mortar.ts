@@ -9,6 +9,7 @@ import { getMortarBlastRadius, getMortarCooldownMs, MortarSettings as MS } from 
 import { timers } from 'src/shared/utils/timers'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { DustSprites } from 'src/client/bubbles/dustSprites'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 
@@ -20,6 +21,8 @@ type Shell = {
 	toX      : number
 	toZ      : number
 	startedAt: number
+	/** When the next trail cloud may appear, in milliseconds. */
+	nextPuff : number
 }
 
 
@@ -42,9 +45,11 @@ const HIDDEN_SCALE  = Vector3.create(0, 0, 0)
 /**
  * The mortar ability. F starts aiming: a blast circle follows the point on
  * the ground the camera looks at, up to `RANGE` from the player. Left click
- * fires; F again cancels. The shell arcs over, and on landing every pop in
- * the blast flies back to the player (`BubbleField.mortarBlast`). The server
- * checks the cooldown (shorter after a stand upgrade), the range and the blast.
+ * fires; F again cancels. The shell arcs over, leaving dust puffs behind it,
+ * and on landing a dust ring plays, an impact sound comes from the spot, and
+ * every pop in the blast flies back to the player (`BubbleField.mortarBlast`).
+ * The server checks the cooldown (shorter after a stand upgrade), the range
+ * and the blast.
  */
 export namespace Mortar {
 
@@ -67,6 +72,8 @@ export namespace Mortar {
 	export function init(): void {
 		if (didInit) return
 		didInit = true
+
+		DustSprites.init()
 
 		crosshair = engine.addEntity()
 		Transform.create(crosshair, { rotation: RING_ROTATION, scale: HIDDEN_SCALE })
@@ -188,7 +195,7 @@ export namespace Mortar {
 		aimX = clampX(x)
 		aimZ = clampZ(z)
 
-		const diameter  = getMortarBlastRadius(BubbleField.getPerks(getPlayer()?.userId)) * 2
+		const diameter  = getMortarBlastRadius(BubbleField.getLocalStats().pickupDiameter) * 2
 		const transform = Transform.getMutable(crosshair)
 		transform.position = Vector3.create(aimX, GROUND_Y, aimZ)
 		transform.scale    = Vector3.create(diameter, diameter, 1)
@@ -219,22 +226,25 @@ export namespace Mortar {
 			toX      : aimX,
 			toZ      : aimZ,
 			startedAt: now,
+			nextPuff : now,
 		}
+		PopAudio.playZoopLaunch(shell.fromX, shell.fromY, shell.fromZ)
 		console.log('Mortar: fire: at', aimX.toFixed(1), aimZ.toFixed(1))
 	}
 
 
 	// MARK: updateShell
-	/** Moves the shell along its arc; on landing, sets off the blast. */
+	/** Moves the shell along its arc, leaving dust puffs; on landing, sets off the blast. */
 	function updateShell(now: number): void {
 		if (shell === null || shellEntity === null) return
 
 		const t = Math.min(1, (now - shell.startedAt) / MS.FLIGHT_MS)
 		if (t >= 1) {
 			Transform.getMutable(shellEntity).scale = HIDDEN_SCALE
+			DustSprites.playRing(shell.toX, shell.toZ)
+			PopAudio.playZoopImpact(shell.toX, GROUND_Y, shell.toZ)
 			const caught = BubbleField.mortarBlast(shell.toX, shell.toZ)
 			showBlast(shell.toX, shell.toZ)
-			PopAudio.play()
 			console.log('Mortar: updateShell: blast caught', caught)
 			shell = null
 			return
@@ -247,6 +257,11 @@ export namespace Mortar {
 		const transform = Transform.getMutable(shellEntity)
 		transform.position = Vector3.create(x, y, z)
 		transform.scale    = Vector3.create(SHELL_SIZE, SHELL_SIZE, SHELL_SIZE)
+
+		if (now >= shell.nextPuff) {
+			shell.nextPuff = now + DustSprites.PUFF_EVERY_MS
+			DustSprites.playPuff(x, y, z)
+		}
 	}
 
 
@@ -258,7 +273,7 @@ export namespace Mortar {
 	): void {
 		if (blastEntity === null) return
 
-		const radius   = getMortarBlastRadius(BubbleField.getPerks(getPlayer()?.userId))
+		const radius   = getMortarBlastRadius(BubbleField.getLocalStats().pickupDiameter)
 		const diameter = radius * 2
 		const duration = (radius / MS.BLAST_WAVE_SPEED) * 1000 + 150
 

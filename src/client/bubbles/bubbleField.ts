@@ -704,7 +704,7 @@ export namespace BubbleField {
 		const room = getLocalRoom()
 		if (epoch === 0 || room <= 0) return 0
 
-		const ids = claimWithin(x, z, getMortarBlastRadius(getPerks(getPlayer()?.userId)), Date.now(), [], MortarSettings.BLAST_WAVE_SPEED, MortarSettings.ZOOM_DURATION_MS, room)
+		const ids = claimWithin(x, z, getMortarBlastRadius(getLocalStats().pickupDiameter), Date.now(), [], MortarSettings.BLAST_WAVE_SPEED, MortarSettings.ZOOM_DURATION_MS, room)
 		for (let start = 0; start < ids.length; start += BS.COLLECT_CHUNK_SIZE) {
 			ClientMessaging.requestBubblesMortar(epoch, x, z, ids.slice(start, start + BS.COLLECT_CHUNK_SIZE))
 		}

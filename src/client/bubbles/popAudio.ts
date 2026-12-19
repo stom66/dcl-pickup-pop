@@ -4,7 +4,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { getLocalPlayerPreferences } from 'src/client/playerPreferences'
 
 
-type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'achievement' | 'golden' | 'lucky' | 'kick'
+type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'achievement' | 'golden' | 'lucky' | 'kick' | 'zoopLaunch' | 'zoopImpact'
 
 
 type Sound = {
@@ -19,8 +19,8 @@ type Sound = {
 
 
 // MARK: Vars
-const POOL_SIZE = 12
-const KICK_POOL = 4
+const POOL_SIZE    = 12
+const SPATIAL_POOL = 4
 const SOUNDS: Record<SoundKind, Sound> = {
 	pop: {
 		clips      : [0, 1, 2, 3, 4, 5].map((i) => `assets/audio/pop_${i}.ogg`),
@@ -112,6 +112,24 @@ const SOUNDS: Record<SoundKind, Sound> = {
 		lastPlay   : 0,
 		lastClip   : -1,
 	},
+	zoopLaunch: {
+		clips      : ['assets/audio/zoop_launch.ogg'],
+		minInterval: 0,
+		volume     : 0.7,
+		pitchMin   : 0.98,
+		pitchMax   : 1.03,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
+	zoopImpact: {
+		clips      : ['assets/audio/zoop_impact.ogg'],
+		minInterval: 0,
+		volume     : 0.7,
+		pitchMin   : 0.98,
+		pitchMax   : 1.03,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
 }
 
 
@@ -120,8 +138,9 @@ const SOUNDS: Record<SoundKind, Sound> = {
  * for small successes, underwater bubbles when pops go into a tank, a
  * fanfare when something unlocks (a colour, the shop, the Roomba counter,
  * Ascension), a sparkle when a chosen upgrade card bursts into confetti,
- * a success sting when a golden or lucky pop is collected, and a random
- * droid bark when a Roomba is kicked.
+ * a success sting when a golden or lucky pop is collected, a random
+ * droid bark when a Roomba is kicked, and a launch and an impact when a
+ * Zoop shell is fired.
  * One round-robin voice pool lets sounds overlap; each sound has a minimum
  * interval so a big sweep cannot stack dozens of plays in one frame, and a
  * variant is never picked twice in a row.
@@ -132,10 +151,10 @@ const SOUNDS: Record<SoundKind, Sound> = {
  */
 export namespace PopAudio {
 
-	const sources   : Entity[] = []
-	const kickVoices: Entity[] = []
-	let nextIndex   = 0
-	let kickIndex   = 0
+	const sources      : Entity[] = []
+	const spatialVoices: Entity[] = []
+	let nextIndex      = 0
+	let spatialIndex   = 0
 
 
 	// MARK: init
@@ -158,11 +177,11 @@ export namespace PopAudio {
 			sources.push(entity)
 		}
 
-		for (let i = 0; i < KICK_POOL; i++) {
+		for (let i = 0; i < SPATIAL_POOL; i++) {
 			const entity = engine.addEntity()
 			Transform.create(entity)
 			AudioSource.create(entity, { audioClipUrl: SOUNDS.kick.clips[0], playing: false, global: false, volume: 1 })
-			kickVoices.push(entity)
+			spatialVoices.push(entity)
 		}
 	}
 
@@ -249,13 +268,53 @@ export namespace PopAudio {
 		y: number,
 		z: number
 	): void {
+		playSpatial(SOUNDS.kick, x, y, z)
+	}
+
+
+	// MARK: playZoopLaunch
+	/**
+	 * Plays the Zoop launch at a world position, so it comes from the shell.
+	 */
+	export function playZoopLaunch(
+		x: number,
+		y: number,
+		z: number
+	): void {
+		playSpatial(SOUNDS.zoopLaunch, x, y, z)
+	}
+
+
+	// MARK: playZoopImpact
+	/**
+	 * Plays the Zoop impact at a world position, so it comes from the landing.
+	 */
+	export function playZoopImpact(
+		x: number,
+		y: number,
+		z: number
+	): void {
+		playSpatial(SOUNDS.zoopImpact, x, y, z)
+	}
+
+
+	// MARK: playSpatial
+	/**
+	 * Plays a sound at a world position. Voices are shared by kicks and Zoop
+	 * shots, which are rare enough that they do not need their own pools.
+	 */
+	function playSpatial(
+		sound: Sound,
+		x    : number,
+		y    : number,
+		z    : number
+	): void {
 		const preferences = getLocalPlayerPreferences()
 		if (!preferences.sfxEnabled || preferences.sfxVolume <= 0) return
 
 		init()
-		const sound  = SOUNDS.kick
-		const entity = kickVoices[kickIndex % kickVoices.length]
-		kickIndex += 1
+		const entity = spatialVoices[spatialIndex % spatialVoices.length]
+		spatialIndex += 1
 
 		Transform.getMutable(entity).position = Vector3.create(x, y, z)
 		const source  = AudioSource.getMutable(entity)

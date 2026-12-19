@@ -108,7 +108,7 @@
 ### 4.8 Abilities
 
 - **Auto pulse** (800 pops, once): fires by itself when off cooldown, the pack has room and a pop is in range. An expanding ring pulls in every pop inside the pulse radius (6 m, 8 s cooldown at first).
-- **Zoop** (3,200 pops, once): hold F to aim a blast circle on the ground (up to 30 m away), left click to fire a shell. On landing, every pop within 6 m flies back to the player, up to the pack's free space. 20 s cooldown, reduced by 3 s per rank at the Zoop computer (5 ranks, 100 pops doubling).
+- **Zoop** (3,200 pops, once): hold F to aim a blast circle on the ground (up to 30 m away), left click to fire a shell. The shell lands in 0.6 s, with a launch sound, a dust trail behind it, and a dust ring and impact sound where it hits. On landing, every pop inside the player's current pickup radius flies back to them, up to the pack's free space. 20 s cooldown, reduced by 3 s per rank at the Zoop computer (5 ranks, 100 pops doubling).
 - Floor arrows and a banner announce each ability the first time the player's pack can afford it, and lead them to its computer until they buy it.
 
 ### 4.9 Roombas

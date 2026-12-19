@@ -8,7 +8,8 @@ import { avoidTanks } from 'src/shared/tanks'
  *
  * Mortar: aim a blast circle on the ground (F), fire (left click), and every
  * landed pop in the blast flies back to the shooter, up to the free space in
- * their backpack. The server checks the cooldown, the range and the blast.
+ * their backpack. The blast radius matches the shooter's current pickup
+ * radius. The server checks the cooldown, the range and the blast.
  *
  * Roombas: the shop's Roomba counter has a display Roomba per colour that sells Roombas of that
  * colour, for pops from the backpack, once the colour is unlocked. A new
@@ -55,25 +56,25 @@ export function getAbilityCost(id: AbilityId): number {
 
 export const MortarSettings = {
 	/** Base cooldown. Each rank bought at the Zoop shop computer removes `COOLDOWN_STEP_MS`. */
-	COOLDOWN_MS      : 20000,
-	COOLDOWN_STEP_MS : 3000,
-	MAX_COOLDOWN_RANK: 5,
+	COOLDOWN_MS       : 20000,
+	COOLDOWN_STEP_MS  : 3000,
+	MAX_COOLDOWN_RANK : 5,
 	/** Price of the first cooldown rank; each rank after costs double. */
-	UPGRADE_BASE_COST: 100,
+	UPGRADE_BASE_COST : 100,
 	/** Furthest a shell can land from the shooter, in metres. */
-	RANGE           : 30,
-	BLAST_RADIUS    : 6,
-	FLIGHT_MS       : 1200,
-	ARC_HEIGHT      : 12,
-	ZOOM_DURATION_MS: 900,
+	RANGE             : 30,
+	/** How long the shell takes to land, in milliseconds. */
+	FLIGHT_MS         : 600,
+	ARC_HEIGHT        : 12,
+	ZOOM_DURATION_MS  : 900,
 	/** Pops start flying at the edge of the blast wave, this fast (m/s). */
-	BLAST_WAVE_SPEED: 30,
+	BLAST_WAVE_SPEED  : 30,
 	/** Server slack: the shooter moves while the shell flies. */
-	RANGE_TOLERANCE : 6,
-	BLAST_TOLERANCE : 1,
-	EARLY_MS        : 500,
+	RANGE_TOLERANCE   : 6,
+	BLAST_TOLERANCE   : 1,
+	EARLY_MS          : 500,
 	/** Follow-up chunks of one blast are accepted within this window. */
-	WINDOW_MS       : 1500,
+	WINDOW_MS         : 1500,
 } as const
 
 
@@ -191,11 +192,11 @@ export function getMortarCooldownMs(
 
 // MARK: getMortarBlastRadius
 /**
- * Zoop blast radius in metres, raised by the Zoop radius perk in `perks`
- * (a perk mask).
+ * Zoop blast radius in metres: the same as the player's current pickup
+ * radius, which is half of `pickupDiameter`.
  */
-export function getMortarBlastRadius(perks: number = 0): number {
-	return MortarSettings.BLAST_RADIUS * (1 + getAscensionBonuses(perks)[PerkStat.ZOOP_RADIUS])
+export function getMortarBlastRadius(pickupDiameter: number): number {
+	return Math.max(0, pickupDiameter) / 2
 }
 
 

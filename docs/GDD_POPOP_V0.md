@@ -57,7 +57,7 @@ A side room off the main hall. Every item is a computer on the wall, grouped und
 
 ### 4.7 Abilities
 
-**Auto pulse** pulls in nearby pops by itself on a cooldown. **Zoop** fires a shell at a point you aim at; every pop in the blast flies back to you. Floor arrows lead players to each ability the first time they can afford it.
+**Auto pulse** pulls in nearby pops by itself on a cooldown. **Zoop** fires a shell at a point you aim at; it lands in 0.6 s with a launch sound, a dust trail, and a dust ring and impact sound, and every pop in the blast flies back to you. Floor arrows lead players to each ability the first time they can afford it.
 
 ### 4.8 Roombas
 

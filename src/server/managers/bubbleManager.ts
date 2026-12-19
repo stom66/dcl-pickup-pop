@@ -873,7 +873,7 @@ export namespace BubbleManager {
 
 		const origin   = kind === 'mortar' ? blast ?? null : position
 		const reach    = kind === 'mortar'
-			? getMortarBlastRadius(value?.perks ?? 0) + MortarSettings.BLAST_TOLERANCE
+			? getMortarBlastRadius(stats.pickupDiameter) + MortarSettings.BLAST_TOLERANCE
 			: (kind === 'pulse' ? stats.pulseRadius : stats.pickupDiameter / 2) + BS.COLLECT_TOLERANCE
 		const reachSq  = reach * reach
 		const unlocked = getUnlockedColors(userId)
