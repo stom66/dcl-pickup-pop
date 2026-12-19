@@ -31,7 +31,7 @@ const TARGET_FORWARD    = TS.RADIUS + 1.5
 // An ability trail ends where the player stands to use the computer
 const SHOP_FORWARD      = 1.8
 const FULL_HINT_MS      = 5000
-const ABILITY_HINT_MS   = 7000
+const ABILITY_HINT_MS   = 21000
 const HIDDEN_SCALE      = Vector3.create(0, 0, 0)
 // Points either side of the shop door; a trail between the hall and the shop passes through both
 const DOOR_HALL         = { x: SHOP_DOOR.x - 3, z: SHOP_DOOR.z }
