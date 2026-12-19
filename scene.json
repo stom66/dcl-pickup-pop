@@ -2,8 +2,8 @@
   "ecs7": true,
   "runtimeVersion": "7",
   "display": {
-    "title": "Prototype: Pickup Pop",
-    "description": "Prototype: Pickup Pop",
+    "title": "oPop!",
+    "description": "oPop! A game where things go pop! A lot!",
     "navmapThumbnail": "assets/images/scene-thumbnail.png",
     "favicon": "favicon_asset"
   },

@@ -142,23 +142,44 @@
             "parent": 0
           }
         },
-        "5828": {
+        "5834": {
           "json": {
             "position": {
               "x": 64,
               "y": 0.5,
               "z": 0
             },
+            "rotation": {
+              "x": 0,
+              "y": 1,
+              "z": 0,
+              "w": 0
+            },
             "scale": {
               "x": 1,
               "y": 1,
               "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "5835": {
+          "json": {
+            "position": {
+              "x": 64,
+              "y": 0.5,
+              "z": 0
             },
             "rotation": {
               "x": 0,
               "y": 1,
               "z": 0,
               "w": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
             },
             "parent": 0
           }
@@ -227,9 +248,16 @@
             "invisibleMeshesCollisionMask": 0
           }
         },
-        "5828": {
+        "5834": {
           "json": {
             "src": "assets/gltf/factory/factory-shell.gltf",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 0
+          }
+        },
+        "5835": {
+          "json": {
+            "src": "assets/gltf/factory/snow.gltf",
             "visibleMeshesCollisionMask": 0,
             "invisibleMeshesCollisionMask": 0
           }
@@ -269,9 +297,14 @@
             "value": "factory-gantry.gltf"
           }
         },
-        "5828": {
+        "5834": {
           "json": {
             "value": "factory-shell.gltf"
+          }
+        },
+        "5835": {
+          "json": {
+            "value": "snow.gltf"
           }
         }
       }
@@ -355,7 +388,8 @@
                   517,
                   521,
                   522,
-                  5828
+                  5834,
+                  5835
                 ]
               },
               {
@@ -383,7 +417,11 @@
                 "children": []
               },
               {
-                "entity": 5828,
+                "entity": 5834,
+                "children": []
+              },
+              {
+                "entity": 5835,
                 "children": []
               }
             ]
@@ -420,7 +458,10 @@
         "522": {
           "json": {}
         },
-        "5828": {
+        "5834": {
+          "json": {}
+        },
+        "5835": {
           "json": {}
         }
       }
@@ -767,8 +808,8 @@
       "data": {
         "0": {
           "json": {
-            "name": "Prototype: Pickup Pop",
-            "description": "Prototype: Pickup Pop",
+            "name": "oPop!",
+            "description": "oPop! A game where things go pop! A lot!",
             "thumbnail": "assets/images/scene-thumbnail.png",
             "categories": [],
             "author": "stom",

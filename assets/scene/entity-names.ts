@@ -10,4 +10,5 @@ export enum EntityNames {
   factory_gantry_gltf = "factory-gantry.gltf",
   factory_props = "factory-props",
   factory_shell_gltf = "factory-shell.gltf",
+  snow_gltf = "snow.gltf",
 } 
