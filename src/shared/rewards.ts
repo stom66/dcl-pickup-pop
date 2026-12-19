@@ -99,6 +99,32 @@ export function getNextGiftMinutes(giftsGiven: number): number | null {
 }
 
 
+// MARK: giftOfferId
+/**
+ * Id of one playtime gift. Stable for a UTC day and a ladder minute, so a
+ * gift already offered or claimed cannot be offered again that day.
+ */
+export function giftOfferId(
+	day    : number,
+	minutes: number
+): string {
+	return `gift-${day}-${minutes}`
+}
+
+
+// MARK: maxGiftAccrualSeconds
+/**
+ * Most play seconds one tick may add toward gifts. The shortest gap in
+ * `GIFT_MINUTES` is the longest step that can still cross only one line.
+ */
+export function maxGiftAccrualSeconds(): number {
+	const lines = RewardSettings.GIFT_MINUTES
+	let gap    = Number(lines[0] ?? 1)
+	for (let i = 1; i < lines.length; i++) gap = Math.min(gap, lines[i] - lines[i - 1])
+	return Math.max(1, gap * 60 - 1)
+}
+
+
 // MARK: isHourGift
 /**
  * True when this offer is the playtime gift that opens the rest window.

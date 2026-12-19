@@ -3,7 +3,7 @@ import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerRewards } from "src/shared/components/definitions/shared.playerRewards"
 import { VERSION } from "src/shared/data/version"
 import { getRoombaSpeed } from "src/shared/gadgets"
-import { formatDuration, getNextGiftMinutes, getOfflinePops, getRewardXp, isHourGift, isReturningReward, RewardKind, RewardOffer, RewardSettings, utcDay } from "src/shared/rewards"
+import { formatDuration, getNextGiftMinutes, getOfflinePops, getRewardXp, giftOfferId, isHourGift, isReturningReward, maxGiftAccrualSeconds, RewardKind, RewardOffer, RewardSettings, utcDay } from "src/shared/rewards"
 import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
 import { normalizeUserId } from "src/shared/utils/userId"
 
@@ -24,6 +24,8 @@ export type PlayerRewardsState = {
 	giftSeconds: number
 	/** Gifts given on `giftDay`. */
 	giftsGiven : number
+	/** Playtime gift ids already offered on `giftDay`, kept after they are claimed. */
+	giftIds    : string[]
 	/** Server time the rest window ends; 0 when none is open. */
 	restLeaveBy: number
 	/** True when they left during the rest window and the bonus is waiting on the next visit. */
@@ -32,13 +34,17 @@ export type PlayerRewardsState = {
 
 
 type RewardsSession = {
-	userId   : string
-	backed   : PlayerBackedState<PlayerRewardsState>
-	offered  : boolean
+	userId    : string
+	backed    : PlayerBackedState<PlayerRewardsState>
+	offered   : boolean
 	/** Server time play was last counted. 0 until this visit is counting. */
-	countedAt: number
+	countedAt : number
 	/** Seconds played since the last write into `giftSeconds`. */
-	unsaved  : number
+	unsaved   : number
+	/** Reward ids already granted this visit. A repeat claim does not pay again. */
+	claimedIds: Set<string>
+	/** Playtime gift ids already offered this visit, including ones still waiting on the async save. */
+	mintedIds : Set<string>
 }
 
 
@@ -69,7 +75,7 @@ export namespace RewardsManager {
 
 	// MARK: createDefault
 	function createDefault(): PlayerRewardsState {
-		return { pending: [], lastSeenAt: 0, giftDay: 0, giftSeconds: 0, giftsGiven: 0, restLeaveBy: 0, restArmed: false }
+		return { pending: [], lastSeenAt: 0, giftDay: 0, giftSeconds: 0, giftsGiven: 0, giftIds: [], restLeaveBy: 0, restArmed: false }
 	}
 
 
@@ -85,6 +91,13 @@ export namespace RewardsManager {
 		state.giftsGiven  = readNumber(record.giftsGiven)
 		state.restLeaveBy = readNumber(record.restLeaveBy)
 		state.restArmed   = record.restArmed === true
+		if (Array.isArray(record.giftIds)) {
+			for (const id of record.giftIds) {
+				if (typeof id !== 'string' || !id.startsWith('gift-')) continue
+				if (state.giftIds.includes(id)) continue
+				state.giftIds.push(id)
+			}
+		}
 
 		const kinds = Object.values(RewardKind) as string[]
 		if (Array.isArray(record.pending)) {
@@ -119,10 +132,12 @@ export namespace RewardsManager {
 		const key = normalizeUserId(userId)
 		const session: RewardsSession = {
 			userId,
-			backed   : undefined as unknown as PlayerBackedState<PlayerRewardsState>,
-			offered  : false,
-			countedAt: 0,
-			unsaved  : 0,
+			backed    : undefined as unknown as PlayerBackedState<PlayerRewardsState>,
+			offered   : false,
+			countedAt : 0,
+			unsaved   : 0,
+			claimedIds: new Set<string>(),
+			mintedIds : new Set<string>(),
 		}
 		session.backed = new PlayerBackedState<PlayerRewardsState>({
 			userId,
@@ -176,6 +191,10 @@ export namespace RewardsManager {
 
 		await session.backed.init()
 		if (!session.backed.isLoaded() || session.offered) return
+
+		// Remember gifts already offered before this visit counts any play,
+		// so a stale read of the async save cannot offer them again.
+		rememberMinted(session, session.backed.get(), utcDay(Date.now()))
 
 		const previous = PlayerActivityManager.getPrevious(userId)
 		if (previous === null) return
@@ -237,18 +256,21 @@ export namespace RewardsManager {
 				pending,
 				sameDay ? state.giftSeconds : 0,
 				sameDay ? state.giftsGiven : 0,
+				sameDay ? state.giftIds : [],
 				today
 			)
-			return {
+			rememberMinted(session, { ...state, giftDay: today, giftsGiven: gifts.giftsGiven, giftIds: gifts.giftIds, pending }, today)
+			return stripClaimed(session, {
 				...state,
 				pending,
 				lastSeenAt : now,
 				giftDay    : today,
 				giftSeconds: gifts.giftSeconds,
 				giftsGiven : gifts.giftsGiven,
+				giftIds    : gifts.giftIds,
 				restLeaveBy: 0,
 				restArmed  : false,
-			}
+			})
 		})
 		// Count from this moment. Anything the server did before the player
 		// was here is not play time, and storage writes land after this.
@@ -303,7 +325,7 @@ export namespace RewardsManager {
 	function expireRestWindow(session: RewardsSession): void {
 		const state = session.backed.get()
 		if (state.restLeaveBy <= 0 || Date.now() < state.restLeaveBy) return
-		session.backed.update((current) => ({ ...current, restLeaveBy: 0 }))
+		session.backed.update((current) => stripClaimed(session, { ...current, restLeaveBy: 0 }))
 	}
 
 
@@ -316,10 +338,10 @@ export namespace RewardsManager {
 		const state = session.backed.get()
 		if (state.restLeaveBy <= 0) return
 		if (Date.now() > state.restLeaveBy) {
-			session.backed.update((current) => ({ ...current, restLeaveBy: 0, restArmed: false }))
+			session.backed.update((current) => stripClaimed(session, { ...current, restLeaveBy: 0, restArmed: false }))
 			return
 		}
-		session.backed.update((current) => ({ ...current, restLeaveBy: 0, restArmed: true }))
+		session.backed.update((current) => stripClaimed(session, { ...current, restLeaveBy: 0, restArmed: true }))
 		console.log('RewardsManager: armRestOnLeave:', session.userId)
 	}
 
@@ -329,8 +351,10 @@ export namespace RewardsManager {
 	 * Counts this player's own time in the scene toward today's gifts, and
 	 * offers a gift when the next one is reached. The clock starts when this
 	 * visit's rewards are ready, and follows the wall clock, so a long server
-	 * frame cannot grant the time the server has been up. Kept in memory
-	 * between gifts so the component is not resent every second.
+	 * frame cannot grant the time the server has been up. A stalled tick
+	 * counts at most one gift-line of that gap, so several gifts cannot
+	 * arrive together. Kept in memory between gifts so the component is not
+	 * resent every second.
 	 */
 	export function accruePlay(userId: string): void {
 		const session = sessions.get(normalizeUserId(userId))
@@ -339,10 +363,13 @@ export namespace RewardsManager {
 		expireRestWindow(session)
 
 		const now     = Date.now()
-		const seconds = Math.floor((now - session.countedAt) / 1000)
-		if (seconds <= 0) return
-		session.countedAt += seconds * 1000
-		session.unsaved   += seconds
+		const elapsed = Math.floor((now - session.countedAt) / 1000)
+		if (elapsed <= 0) return
+		// The gap is consumed either way. Only a short step is play: a
+		// stalled tick must not cross several gift lines at once.
+		const seconds = Math.min(elapsed, maxGiftAccrualSeconds())
+		session.countedAt += elapsed * 1000
+		session.unsaved  += seconds
 
 		const state = session.backed.get()
 		const today = utcDay(now)
@@ -354,38 +381,89 @@ export namespace RewardsManager {
 	}
 
 
+	// MARK: rememberMinted
+	/**
+	 * Records playtime gifts this visit must not offer again: ones saved
+	 * for today, and any still waiting in the queue.
+	 */
+	function rememberMinted(
+		session: RewardsSession,
+		state  : Pick<PlayerRewardsState, 'giftDay' | 'giftsGiven' | 'giftIds' | 'pending'>,
+		today  : number
+	): void {
+		for (const id of state.giftIds) session.mintedIds.add(id)
+		if (state.giftDay === today) {
+			for (let i = 0; i < state.giftsGiven; i++) {
+				const minutes = RewardSettings.GIFT_MINUTES[i]
+				if (minutes !== undefined) session.mintedIds.add(giftOfferId(today, minutes))
+			}
+		}
+		for (const offer of state.pending) {
+			if (offer.kind === RewardKind.GIFT) session.mintedIds.add(offer.id)
+		}
+	}
+
+
+	// MARK: stripClaimed
+	/**
+	 * Drops rewards this visit has already granted. The save that removes
+	 * them is async, so a later write must not publish them again.
+	 */
+	function stripClaimed(
+		session: RewardsSession,
+		state  : PlayerRewardsState
+	): PlayerRewardsState {
+		if (session.claimedIds.size === 0) return state
+		const pending = state.pending.filter((offer) => !session.claimedIds.has(offer.id))
+		if (pending.length === state.pending.length) return state
+		return { ...state, pending }
+	}
+
+
 	// MARK: reconcileGiftClock
 	/**
 	 * Drops play time that passed a gift line when that gift was never
 	 * offered. A counter left over from a fast clock then cannot mint the
 	 * whole stack on login, and the player can still earn each gift by playing.
+	 * Ids already offered stay given after they are claimed, so the clock
+	 * cannot rewind onto a gift they have already had.
 	 */
 	function reconcileGiftClock(
 		pending    : RewardOffer[],
 		giftSeconds: number,
 		giftsGiven : number,
+		giftIds    : readonly string[],
 		today      : number
-	): { giftSeconds: number, giftsGiven: number } {
-		let seconds = giftSeconds
-		let given   = giftsGiven
+	): { giftSeconds: number, giftsGiven: number, giftIds: string[] } {
+		const known = new Set<string>(giftIds)
+		for (let i = 0; i < giftsGiven; i++) {
+			const minutes = RewardSettings.GIFT_MINUTES[i]
+			if (minutes !== undefined) known.add(giftOfferId(today, minutes))
+		}
+
+		let given = 0
 		let minutes = getNextGiftMinutes(given)
-		while (minutes !== null && seconds >= minutes * 60) {
-			const id = `gift-${today}-${minutes}`
-			if (!pending.some((offer) => offer.id === id)) {
-				const kept = given > 0 ? RewardSettings.GIFT_MINUTES[given - 1] ?? 0 : 0
-				return { giftSeconds: kept * 60, giftsGiven: given }
-			}
+		while (minutes !== null) {
+			const id = giftOfferId(today, minutes)
+			if (!known.has(id) && !pending.some((offer) => offer.id === id)) break
+			known.add(id)
 			given  += 1
 			minutes = getNextGiftMinutes(given)
 		}
-		return { giftSeconds: seconds, giftsGiven: given }
+
+		const next     = getNextGiftMinutes(given)
+		const previous = given > 0 ? (RewardSettings.GIFT_MINUTES[given - 1] ?? 0) * 60 : 0
+		const seconds  = next !== null && giftSeconds >= next * 60 ? previous : giftSeconds
+		return { giftSeconds: seconds, giftsGiven: given, giftIds: Array.from(known) }
 	}
 
 
 	// MARK: flushPlayTime
 	/**
 	 * Moves unsaved play time into the saved state, rolling the counters
-	 * over at a new UTC day, and offers any gift this accrual just reached.
+	 * over at a new UTC day, and offers the one gift this accrual just
+	 * reached. A later line that the same step also passed waits, so a
+	 * clock jump cannot hand over the rest of the ladder together.
 	 */
 	function flushPlayTime(
 		session  : RewardsSession,
@@ -397,24 +475,28 @@ export namespace RewardsManager {
 
 		session.backed.update((state) => {
 			const sameDay = state.giftDay === today
-			const next    = {
+			const next    = stripClaimed(session, {
 				...state,
 				pending    : [...state.pending],
 				lastSeenAt : Date.now(),
 				giftDay    : today,
 				giftSeconds: (sameDay ? state.giftSeconds : 0) + seconds,
 				giftsGiven : sameDay ? state.giftsGiven : 0,
-			}
+				giftIds    : sameDay ? state.giftIds.filter((id) => id.startsWith(`gift-${today}-`)) : [],
+			})
+			if (!sameDay) session.mintedIds.clear()
+			for (const id of next.giftIds) session.mintedIds.add(id)
 			if (!withGifts) return next
 
 			// A threshold only mints a gift when this accrual crosses it. Time
 			// already stored stays put; session start drops any of it that
-			// never produced a gift.
+			// never produced a gift. One new gift per flush.
 			const before = next.giftSeconds - seconds
 			let minutes  = getNextGiftMinutes(next.giftsGiven)
 			while (minutes !== null && before < minutes * 60 && next.giftSeconds >= minutes * 60) {
-				const id = `gift-${today}-${minutes}`
-				if (withGifts && !next.pending.some((offer) => offer.id === id)) {
+				const id      = giftOfferId(today, minutes)
+				const offered = session.mintedIds.has(id) || next.giftIds.includes(id) || next.pending.some((offer) => offer.id === id)
+				if (!offered) {
 					next.pending.push({
 						id,
 						kind   : RewardKind.GIFT,
@@ -424,9 +506,23 @@ export namespace RewardsManager {
 						xp     : 0,
 						pops   : POP_COLORS.map(() => 0),
 					})
+					next.giftIds.push(id)
+					session.mintedIds.add(id)
+					next.giftsGiven  = next.giftsGiven + 1
+					next.giftSeconds = minutes * 60
+					console.log('RewardsManager: flushPlayTime: offered', session.userId, id)
+					break
 				}
 				next.giftsGiven += 1
 				minutes = getNextGiftMinutes(next.giftsGiven)
+			}
+			// Still past a line this step did not cross: that time was not
+			// play between gifts. Pull the clock back so the line can be
+			// earned, and so the tick does not keep publishing "gift ready".
+			const upcoming = getNextGiftMinutes(next.giftsGiven)
+			if (upcoming !== null && next.giftSeconds >= upcoming * 60) {
+				const previous   = next.giftsGiven > 0 ? (RewardSettings.GIFT_MINUTES[next.giftsGiven - 1] ?? 0) * 60 : 0
+				next.giftSeconds = previous
 			}
 			return next
 		})
@@ -450,15 +546,20 @@ export namespace RewardsManager {
 			return
 		}
 
+		if (session.claimedIds.has(id)) return
+
 		const offer = session.backed.get().pending.find((entry) => entry.id === id)
 		if (!offer) {
 			console.log('RewardsManager: claim: no such pending reward', userId, id)
 			return
 		}
 
-		// Take it off the queue first, so a double click cannot claim twice
+		// Record it before the async save, so a second claim cannot pay again
+		// while the first removal is still queued, and cannot put the offer back.
+		session.claimedIds.add(id)
+		publish(session, stripClaimed(session, session.backed.get()))
 		session.backed.update((state) => {
-			const next = { ...state, pending: state.pending.filter((entry) => entry.id !== id) }
+			const next = stripClaimed(session, state)
 			if (!isHourGift(offer)) return next
 			next.restLeaveBy = Date.now() + RewardSettings.REST_LEAVE_MINUTES * 60 * 1000
 			next.restArmed   = false
