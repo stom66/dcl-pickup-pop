@@ -12,6 +12,7 @@ import { ObjectivesLayer } from 'src/client/ui/layouts/ui.objectives'
 import { ParticlesLayer } from 'src/client/ui/layouts/ui.particles'
 import { PlayerSettingsLayer, PlayerSettingsPanelLayer } from 'src/client/ui/layouts/ui.playerSettings'
 import { PlayerStatsLayer, PlayerStatsPanelLayer } from 'src/client/ui/layouts/ui.playerStats'
+import { RestLayer } from 'src/client/ui/layouts/ui.rest'
 import { RewardsLayer } from 'src/client/ui/layouts/ui.rewards'
 import { VersionLayer } from 'src/client/ui/layouts/ui.version'
 import { WeatherLayer } from 'src/client/ui/layouts/ui.weather'
@@ -41,6 +42,7 @@ export function SetupUI() {
 		new PlayerStatsPanelLayer(),
 		new AscensionLayer(),
 		new RewardsLayer(),
+		new RestLayer(),
 		new DebugMenuLayer(),
 		new DebugMenuPanelLayer(),
 		new DebugComponentsLayer(),
