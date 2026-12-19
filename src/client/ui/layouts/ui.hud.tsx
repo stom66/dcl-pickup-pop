@@ -12,7 +12,7 @@ import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, 
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
 import { ScreenStage } from 'src/client/ui/screenStage'
-import { upgradeCardRise } from 'src/client/ui/upgradeCardPlace'
+import { upgradeCardLift, upgradeCardRise, upgradePanelSpace, upgradePromptTop } from 'src/client/ui/upgradeCardPlace'
 
 
 // MARK: Vars
@@ -252,11 +252,140 @@ function upgradeCardFace(
 }
 
 
+// MARK: promptLift
+/**
+ * How far the upgrade row has moved toward the centre of the screen.
+ * 0 while it sits in the HUD, 1 once it has arrived. A pick keeps the
+ * lift it had when the card was clicked.
+ */
+function promptLift(
+	offer: UpgradeOffer,
+	pick : UpgradePick | null,
+): number {
+	if (pick !== null) return pick.lift
+	return upgradeCardLift(offer.shownMs)
+}
+
+
+// MARK: upgradeCard
+/**
+ * One offered upgrade. Pulses with the kit `Pulse` while `idle` (left
+ * unpicked for a while).
+ */
+function upgradeCard(
+	option : UpgradeOption,
+	waiting: boolean,
+	idle   : boolean,
+): ReactEcs.JSX.Element {
+	const id = option.upgrade.id
+
+	return (
+		<Pulse
+			key           = {`hud-card-${id}-pulse`}
+			id            = {`hud-card-${id}-pulse`}
+			playing       = {idle}
+			looping       = {true}
+			duration      = {0.35}
+			burstCount    = {2}
+			burstInterval = {1.5}
+			scaleMin      = {1}
+			scaleMax      = {CARD_NUDGE}
+			uiTransform   = {{ margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
+		>
+			{upgradeCardFace(option, waiting, 1, 1, {})}
+		</Pulse>
+	)
+}
+
+
+// MARK: pickedCard
+/**
+ * One card during the pick animation (`PickTiming`). It keeps its slot
+ * in the row so the row never reflows. The chosen card's face is drawn
+ * by `UpgradePickLayer`, centred on the screen. The others drop off the
+ * bottom and fade.
+ */
+function pickedCard(
+	option: UpgradeOption,
+	pick  : UpgradePick,
+): ReactEcs.JSX.Element {
+	const id     = option.upgrade.id
+	const chosen = id === pick.chosen
+
+	if (chosen) {
+		return (
+			<UiEntity
+				key         = {`hud-card-${id}-slot`}
+				uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
+			/>
+		)
+	}
+
+	const drop = easingFunctions.easeInBack(progress(pick.elapsedMs, 0, PickTiming.DROP_END))
+	const dy   = -PICK_DROP * drop
+	const fade = 1 - Math.min(1, Math.max(0, drop))
+
+	return (
+		<UiEntity
+			key         = {`hud-card-${id}-slot`}
+			uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
+		>
+			{upgradeCardFace(option, false, 1, fade, {
+				positionType: 'absolute',
+				position    : { left: 0, top: -dy },
+			})}
+		</UiEntity>
+	)
+}
+
+
+// MARK: upgradePanel
+/**
+ * Level-up header and the upgrade cards, or, while `pick` is set, the
+ * pick animation drawn from the cards as they were when picked.
+ */
+function upgradePanel(
+	offer: UpgradeOffer,
+	pick : UpgradePick | null,
+): ReactEcs.JSX.Element {
+	const theme = getTheme()
+	const extra = offer.points > 1 ? `   (${offer.points} to spend)` : ''
+	const fade  = pick === null ? 1 : 1 - progress(pick.elapsedMs, 0, PickTiming.DROP_END)
+	const cards = pick === null
+		? offer.options.map((option) => upgradeCard(option, offer.waiting, offer.idle))
+		: pick.options.map((option) => pickedCard(option, pick))
+
+	return (
+		<UiEntity
+			key         = "hud-upgrades"
+			uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'column', alignItems: 'center', margin: { bottom: 14 } }}
+		>
+			<Text
+				key          = "hud-upgrades-title"
+				uiTransform  = {{ width: 'auto', height: 30, padding: { left: 16, right: 16 }, borderRadius: 15, margin: { bottom: 8 }, minHeight: 0, alignSelf: 'center' }}
+				uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA * fade) }}
+				value        = {`LEVEL UP!  Choose an upgrade${extra}`}
+				fontSize     = {fitFontSize(15)}
+				fontColor    = {faded(GOLD, fade)}
+				textAlign    = "middle-center"
+			/>
+			<UiEntity
+				key         = "hud-upgrades-cards"
+				uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center' }}
+			>
+				{cards}
+			</UiEntity>
+		</UiEntity>
+	)
+}
+
+
 /**
  * Bottom-centre HUD, top to bottom: BACKPACK FULL (while the pack is full,
  * kept at least a third of the way up the screen), the tank launch banner, upgrade cards
  * (only while the player has points to spend, and no cinematic or reward popup
- * has the screen), the ability hotbar with
+ * has the screen; after 30 seconds unpicked the row lifts to the centre and
+ * leaves this column), the ability hotbar with
  * radial cooldowns, the backpack meter (filled by colour), and the level
  * progress bar with a level badge. Reads the local predicted total so the
  * bar moves the moment a pop is collected.
@@ -266,136 +395,6 @@ export class HudLayer extends Layer {
 	// MARK: constructor
 	constructor() {
 		super({ id: 'hud', zone: ZoneType.BottomCenter, zIndex: 200 })
-	}
-
-
-	// MARK: cardFace
-	/**
-	 * The face of one upgrade card: key, icon, name, the stat before and
-	 * after, and its rank. `scale` grows the box and its text together and
-	 * `fade` fades it; `place` adds layout, such as an absolute position.
-	 */
-	private cardFace(
-		option : UpgradeOption,
-		waiting: boolean,
-		scale  : number,
-		fade   : number,
-		place  : UiTransformProps
-	): ReactEcs.JSX.Element {
-		return upgradeCardFace(option, waiting, scale, fade, place)
-	}
-
-
-	// MARK: upgradeCard
-	/**
-	 * One offered upgrade. Pulses with the kit `Pulse` while `idle` (left
-	 * unpicked for a while).
-	 */
-	private upgradeCard(
-		option : UpgradeOption,
-		waiting: boolean,
-		idle   : boolean
-	): ReactEcs.JSX.Element {
-		const id = option.upgrade.id
-
-		return (
-			<Pulse
-				key           = {`hud-card-${id}-pulse`}
-				id            = {`hud-card-${id}-pulse`}
-				playing       = {idle}
-				looping       = {true}
-				duration      = {0.35}
-				burstCount    = {2}
-				burstInterval = {1.5}
-				scaleMin      = {1}
-				scaleMax      = {CARD_NUDGE}
-				uiTransform   = {{ margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
-			>
-				{this.cardFace(option, waiting, 1, 1, {})}
-			</Pulse>
-		)
-	}
-
-
-	// MARK: pickedCard
-	/**
-	 * One card during the pick animation (`PickTiming`). It keeps its slot
-	 * in the row so the row never reflows. The chosen card's face is drawn
-	 * by `UpgradePickLayer`, centred on the screen. The others drop off the
-	 * bottom and fade.
-	 */
-	private pickedCard(
-		option: UpgradeOption,
-		pick  : UpgradePick
-	): ReactEcs.JSX.Element {
-		const id     = option.upgrade.id
-		const chosen = id === pick.chosen
-
-		if (chosen) {
-			return (
-				<UiEntity
-					key         = {`hud-card-${id}-slot`}
-					uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
-				/>
-			)
-		}
-
-		const drop = easingFunctions.easeInBack(progress(pick.elapsedMs, 0, PickTiming.DROP_END))
-		const dy   = -PICK_DROP * drop
-		const fade = 1 - Math.min(1, Math.max(0, drop))
-
-		return (
-			<UiEntity
-				key         = {`hud-card-${id}-slot`}
-				uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
-			>
-				{this.cardFace(option, false, 1, fade, {
-					positionType: 'absolute',
-					position    : { left: 0, top: -dy },
-				})}
-			</UiEntity>
-		)
-	}
-
-
-	// MARK: upgradePanel
-	/**
-	 * Level-up header and the upgrade cards, or, while `pick` is set, the
-	 * pick animation drawn from the cards as they were when picked.
-	 */
-	private upgradePanel(
-		offer: UpgradeOffer,
-		pick : UpgradePick | null
-	): ReactEcs.JSX.Element {
-		const theme = getTheme()
-		const extra = offer.points > 1 ? `   (${offer.points} to spend)` : ''
-		const fade  = pick === null ? 1 : 1 - progress(pick.elapsedMs, 0, PickTiming.DROP_END)
-		const cards = pick === null
-			? offer.options.map((option) => this.upgradeCard(option, offer.waiting, offer.idle))
-			: pick.options.map((option) => this.pickedCard(option, pick))
-
-		return (
-			<UiEntity
-				key         = "hud-upgrades"
-				uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'column', alignItems: 'center', margin: { bottom: 14 } }}
-			>
-				<Text
-					key          = "hud-upgrades-title"
-					uiTransform  = {{ width: 'auto', height: 30, padding: { left: 16, right: 16 }, borderRadius: 15, margin: { bottom: 8 }, minHeight: 0, alignSelf: 'center' }}
-					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA * fade) }}
-					value        = {`LEVEL UP!  Choose an upgrade${extra}`}
-					fontSize     = {fitFontSize(15)}
-					fontColor    = {faded(GOLD, fade)}
-					textAlign    = "middle-center"
-				/>
-				<UiEntity
-					key         = "hud-upgrades-cards"
-					uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center' }}
-				>
-					{cards}
-				</UiEntity>
-			</UiEntity>
-		)
 	}
 
 
@@ -664,6 +663,8 @@ export class HudLayer extends Layer {
 		const offer   = PlayerAbilities.getUpgradeOffer()
 		const pick    = PlayerAbilities.getUpgradePick()
 		const notices = ScreenStage.allowsNotices()
+		const lift    = promptLift(offer, pick)
+		const raised  = lift > 0
 		const total   = BubbleField.getLocalTotal()
 		const banner  = Tanks.getBanner()
 		const full    = getPlayer() !== null && BubbleField.isLocalPackFull()
@@ -684,7 +685,13 @@ export class HudLayer extends Layer {
 					uiTransform = {{ width: 'auto', height: 'auto', minHeight: full ? minimum : 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}
 				>
 					{banner !== null && this.bannerRow(banner)}
-					{notices && (pick !== null || offer.options.length > 0) && this.upgradePanel(offer, pick)}
+					{notices && (pick !== null || offer.options.length > 0) && !raised && upgradePanel(offer, pick)}
+					{notices && (pick !== null || offer.options.length > 0) && raised && (
+						<UiEntity
+							key         = "hud-upgrades-gap"
+							uiTransform = {{ width: 1, height: upgradePanelSpace(), pointerFilter: 'none' }}
+						/>
+					)}
 					<UiEntity
 						key         = "hud-hotbar"
 						uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
@@ -696,6 +703,58 @@ export class HudLayer extends Layer {
 				</UiEntity>
 			</UiEntity>,
 		]
+	}
+}
+
+
+/**
+ * The upgrade prompt once it has started its move to the centre. The card
+ * row eases up out of the HUD column. Hidden until then, and while a
+ * cinematic or a reward popup has the screen. Clicks pass through
+ * everywhere except the cards.
+ */
+export class UpgradePromptLayer extends Layer {
+
+	// MARK: constructor
+	constructor() {
+		super({
+			id         : 'upgrade-prompt',
+			zone       : ZoneType.FullScreen,
+			zIndex     : 300,
+			uiTransform: { pointerFilter: 'none' },
+		})
+	}
+
+
+	// MARK: body
+	protected body() {
+		if (!ScreenStage.allowsNotices()) return null
+
+		const offer = PlayerAbilities.getUpgradeOffer()
+		const pick  = PlayerAbilities.getUpgradePick()
+		const lift  = promptLift(offer, pick)
+		if (lift <= 0) return null
+		if (pick === null && offer.options.length === 0) return null
+
+		const banner = Tanks.getBanner() !== null
+		const canvas = virtualCanvas()
+
+		return (
+			<UiEntity
+				key         = "upgrade-prompt"
+				uiTransform = {{
+					positionType : 'absolute',
+					position     : { top: upgradePromptTop(PlayerAbilities.getSlots().length, lift, banner), left: 0 },
+					width        : canvas.width,
+					height       : 'auto',
+					flexDirection: 'column',
+					alignItems   : 'center',
+					pointerFilter: 'none',
+				}}
+			>
+				{upgradePanel(offer, pick)}
+			</UiEntity>
+		)
 	}
 }
 
@@ -731,7 +790,8 @@ export class UpgradePickLayer extends Layer {
 		if (option === undefined) return null
 
 		const canvas = virtualCanvas()
-		const motion = upgradePickOffset(index, pick.options.length, pick.elapsedMs, upgradeCardRise(PlayerAbilities.getSlots().length))
+		const banner = Tanks.getBanner() !== null
+		const motion = upgradePickOffset(index, pick.options.length, pick.elapsedMs, upgradeCardRise(PlayerAbilities.getSlots().length, pick.lift, banner))
 		const width  = CARD_WIDTH * motion.scale
 		const height = CARD_HEIGHT * motion.scale
 

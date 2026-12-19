@@ -218,7 +218,8 @@ The game for this scene. Rules and tuning live in
   is applied once. Stats (`getPlayerStats`) come from the ranks plus
   the debug `reachBonus`; clients read them through `BubbleField.getLocalStats` /
   `getStatsFor`. The HUD shows upgrade cards while points are unspent; keys 1-3 or a
-  click pick one. The client sends the pick again until the rank changes, so a
+  click pick one. Left on screen and unpicked for 30 seconds, the row moves to the
+  centre of the screen. The client sends the pick again until the rank changes, so a
   dropped message does not swallow it.
 - Progress ([`src/shared/playerProgress.ts`](../../src/shared/playerProgress.ts)): score, upgrade ranks,
   abilities bought, backpack, tank fill, colour tallies, tanks held, mortar rank and

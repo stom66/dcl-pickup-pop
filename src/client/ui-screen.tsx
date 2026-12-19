@@ -6,7 +6,7 @@ import { upgradeConfettiHost } from 'src/client/bubbles/playerAbilities'
 import { AscensionLayer } from 'src/client/ui/layouts/ui.ascension'
 import { BoostsLayer } from 'src/client/ui/layouts/ui.boosts'
 import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsLayer } from 'src/client/ui/layouts/ui.debug'
-import { HudLayer, UpgradePickLayer } from 'src/client/ui/layouts/ui.hud'
+import { HudLayer, UpgradePickLayer, UpgradePromptLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
 import { ObjectivesLayer } from 'src/client/ui/layouts/ui.objectives'
 import { ParticlesLayer } from 'src/client/ui/layouts/ui.particles'
@@ -32,6 +32,7 @@ export function SetupUI() {
 		new BoostsLayer(),
 		new VersionLayer(),
 		new HudLayer(),
+		new UpgradePromptLayer(),
 		new UpgradePickLayer(),
 		upgradeConfettiHost,
 		toastHostLayer,

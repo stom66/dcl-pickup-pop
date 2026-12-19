@@ -11,9 +11,10 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Mortar } from 'src/client/bubbles/mortar'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
+import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenStage } from 'src/client/ui/screenStage'
-import { upgradeCardRestCenter } from 'src/client/ui/upgradeCardPlace'
+import { upgradeCardLift, upgradeCardRestCenter } from 'src/client/ui/upgradeCardPlace'
 
 
 // MARK: Vars
@@ -84,6 +85,8 @@ export type UpgradeOffer = {
 	waiting: boolean
 	/** True once the cards have gone unpicked for `OFFER_NUDGE_MS`; the HUD pulses them. */
 	idle   : boolean
+	/** Ms the cards have been on screen since this offer appeared. */
+	shownMs: number
 }
 
 
@@ -92,6 +95,8 @@ export type UpgradePick = {
 	options  : UpgradeOption[]
 	chosen   : UpgradeId
 	elapsedMs: number
+	/** 0 in the HUD row, 1 at screen centre. Frozen when the card was clicked. */
+	lift     : number
 }
 
 
@@ -129,7 +134,7 @@ export namespace PlayerAbilities {
 	let choiceSentAt    = 0
 	let offerSince      = 0
 	let offerPoints     = 0
-	let pick            : { options: UpgradeOption[], chosen: UpgradeId, startedAt: number } | null = null
+	let pick            : { options: UpgradeOption[], chosen: UpgradeId, startedAt: number, lift: number } | null = null
 	let pickHeldAt      = 0
 	let offerHeldAt     = 0
 	let didInit         = false
@@ -162,7 +167,7 @@ export namespace PlayerAbilities {
 	 */
 	export function getUpgradeOffer(): UpgradeOffer {
 		const points = BubbleField.getLocalUnspentPoints()
-		if (points <= 0) return { points: 0, options: [], waiting: false, idle: false }
+		if (points <= 0) return { points: 0, options: [], waiting: false, idle: false, shownMs: 0 }
 
 		const userId = getPlayer()?.userId
 		const ranks  = BubbleField.getRanks(userId)
@@ -180,9 +185,9 @@ export namespace PlayerAbilities {
 
 		const now     = Date.now()
 		const waiting = pendingChoice !== null
-		const held    = offerHeldAt === 0 ? 0 : now - offerHeldAt
-		const idle    = !waiting && pick === null && offerSince > 0 && now - offerSince - held >= OFFER_NUDGE_MS
-		return { points, options, waiting, idle }
+		const shownMs = offerShownMs(now)
+		const idle    = !waiting && pick === null && shownMs >= OFFER_NUDGE_MS
+		return { points, options, waiting, idle, shownMs }
 	}
 
 
@@ -200,11 +205,14 @@ export namespace PlayerAbilities {
 
 		const options = getUpgradeOffer().options
 		const index   = options.findIndex((option) => option.upgrade.id === id)
-		pick = { options, chosen: id, startedAt: Date.now() }
+		const now     = Date.now()
+		const lift    = upgradeCardLift(offerShownMs(now))
+		const banner  = Tanks.getBanner() !== null
+		pick = { options, chosen: id, startedAt: now, lift }
 		PopAudio.playUpgrade()
 		emitConfetti(
 			upgradeConfettiHost.sim,
-			index < 0 ? getScreenCenter() : upgradeCardRestCenter(index, options.length, getSlots().length),
+			index < 0 ? getScreenCenter() : upgradeCardRestCenter(index, options.length, getSlots().length, lift, banner),
 			{ count: PICK_CONFETTI, coneDeg: PICK_CONFETTI_CONE },
 		)
 
@@ -230,7 +238,7 @@ export namespace PlayerAbilities {
 			pick = null
 			return null
 		}
-		return { options: pick.options, chosen: pick.chosen, elapsedMs }
+		return { options: pick.options, chosen: pick.chosen, elapsedMs, lift: pick.lift }
 	}
 
 
@@ -342,6 +350,15 @@ export namespace PlayerAbilities {
 			if (offerSince > 0) offerSince += now - offerHeldAt
 			offerHeldAt = 0
 		}
+	}
+
+
+	// MARK: offerShownMs
+	/** Ms the upgrade cards have been on screen, skipping time a cinematic or reward held the screen. */
+	function offerShownMs(now: number): number {
+		if (offerSince <= 0) return 0
+		const held = offerHeldAt === 0 ? 0 : now - offerHeldAt
+		return Math.max(0, now - offerSince - held)
 	}
 
 
