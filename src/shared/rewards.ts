@@ -8,6 +8,12 @@ import { getLevelInfo, POP_COLORS } from "src/shared/bubbles"
  * player's current level needs, so they scale with level. Playtime gifts
  * are a quarter of that requirement; login, streak and update rewards are
  * half. The share is worked out when the reward is claimed.
+ *
+ * Claiming the 60-minute gift starts a rest window: leave within
+ * `REST_LEAVE_MINUTES` and stay away at least `REST_MIN_HOURS`, and the
+ * next visit's returning rewards (daily, streak and offline Roombas) are
+ * multiplied by `REST_MULTIPLIER`. Offline Roomba pops count at most
+ * `OFFLINE_MAX_HOURS` of away time.
  */
 export const RewardSettings = {
 	/** Share of the current level's XP requirement for login, streak and update rewards. */
@@ -19,7 +25,7 @@ export const RewardSettings = {
 	/** Shortest time away that earns Roomba pops. */
 	OFFLINE_MIN_MINUTES      : 5,
 	/** Time away counted at most. */
-	OFFLINE_MAX_HOURS        : 8,
+	OFFLINE_MAX_HOURS        : 24,
 	/**
 	 * Pops a Roomba collects per metre it drives, while its owner is away.
 	 * About 5 a minute for a Roomba at base speed.
@@ -27,6 +33,14 @@ export const RewardSettings = {
 	OFFLINE_POPS_PER_METRE   : 0.05,
 	/** Wait after joining before the first popup, so the loading view has gone. */
 	FIRST_POPUP_DELAY_MS     : 4000,
+	/** Playtime gift, in minutes, that opens the rest window. */
+	REST_GIFT_MINUTES        : 60,
+	/** Minutes after claiming that gift in which leaving arms the rest bonus. */
+	REST_LEAVE_MINUTES       : 5,
+	/** Hours away, after leaving in that window, before the rest bonus pays. */
+	REST_MIN_HOURS           : 1,
+	/** Multiplier on returning rewards when the rest bonus is earned. */
+	REST_MULTIPLIER          : 2,
 } as const
 
 
@@ -82,6 +96,25 @@ export function utcDay(timestamp: number): number {
  */
 export function getNextGiftMinutes(giftsGiven: number): number | null {
 	return RewardSettings.GIFT_MINUTES[giftsGiven] ?? null
+}
+
+
+// MARK: isHourGift
+/**
+ * True when this offer is the playtime gift that opens the rest window.
+ */
+export function isHourGift(offer: Pick<RewardOffer, 'id' | 'kind'>): boolean {
+	return offer.kind === RewardKind.GIFT && offer.id.endsWith(`-${RewardSettings.REST_GIFT_MINUTES}`)
+}
+
+
+// MARK: isReturningReward
+/**
+ * True for a reward offered because the player came back: daily login,
+ * streak, or Roomba pops collected while they were away.
+ */
+export function isReturningReward(kind: RewardKind): boolean {
+	return kind === RewardKind.DAILY || kind === RewardKind.STREAK || kind === RewardKind.OFFLINE
 }
 
 

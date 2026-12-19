@@ -297,8 +297,9 @@ export const registry: ComponentRegistration[] = [
 		mode       : 'synced',
 		entityGroup: PLAYERS_GROUP_ID,
 		defaults   : () => ({
-			pending   : [],
-			nextGiftAt: 0,
+			pending    : [],
+			nextGiftAt : 0,
+			restLeaveBy: 0,
 		}),
 	},
 	{

@@ -11,6 +11,7 @@ import { SpecialPopSettings } from 'src/shared/specialPops'
 import { clockSync } from 'src/shared/utils/clockSync'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { restRemainingMs } from 'src/client/ui/layouts/ui.rest'
 import { weatherClearance } from 'src/client/ui/layouts/ui.weather'
 
 
@@ -31,6 +32,7 @@ const XP_COLOR   = Color4.fromHexString('#ffd257ff')
 const POPS_COLOR = Color4.fromHexString('#7fe7ffff')
 const RAIN_COLOR = Color4.fromHexString('#9fa8ffff')
 const GIFT_COLOR = Color4.fromHexString('#ff8ad8ff')
+const REST_COLOR = Color4.fromHexString('#c9b6ffff')
 
 
 // MARK: formatMultiplier
@@ -64,8 +66,9 @@ function chipBox(text: string): { width: number, height: number, textW: number, 
 /**
  * Multipliers under the weather pill, at the top of the screen: XP and
  * pops (ascension perks times any lucky boost, with its time left), rain
- * (players present and the best rain perk), and the time to the next
- * playtime gift. A chip shows only when it is not ×1.
+ * (players present and the best rain perk), the time to the next playtime
+ * gift, and the rest window after the 60-minute gift. A chip shows only
+ * when it is not ×1.
  */
 export class BoostsLayer extends Layer {
 
@@ -92,12 +95,14 @@ export class BoostsLayer extends Layer {
 		const pops  = (1 + bonus) * (popLeft > 0 ? boost : 1)
 		const rain  = ComponentStore.getOrNull(SharedBubbleField)?.rateScale || 1
 		const gift  = Number(ComponentStore.getOrNull(PlayerRewards, userId)?.nextGiftAt ?? 0)
+		const rest  = restRemainingMs()
 
 		const chips: Chip[] = []
 		if (xp !== 1)   chips.push({ key: 'xp',   icon: 'arrow-up', color: XP_COLOR,   text: `XP ${formatMultiplier(xp)}${xpLeft > 0 ? `  ${formatClock(xpLeft)}` : ''}` })
 		if (pops !== 1) chips.push({ key: 'pops', icon: 'circle',   color: POPS_COLOR, text: `Pops ${formatMultiplier(pops)}${popLeft > 0 ? `  ${formatClock(popLeft)}` : ''}` })
 		if (rain !== 1) chips.push({ key: 'rain', icon: 'cloud-showers-heavy', color: RAIN_COLOR, text: `Rain ${formatMultiplier(rain)}` })
 		if (gift > 0)   chips.push({ key: 'gift', icon: 'gift',     color: GIFT_COLOR, text: gift > now ? `Gift in ${formatClock(gift - now)}` : 'Gift ready!' })
+		if (rest > 0)   chips.push({ key: 'rest', icon: 'moon',     color: REST_COLOR, text: `Leave in ${formatClock(rest)} for ×2` })
 		if (chips.length === 0) return []
 
 		const theme  = getTheme()

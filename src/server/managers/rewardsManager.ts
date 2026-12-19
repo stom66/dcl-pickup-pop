@@ -3,7 +3,7 @@ import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerRewards } from "src/shared/components/definitions/shared.playerRewards"
 import { VERSION } from "src/shared/data/version"
 import { getRoombaSpeed } from "src/shared/gadgets"
-import { formatDuration, getNextGiftMinutes, getOfflinePops, getRewardXp, RewardKind, RewardOffer, RewardSettings, utcDay } from "src/shared/rewards"
+import { formatDuration, getNextGiftMinutes, getOfflinePops, getRewardXp, isHourGift, isReturningReward, RewardKind, RewardOffer, RewardSettings, utcDay } from "src/shared/rewards"
 import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
 import { normalizeUserId } from "src/shared/utils/userId"
 
@@ -24,6 +24,10 @@ export type PlayerRewardsState = {
 	giftSeconds: number
 	/** Gifts given on `giftDay`. */
 	giftsGiven : number
+	/** Server time the rest window ends; 0 when none is open. */
+	restLeaveBy: number
+	/** True when they left during the rest window and the bonus is waiting on the next visit. */
+	restArmed  : boolean
 }
 
 
@@ -44,7 +48,9 @@ type RewardsSession = {
  * what their Roombas collected while they were away, as each applies.
  * Playtime gifts are offered as they play. Offers wait in a queue on the
  * synced `PlayerRewards` component until claimed, and are saved, so leaving
- * does not lose them. Storage is written at checkpoints by
+ * does not lose them. Claiming the 60-minute gift opens a rest window;
+ * leaving in that window and staying away an hour doubles the next visit's
+ * returning rewards. Storage is written at checkpoints by
  * `PlayerSessionManager`.
  */
 export namespace RewardsManager {
@@ -63,7 +69,7 @@ export namespace RewardsManager {
 
 	// MARK: createDefault
 	function createDefault(): PlayerRewardsState {
-		return { pending: [], lastSeenAt: 0, giftDay: 0, giftSeconds: 0, giftsGiven: 0 }
+		return { pending: [], lastSeenAt: 0, giftDay: 0, giftSeconds: 0, giftsGiven: 0, restLeaveBy: 0, restArmed: false }
 	}
 
 
@@ -77,6 +83,8 @@ export namespace RewardsManager {
 		state.giftDay     = readNumber(record.giftDay)
 		state.giftSeconds = readNumber(record.giftSeconds)
 		state.giftsGiven  = readNumber(record.giftsGiven)
+		state.restLeaveBy = readNumber(record.restLeaveBy)
+		state.restArmed   = record.restArmed === true
 
 		const kinds = Object.values(RewardKind) as string[]
 		if (Array.isArray(record.pending)) {
@@ -143,8 +151,9 @@ export namespace RewardsManager {
 		const nextGift = next === null ? 0 : Date.now() + Math.max(0, next * 60 - played) * 1000
 
 		ComponentStore.createOrReplace(PlayerRewards, {
-			pending   : state.pending.map((offer) => ({ ...offer, pops: [...offer.pops] })),
-			nextGiftAt: nextGift,
+			pending    : state.pending.map((offer) => ({ ...offer, pops: [...offer.pops] })),
+			nextGiftAt : nextGift,
+			restLeaveBy: state.restLeaveBy,
 		}, session.userId)
 	}
 
@@ -193,7 +202,9 @@ export namespace RewardsManager {
 			offers.push({ id: `update-${VERSION}`, kind: RewardKind.UPDATE, title: 'There\'s been an update!', message: 'Popop has been updated since your last visit. Here\'s a gift to celebrate.', xpShare: share, xp: 0, pops: empty })
 		}
 
-		const away = session.backed.get().lastSeenAt > 0 ? (now - session.backed.get().lastSeenAt) / 1000 : 0
+		const saved     = session.backed.get()
+		const away      = saved.lastSeenAt > 0 ? (now - saved.lastSeenAt) / 1000 : 0
+		const restBonus = restBonusEarned(saved, away)
 		if (away >= RewardSettings.OFFLINE_MIN_MINUTES * 60 && PlayerProgressManager.isReady(userId)) {
 			const progress = PlayerProgressManager.get(userId)
 			const pops     = getOfflinePops(progress.roombasByColor, getRoombaSpeed(progress.roombaSpeedRank, progress.perks), away)
@@ -212,9 +223,15 @@ export namespace RewardsManager {
 			}
 		}
 
+		if (restBonus) applyRestBonus(offers)
+
 		session.backed.update((state) => {
 			const ids     = new Set(state.pending.map((offer) => offer.id))
 			const pending = [...state.pending, ...offers.filter((offer) => !ids.has(offer.id))]
+			if (restBonus) {
+				const fresh = new Set(offers.map((offer) => offer.id))
+				applyRestBonus(pending.filter((offer) => !fresh.has(offer.id)))
+			}
 			const sameDay = state.giftDay === today
 			const gifts   = reconcileGiftClock(
 				pending,
@@ -229,12 +246,81 @@ export namespace RewardsManager {
 				giftDay    : today,
 				giftSeconds: gifts.giftSeconds,
 				giftsGiven : gifts.giftsGiven,
+				restLeaveBy: 0,
+				restArmed  : false,
 			}
 		})
 		// Count from this moment. Anything the server did before the player
 		// was here is not play time, and storage writes land after this.
 		session.countedAt = now
-		if (offers.length > 0) console.log('RewardsManager: sessionStart: offered', userId, offers.map((offer) => offer.id))
+		if (offers.length > 0) console.log('RewardsManager: sessionStart: offered', userId, offers.map((offer) => offer.id), restBonus ? 'rest bonus' : '')
+	}
+
+
+	// MARK: restBonusEarned
+	/**
+	 * True when this visit earns the rest bonus: they left during the rest
+	 * window and stayed away at least `REST_MIN_HOURS`.
+	 */
+	function restBonusEarned(
+		state: PlayerRewardsState,
+		away : number
+	): boolean {
+		const leftInWindow = state.restArmed || (state.restLeaveBy > 0 && state.lastSeenAt > 0 && state.lastSeenAt <= state.restLeaveBy)
+		return leftInWindow && away >= RewardSettings.REST_MIN_HOURS * 3600
+	}
+
+
+	// MARK: applyRestBonus
+	/**
+	 * Doubles returning offers already built for this visit, and notes it
+	 * on each one.
+	 */
+	function applyRestBonus(offers: RewardOffer[]): void {
+		const multiplier = RewardSettings.REST_MULTIPLIER
+		for (const offer of offers) {
+			if (!isReturningReward(offer.kind)) continue
+			offer.xpShare  *= multiplier
+			offer.xp       *= multiplier
+			offer.pops      = offer.pops.map((count) => count * multiplier)
+			offer.message   = `${offer.message} Doubled because you took a break.`
+			if (offer.kind === RewardKind.OFFLINE) {
+				const total   = offer.pops.reduce((sum, count) => sum + count, 0)
+				offer.title   = 'Your Roombas kept busy!'
+				offer.message = offer.message.replace(
+					/collected [\d,]+ pops/,
+					`collected ${total.toLocaleString()} pops`
+				)
+			}
+		}
+	}
+
+
+	// MARK: expireRestWindow
+	/**
+	 * Closes the rest window when the player is still here after it ends.
+	 */
+	function expireRestWindow(session: RewardsSession): void {
+		const state = session.backed.get()
+		if (state.restLeaveBy <= 0 || Date.now() < state.restLeaveBy) return
+		session.backed.update((current) => ({ ...current, restLeaveBy: 0 }))
+	}
+
+
+	// MARK: armRestOnLeave
+	/**
+	 * If the rest window is still open, marks the bonus as waiting on the
+	 * next visit and closes the window.
+	 */
+	function armRestOnLeave(session: RewardsSession): void {
+		const state = session.backed.get()
+		if (state.restLeaveBy <= 0) return
+		if (Date.now() > state.restLeaveBy) {
+			session.backed.update((current) => ({ ...current, restLeaveBy: 0, restArmed: false }))
+			return
+		}
+		session.backed.update((current) => ({ ...current, restLeaveBy: 0, restArmed: true }))
+		console.log('RewardsManager: armRestOnLeave:', session.userId)
 	}
 
 
@@ -249,6 +335,8 @@ export namespace RewardsManager {
 	export function accruePlay(userId: string): void {
 		const session = sessions.get(normalizeUserId(userId))
 		if (!session?.offered || !session.backed.isLoaded() || session.countedAt <= 0) return
+
+		expireRestWindow(session)
 
 		const now     = Date.now()
 		const seconds = Math.floor((now - session.countedAt) / 1000)
@@ -369,7 +457,14 @@ export namespace RewardsManager {
 		}
 
 		// Take it off the queue first, so a double click cannot claim twice
-		session.backed.update((state) => ({ ...state, pending: state.pending.filter((entry) => entry.id !== id) }))
+		session.backed.update((state) => {
+			const next = { ...state, pending: state.pending.filter((entry) => entry.id !== id) }
+			if (!isHourGift(offer)) return next
+			next.restLeaveBy = Date.now() + RewardSettings.REST_LEAVE_MINUTES * 60 * 1000
+			next.restArmed   = false
+			console.log('RewardsManager: claim: rest window opened', userId, next.restLeaveBy)
+			return next
+		})
 
 		const xp = getRewardXp(offer, ScoreBoard.getScore(userId))
 		BubbleManager.grantXp(userId, xp)
@@ -390,6 +485,7 @@ export namespace RewardsManager {
 		const session = sessions.get(normalizeUserId(userId))
 		if (!session?.backed.isLoaded()) return
 		if (session.offered) flushPlayTime(session, true)
+		expireRestWindow(session)
 		await session.backed.persist()
 	}
 
@@ -403,6 +499,7 @@ export namespace RewardsManager {
 		const session = sessions.get(key)
 		if (!session) return
 
+		if (session.backed.isLoaded()) armRestOnLeave(session)
 		await persist(userId)
 		if (sessions.get(key) === session) sessions.delete(key)
 	}

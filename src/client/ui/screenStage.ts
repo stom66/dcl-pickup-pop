@@ -6,9 +6,10 @@ import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
  * Which full-screen moment may be up.
  *
  * A cinematic comes first: a colour-unlock shot, a pipe or terminal shot,
- * or the shop opening. A reward popup comes second. The level-up upgrade
- * choice and achievement toasts share third place, so they may show
- * together, and both wait while a cinematic or a reward is up.
+ * or the shop opening. A reward popup comes second. The rest prompt after
+ * the 60-minute gift comes third. The level-up upgrade choice and
+ * achievement toasts share fourth place, so they may show together, and
+ * both wait while a cinematic, a reward, or the rest prompt is up.
  *
  * A moment that cannot show yet stays with its owner (the reward queue,
  * unspent upgrade points, the achievement toast queue) and appears when
@@ -17,6 +18,7 @@ import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 export namespace ScreenStage {
 
 	let rewardOccupies: () => boolean = () => false
+	let restOccupies  : () => boolean = () => false
 
 
 	// MARK: setRewardOccupier
@@ -27,6 +29,16 @@ export namespace ScreenStage {
 	 */
 	export function setRewardOccupier(occupies: () => boolean): void {
 		rewardOccupies = occupies
+	}
+
+
+	// MARK: setRestOccupier
+	/**
+	 * Registers the rest prompt. It reports true while the prompt is on
+	 * screen, so notices wait until the player leaves or keeps playing.
+	 */
+	export function setRestOccupier(occupies: () => boolean): void {
+		restOccupies = occupies
 	}
 
 
@@ -44,12 +56,22 @@ export namespace ScreenStage {
 	}
 
 
+	// MARK: allowsRest
+	/**
+	 * True when the rest prompt may draw. A cinematic or a reward popup
+	 * keeps it queued.
+	 */
+	export function allowsRest(): boolean {
+		return !isCinematic() && !rewardOccupies()
+	}
+
+
 	// MARK: allowsNotices
 	/**
 	 * True when the upgrade choice and achievement toasts may draw. They
-	 * wait through a cinematic and through a reward popup.
+	 * wait through a cinematic, a reward popup, and the rest prompt.
 	 */
 	export function allowsNotices(): boolean {
-		return !isCinematic() && !rewardOccupies()
+		return !isCinematic() && !rewardOccupies() && !restOccupies()
 	}
 }

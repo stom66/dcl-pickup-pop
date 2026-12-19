@@ -10,7 +10,7 @@ import { engine, Schemas } from "@dcl/sdk/ecs"
 export const PlayerRewards = engine.defineComponent(
 	'PlayerRewards',
 	{
-		pending   : Schemas.Array(Schemas.Map({
+		pending    : Schemas.Array(Schemas.Map({
 			id     : Schemas.String,
 			kind   : Schemas.String,
 			title  : Schemas.String,
@@ -20,7 +20,9 @@ export const PlayerRewards = engine.defineComponent(
 			pops   : Schemas.Array(Schemas.Int),
 		})),
 		/** Server time the next playtime gift arrives if the player keeps playing; 0 when none is left today. */
-		nextGiftAt: Schemas.Int64,
+		nextGiftAt : Schemas.Int64,
+		/** Server time the rest window ends; 0 when no rest prompt is open. */
+		restLeaveBy: Schemas.Int64,
 	}
 )
 
