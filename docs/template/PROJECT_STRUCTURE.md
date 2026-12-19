@@ -170,6 +170,8 @@ The synced components are the live state. Storage is a checkpoint:
 - Leaderboards use `ServerBackedState` and write on every accepted score.
 - Per-player stores (`PlayerActivity`, `PlayerPreferences`, `PlayerProgress`, all-time stats) use `PlayerBackedState` with
   `writeOnUpdate: false`. An update changes memory and the component only.
+  A checkpoint copies the live component into memory with `remember` and does not
+  publish that copy, so a save cannot overwrite a newer upgrade, pickup or score.
 - [`PlayerSessionManager`](../../src/server/managers/playerSessionManager.ts) is the one
   owner of the player entity. On enter it creates the entity and loads the stores. It
   writes them when a game completes (`EndingState.onEnter` calls `checkpoint()`) and

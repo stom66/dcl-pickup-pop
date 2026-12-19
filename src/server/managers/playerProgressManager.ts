@@ -239,6 +239,8 @@ export namespace PlayerProgressManager {
 	/**
 	 * Copies the live score, stats and Roombas into memory when they differ
 	 * from the last copy. `roombas` (owned per colour) is read at copy time.
+	 * The copy stays in memory: writing it back onto the component would
+	 * replace a pick or a pickup that landed while the save waited.
 	 */
 	async function capture(
 		userId : string,
@@ -247,7 +249,7 @@ export namespace PlayerProgressManager {
 		const session = sessions.get(normalizeUserId(userId))
 		if (!session?.backed.isLoaded()) return
 
-		await session.backed.updateAsync(async (current) => {
+		await session.backed.remember((current) => {
 			const live = readLive(userId, roombas())
 			if (live === null) {
 				console.error('PlayerProgressManager: capture: no player entity, leaving stored progress unchanged', userId)

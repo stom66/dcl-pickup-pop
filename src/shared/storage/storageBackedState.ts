@@ -132,6 +132,30 @@ export abstract class StorageBackedState<T extends object> {
 	}
 
 
+	// MARK: remember
+	/**
+	 * Copies `mutator`'s result into memory and marks it for the next
+	 * `persist`. Does not publish.
+	 *
+	 * For a checkpoint of state that already lives on a component. Publishing
+	 * that copy would wait at the queue, then write it back over anything
+	 * that changed in the meantime: an upgrade pick, a pickup, a score.
+	 */
+	public remember(mutator: (state: T) => T): Promise<void> {
+		return this.enqueue(async () => {
+			if (!await this.load()) {
+				console.error(`StorageBackedState: remember: dropped an update for ${this.storageLabel()} because storage has not been read`)
+				return
+			}
+
+			// The read inside `mutator` and this write stay in one turn.
+			// An await between them would let a newer change get copied over.
+			this.state   = this.normalize(mutator(this.state))
+			this.isDirty = true
+		})
+	}
+
+
 	// MARK: persist
 	/**
 	 * Writes the current in-memory state to storage when dirty.

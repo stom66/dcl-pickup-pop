@@ -69,8 +69,9 @@ export namespace BubbleManager {
 	// Fractions of XP owed from the XP perks, and pickups toward the next bonus pop
 	const xpCarry          = new Map<string, number>()
 	const bonusCount       = new Map<string, number>()
-	// Last upgrade click applied, so a retried request does not spend twice.
-	const choiceTokens     = new Map<string, number>()
+	// Last upgrade click applied, and the rank it reached, so a retried
+	// request does not spend twice. A retry whose rank was since lost applies again.
+	const choiceTokens     = new Map<string, { token: number, rank: number }>()
 	// Players whose leave has started. New pickups are dropped so they cannot
 	// land in the queue after the leave has already copied progress out.
 	const departed         = new Set<string>()
@@ -1433,7 +1434,6 @@ export namespace BubbleManager {
 		}
 
 		const key = normalizeUserId(userId)
-		if (token > 0 && choiceTokens.get(key) === token) return
 		if (!progressReady(userId)) return
 
 		const value = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
@@ -1443,6 +1443,12 @@ export namespace BubbleManager {
 		}
 
 		const ranks = readRanks(value)
+		const prior = token > 0 ? choiceTokens.get(key) : undefined
+		// Same click, and the rank it paid for is still there. A save used to
+		// write an older copy back over this, so a retry with the rank gone
+		// has to spend the point again.
+		if (prior !== undefined && prior.token === token && (ranks[id] ?? 0) >= prior.rank) return
+
 		const level = getLevelInfo(ScoreBoard.getScore(userId)).level
 		if (getUnspentPoints(level, ranks) <= 0) {
 			console.log('BubbleManager: chooseUpgrade: rejected, no points', userId, id)
@@ -1461,9 +1467,10 @@ export namespace BubbleManager {
 			return
 		}
 
-		value[RANK_FIELDS[id]] = ranks[id] + 1
-		if (token > 0) choiceTokens.set(key, token)
-		console.log('BubbleManager: chooseUpgrade:', userId, id, 'rank', ranks[id] + 1)
+		const next = ranks[id] + 1
+		value[RANK_FIELDS[id]] = next
+		if (token > 0) choiceTokens.set(key, { token, rank: next })
+		console.log('BubbleManager: chooseUpgrade:', userId, id, 'rank', next)
 	}
 
 
@@ -1514,6 +1521,7 @@ export namespace BubbleManager {
 		}
 
 		departed.add(key)
+		choiceTokens.delete(key)
 		waitingLogged.delete(key)
 		missingTransform.delete(key)
 		lastPulseAt.delete(key)
