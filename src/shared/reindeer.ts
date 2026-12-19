@@ -1,5 +1,6 @@
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { CHRISTMAS_REINDEER } from 'src/shared/settings'
+import { avoidTanks } from 'src/shared/tanks'
 import { hashPair, mulberry32 } from 'src/shared/utils/seededRandom'
 
 
@@ -8,7 +9,9 @@ export const ReindeerSettings = {
 	FALL_DURATION_MS    : 2600,
 	LANES_PER_SOURCE    : 3,
 	PASS_DURATION_MS    : 18000,
+	TURN_DURATION_MS    : 10000,
 	SIDE_OVERSHOOT      : 18,
+	DROP_MARGIN         : BS.EDGE_MARGIN + 2,
 	TAIL_BACK           : 1,
 	TAIL_LIFT           : 1.5,
 	TAIL_SPREAD         : 0.4,
@@ -53,7 +56,7 @@ export function getExtraReindeerPose(
 // MARK: getExtraReindeerSource
 /** Returns a stable numeric source id for a summoned extra reindeer. */
 export function getExtraReindeerSource(seed: number): number {
-	return hashPair(Math.floor(seed / 1000), 0x524549)
+	return hashPair(seed, 0x524549)
 }
 
 
@@ -65,7 +68,7 @@ export function getRainFallDuration(): number {
 
 
 // MARK: isReindeerOverHall
-/** True when the pose is above the playable hall and can safely drop pops. */
+/** True when the pose is above the playable hall for trail visibility. */
 export function isReindeerOverHall(pose: ReindeerPose): boolean {
 	return pose.x >= BS.ARENA_OFFSET + BS.EDGE_MARGIN && pose.x <= BS.ARENA_OFFSET + BS.ARENA_SIZE_X - BS.EDGE_MARGIN
 		&& pose.z >= BS.ARENA_OFFSET + BS.EDGE_MARGIN && pose.z <= BS.ARENA_OFFSET + BS.ARENA_SIZE_Z - BS.EDGE_MARGIN
@@ -81,19 +84,22 @@ export function getReindeerDropPose(
 	seed        : number,
 	serverTimeMs: number
 ): { x: number, z: number } {
-	const poses: ReindeerPose[] = []
+	const margin = ReindeerSettings.DROP_MARGIN
+	const min    = BS.ARENA_OFFSET + margin
+	const maxX   = BS.ARENA_OFFSET + BS.ARENA_SIZE_X - margin
+	const maxZ   = BS.ARENA_OFFSET + BS.ARENA_SIZE_Z - margin
+	const side   = (Math.random() * 2 - 1) * ReindeerSettings.TAIL_SPREAD
+	const drops  : { x: number, z: number }[] = []
 	for (let lane = 0; lane < ReindeerSettings.LANES_PER_SOURCE; lane++) {
-		const pose = getReindeerPose(seed, lane, serverTimeMs)
-		if (isReindeerOverHall(pose)) poses.push(pose)
+		const pose    = getReindeerPose(seed, lane, serverTimeMs)
+		const heading = pose.yaw * Math.PI / 180
+		const x       = pose.x - Math.sin(heading) * ReindeerSettings.TAIL_BACK + Math.cos(heading) * side
+		const z       = pose.z - Math.cos(heading) * ReindeerSettings.TAIL_BACK - Math.sin(heading) * side
+		if (x < min || x > maxX || z < min || z > maxZ) continue
+		// The north tank row can push a landing back towards the wall.
+		if (avoidTanks(x, z).z <= maxZ) drops.push({ x, z })
 	}
-
-	const source = poses[Math.floor(Math.random() * poses.length)] ?? getReindeerPose(seed, 0, serverTimeMs)
-	const heading = source.yaw * Math.PI / 180
-	const side    = (Math.random() * 2 - 1) * ReindeerSettings.TAIL_SPREAD
-	return {
-		x: source.x - Math.sin(heading) * ReindeerSettings.TAIL_BACK + Math.cos(heading) * side,
-		z: source.z - Math.cos(heading) * ReindeerSettings.TAIL_BACK - Math.sin(heading) * side,
-	}
+	return drops[Math.floor(Math.random() * drops.length)]
 }
 
 
@@ -103,19 +109,55 @@ function getReindeerPose(
 	lane        : number,
 	serverTimeMs: number
 ): ReindeerPose {
-	const random = mulberry32(hashPair(seed, lane))
-	const zA     = BS.ARENA_OFFSET + 8 + random() * (BS.ARENA_SIZE_Z - 16)
-	const zB     = BS.ARENA_OFFSET + 8 + random() * (BS.ARENA_SIZE_Z - 16)
-	const offset = (lane % ReindeerSettings.LANES_PER_SOURCE) / ReindeerSettings.LANES_PER_SOURCE
-	const cycle  = ReindeerSettings.PASS_DURATION_MS * 2
-	const phase  = ((serverTimeMs / cycle + offset) % 1 + 1) % 1
-	const forward = phase < 0.5
-	const t      = forward ? phase * 2 : (phase - 0.5) * 2
-	const minX   = BS.ARENA_OFFSET - ReindeerSettings.SIDE_OVERSHOOT
-	const maxX   = BS.ARENA_OFFSET + BS.ARENA_SIZE_X + ReindeerSettings.SIDE_OVERSHOOT
-	const x      = forward ? minX + (maxX - minX) * t : maxX + (minX - maxX) * t
-	const z      = forward ? zA + (zB - zA) * t : zB + (zA - zB) * t
-	const dx     = forward ? maxX - minX : minX - maxX
-	const dz     = forward ? zB - zA : zA - zB
-	return { x, z, yaw: Math.atan2(dx, dz) * 180 / Math.PI }
+	const flight  = ReindeerSettings.PASS_DURATION_MS
+	const period  = flight + ReindeerSettings.TURN_DURATION_MS
+	const clock   = serverTimeMs + lane * period / ReindeerSettings.LANES_PER_SOURCE + hashPair(seed, 17) % period
+	const pass    = Math.floor(clock / period)
+	const elapsed = clock - pass * period
+	const route   = crossing(seed, lane, pass)
+	const { start, end } = route
+
+	if (elapsed < flight) {
+		const t  = elapsed / flight
+		const dx = end.x - start.x
+		const dz = end.z - start.z
+		return { x: start.x + dx * t, z: start.z + dz * t, yaw: Math.atan2(dx, dz) * 180 / Math.PI }
+	}
+
+	// Adjacent sides share an outer corner. Pull the turn towards it so
+	// the reindeer stays in the padding until its next crossing.
+	const next = crossing(seed, lane, pass + 1).start
+	const cx   = route.acrossX ? end.x : next.x
+	const cz   = route.acrossX ? next.z : end.z
+	const t    = (elapsed - flight) / ReindeerSettings.TURN_DURATION_MS
+	const u    = 1 - t
+	const dx   = (cx - end.x) * u * u + (next.x - cx) * t * t
+	const dz   = (cz - end.z) * u * u + (next.z - cz) * t * t
+	return {
+		x  : cx + (end.x - cx) * u ** 3 + (next.x - cx) * t ** 3,
+		z  : cz + (end.z - cz) * u ** 3 + (next.z - cz) * t ** 3,
+		yaw: Math.atan2(dx, dz) * 180 / Math.PI,
+	}
+}
+
+
+// MARK: crossing
+// Alternate axes, rolling fresh endpoints and direction on every pass.
+// Even the shorter crossing spends 10.44 s inside the drop zone, longer than
+// the 9.33 s gap between lanes.
+function crossing(
+	seed: number,
+	lane: number,
+	pass: number
+) {
+	const acrossX = (pass + lane + seed) % 2 === 0
+	const random  = mulberry32(hashPair(hashPair(seed, lane), pass))
+	const low     = BS.ARENA_OFFSET - ReindeerSettings.SIDE_OVERSHOOT
+	const high    = BS.ARENA_OFFSET + (acrossX ? BS.ARENA_SIZE_X : BS.ARENA_SIZE_Z) + ReindeerSettings.SIDE_OVERSHOOT
+	const span    = (acrossX ? BS.ARENA_SIZE_Z : BS.ARENA_SIZE_X) - 16
+	const a       = BS.ARENA_OFFSET + 8 + random() * span
+	const b       = BS.ARENA_OFFSET + 8 + random() * span
+	const first   = acrossX ? { x: low, z: a } : { x: a, z: low }
+	const last    = acrossX ? { x: high, z: b } : { x: b, z: high }
+	return random() < 0.5 ? { acrossX, start: first, end: last } : { acrossX, start: last, end: first }
 }

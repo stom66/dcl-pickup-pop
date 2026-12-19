@@ -1,8 +1,9 @@
 import { Animator, ColliderLayer, engine, Entity, GltfContainer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
-import { POP_COLORS } from 'src/shared/bubbles'
+import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ParticleLevel } from 'src/shared/playerPreferences'
+import { ProgressionSettings } from 'src/shared/progression'
 import { getBaseReindeerPose, getExtraReindeerPose, isReindeerOverHall, ReindeerSettings } from 'src/shared/reindeer'
 import { activeExtraUntil } from 'src/shared/weather'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -21,6 +22,7 @@ type ReindeerView = {
 	shown   : boolean
 	emergeAt: number
 	entryX  : number
+	entryZ  : number
 }
 
 
@@ -95,15 +97,19 @@ export namespace Reindeer {
 			return
 		}
 
-				const pose = getBaseReindeerPose(color, lane, serverNow)
+		const pose = getBaseReindeerPose(color, lane, serverNow)
 		if (!view.shown) {
 			view.emergeAt = now - startedAt < ARRIVE_MS ? 0 : now
-			view.entryX   = pose.yaw > 0 ? 4 : 188
+			const angle = pose.yaw * Math.PI / 180
+			const dx    = Math.sin(angle)
+			const dz    = Math.cos(angle)
+			view.entryX = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 4 : BS.ARENA_SIZE_X + 60) : pose.x
+			view.entryZ = Math.abs(dx) > Math.abs(dz) ? pose.z : (dz > 0 ? 4 : BS.ARENA_SIZE_Z + 60)
 		}
-		const t    = view.emergeAt === 0 ? 1 : Math.min(1, (now - view.emergeAt) / 5000)
+		const t    = view.emergeAt === 0 ? 1 : Math.min(1, (now - view.emergeAt) / ProgressionSettings.CLOUD_EMERGE_MS)
 		const fromX = view.entryX
 		Transform.getMutable(view.root).scale = Vector3.scale(Vector3.One(), Math.min(1, t * 4))
-		setPose(view, pose.x * t + fromX * (1 - t), pose.z, pose.yaw)
+		setPose(view, pose.x * t + fromX * (1 - t), pose.z * t + view.entryZ * (1 - t), pose.yaw)
 		setShown(view, true)
 	}
 
@@ -191,7 +197,7 @@ export namespace Reindeer {
 		// The model faces local +Z. This point sits one metre behind its origin
 		// and 1.5 m above it. World simulation leaves particles behind in flight.
 		Transform.create(emitter, { parent: root, position: Vector3.create(0, ReindeerSettings.TAIL_LIFT, -ReindeerSettings.TAIL_BACK), rotation: Quaternion.fromEulerDegrees(0, 180, 0) })
-		return { root, emitter, color, extra, shown: false, emergeAt: 0, entryX: 0 }
+		return { root, emitter, color, extra, shown: false, emergeAt: 0, entryX: 0, entryZ: 0 }
 	}
 
 
