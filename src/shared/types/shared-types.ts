@@ -98,6 +98,15 @@ export type NotifyBubblesTankLaunchPayload = {
 }
 
 
+// MARK: NotifyBubblesPipeDrainPayload
+export type NotifyBubblesPipeDrainPayload = {
+	userId: string
+	color : number
+	amount: number
+	sentAt: number
+}
+
+
 // MARK: NotifyBubblesClearPayload
 export type NotifyBubblesClearPayload = {
 	epoch : number

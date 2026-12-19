@@ -50,10 +50,11 @@ export enum MessageType {
 	REQUEST_WEATHER_BOOST  = 'requestWeatherBoost',
 	REQUEST_WEATHER_CLOUD  = 'requestWeatherCloud',
 
-	NOTIFY_BUBBLES_CLEAR    = 'notifyBubblesClear',
-	NOTIFY_BUBBLES_COLLECT  = 'notifyBubblesCollect',
-	NOTIFY_BUBBLES_SNAPSHOT = 'notifyBubblesSnapshot',
-	NOTIFY_BUBBLES_SPAWN    = 'notifyBubblesSpawn',
+	NOTIFY_BUBBLES_CLEAR       = 'notifyBubblesClear',
+	NOTIFY_BUBBLES_COLLECT     = 'notifyBubblesCollect',
+	NOTIFY_BUBBLES_PIPE_DRAIN  = 'notifyBubblesPipeDrain',
+	NOTIFY_BUBBLES_SNAPSHOT    = 'notifyBubblesSnapshot',
+	NOTIFY_BUBBLES_SPAWN       = 'notifyBubblesSpawn',
 	NOTIFY_BUBBLES_TANK_LAUNCH = 'notifyBubblesTankLaunch',
 
 	NOTIFY_ROOMBAS_COLLECT = 'notifyRoombasCollect',
@@ -242,6 +243,13 @@ const Messages = {
 		userId: Schemas.String,
 		color : Schemas.Int,
 		xp    : Schemas.Int,
+	}),
+
+	// Pops already in a tank left through its converter pipe when that pipe turned on
+	[MessageType.NOTIFY_BUBBLES_PIPE_DRAIN]: notifySchema({
+		userId: Schemas.String,
+		color : Schemas.Int,
+		amount: Schemas.Int,
 	}),
 
 	[MessageType.NOTIFY_BUBBLES_SPAWN]: notifySchema({

@@ -7,7 +7,9 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { getPipeCenter, getTankPosition, getTankScale, isPipeOn, PipeSettings as PS, TankSettings as TS } from 'src/shared/tanks'
+import { NotifyBubblesPipeDrainPayload } from 'src/shared/types/shared-types'
 import { timers } from 'src/shared/utils/timers'
+import { isSameUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { PopAudio } from 'src/client/bubbles/popAudio'
@@ -107,34 +109,66 @@ export namespace Pipes {
 		position: Vector3
 	): boolean {
 		if (!isOn(color)) return false
+		return playThrough(color, banked, position.x, position.y + 1, position.z, false)
+	}
 
-		const now  = Date.now()
-		let at     = color
-		let delay  = 0
-		let amount = banked
 
-		BubbleField.launchFlights(at, position.x, position.y + 1, position.z, views[at].inlet, Math.min(FLY_MAX, Math.max(1, amount)), FLY_SPREAD_MS, FLY_FLIGHT_MS, false)
+	// MARK: playDrain
+	/**
+	 * Plays pops leaving the local player's tank of `color` through its
+	 * converter pipe. Other players' drains are ignored: a pipe shows only
+	 * the local player's own state.
+	 */
+	export function playDrain(data: NotifyBubblesPipeDrainPayload): void {
+		if (!isSameUserId(data.userId, getPlayer()?.userId)) return
+		if (!views[data.color] || data.amount <= 0) return
+		const position = getTankPosition(data.color)
+		playThrough(data.color, data.amount, position.x, BS.FLOOR_Y + TS.HEIGHT, position.z, true)
+	}
+
+
+	// MARK: playThrough
+	/**
+	 * Flies `amount` pops of `color` from (`x`, `y`, `z`) into that pipe's
+	 * holding tank, then up every pipe that is on. `forceFirst` plays the
+	 * first hop even when the unlock has not reached this client yet.
+	 */
+	function playThrough(
+		color     : number,
+		amount    : number,
+		x         : number,
+		y         : number,
+		z         : number,
+		forceFirst: boolean
+	): boolean {
+		const now   = Date.now()
+		let at      = color
+		let delay   = 0
+		let carried = amount
+
+		BubbleField.launchFlights(at, x, y, z, views[at].inlet, Math.min(FLY_MAX, Math.max(1, carried)), FLY_SPREAD_MS, FLY_FLIGHT_MS, false)
 		delay += FLY_FLIGHT_MS + FLY_SPREAD_MS
 
-		while (isOn(at)) {
+		while (at < views.length && (isOn(at) || (forceFirst && at === color))) {
 			const view   = views[at]
 			const next   = at + 1
-			const out    = Math.floor(amount / PS.RATIO)
-			const target = isOn(next) ? views[next].inlet : Tanks.getMouth(next)
+			const out    = Math.floor(carried / PS.RATIO)
+			const target = isOn(next) ? views[next]?.inlet : Tanks.getMouth(next)
 			view.busyUntil = Math.max(view.busyUntil, now + delay + HOP_MS + TRANSFER_HOLD_MS)
 
 			const inlet = Transform.get(view.inlet).position
 			const count = Math.min(FLY_MAX, Math.max(1, out))
 			const start = delay
-			if (target !== null) {
+			if (target !== null && target !== undefined) {
 				timers.setTimeout(() => {
 					BubbleField.launchFlights(next, inlet.x, inlet.y + BS.ZOOM_TARGET_LIFT, inlet.z, target, count, FLY_SPREAD_MS, HOP_MS, false, 0.3)
 				}, start)
 			}
 
-			delay += HOP_MS + FLY_SPREAD_MS / 2
-			amount = Math.max(1, out)
-			at     = next
+			delay      += HOP_MS + FLY_SPREAD_MS / 2
+			carried     = Math.max(1, out)
+			at          = next
+			forceFirst  = false
 		}
 
 		timers.setTimeout(() => PopAudio.playDeposit(), delay)

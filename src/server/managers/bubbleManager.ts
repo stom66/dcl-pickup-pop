@@ -12,7 +12,7 @@ import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
 import { ABILITY_SPOTS, isNearShopSpot, isShopOpen, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
-import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearTank, pipesOnForUnlocks, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
+import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 import { activeExtraUntil, getEffectiveSpawnRate, getRainScale, getRateWander, getStormSpawnRate, perCloudRate } from "src/shared/weather"
@@ -34,6 +34,17 @@ type PendingCollect = {
 	userId: string
 	ids   : number[]
 	colors: number[]
+}
+
+
+/** The tank fields a deposit, an unlock, or a pipe drain reads and writes. */
+type RunStats = {
+	tankFill        : number[]
+	tanksLaunched   : number
+	launchesByColor : number[]
+	unlockedColors  : number
+	pipesOn         : number
+	pipeHeld        : number[]
 }
 
 
@@ -64,6 +75,8 @@ export namespace BubbleManager {
 	// land in the queue after the leave has already copied progress out.
 	const departed         = new Set<string>()
 	const waitingLogged    = new Set<string>()
+	/** Players whose open pipes are being emptied, so a launch cannot start a second pass. */
+	const draining         = new Set<string>()
 	// Spatial grid of bubble ids, for Roomba searches
 	const GRID_CELL        = 4
 	const GRID_COLS        = Math.ceil(BS.ARENA_SIZE_X / GRID_CELL)
@@ -519,7 +532,7 @@ export namespace BubbleManager {
 	 */
 	function depositToTank(
 		userId: string,
-		stats : { tankFill: number[], tanksLaunched: number, launchesByColor: number[], unlockedColors: number, pipesOn: number },
+		stats : RunStats,
 		color : number,
 		amount: number
 	): void {
@@ -556,7 +569,7 @@ export namespace BubbleManager {
 	 */
 	function applyEarnedUnlocks(
 		userId: string,
-		stats : { launchesByColor: number[], unlockedColors: number, pipesOn: number }
+		stats : RunStats
 	): void {
 		const unlocked = clampUnlocked(stats.unlockedColors)
 		const earned   = getEarnedUnlocks({ unlockedColors: unlocked, launchesByColor: readCounts(stats.launchesByColor) })
@@ -569,6 +582,66 @@ export namespace BubbleManager {
 		stats.pipesOn        = pipesOnForUnlocks(earned)
 		refreshActiveColors()
 		console.log('BubbleManager: applyEarnedUnlocks:', userId, 'unlocked colours', unlocked, '->', earned)
+		drainOpenPipesOn(userId, stats)
+	}
+
+
+	// MARK: drainOpenPipes
+	/**
+	 * Sends the pops already sitting in every tank whose converter pipe is
+	 * on up that pipe, at `PipeSettings.RATIO` to 1, and leaves the tank
+	 * empty. The share that arrives may launch the tank it lands in.
+	 * No-op until the player's saved progress is loaded.
+	 */
+	export function drainOpenPipes(userId: string): void {
+		if (!progressReady(userId)) return
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return
+		drainOpenPipesOn(userId, stats)
+	}
+
+
+	// MARK: drainOpenPipesOn
+	/**
+	 * `drainOpenPipes` for a stats record already in hand. A pipe that turns
+	 * on while this is running, because the fed tank launched, is emptied
+	 * on the next pass.
+	 */
+	function drainOpenPipesOn(
+		userId: string,
+		stats : RunStats
+	): void {
+		const key = normalizeUserId(userId)
+		if (!key || draining.has(key)) return
+		draining.add(key)
+		try {
+			let guard = 0
+			while (guard++ < POP_COLORS.length) {
+				const unlocked = clampUnlocked(stats.unlockedColors)
+				const mask     = pipesOnForUnlocks(unlocked)
+				if (stats.pipesOn !== mask) stats.pipesOn = mask
+
+				for (let color = 0; color < POP_COLORS.length - 1; color++) {
+					if (!isPipeOn(color, unlocked)) continue
+					const fill   = readCounts(stats.tankFill)
+					const amount = fill[color]
+					if (amount <= 0) continue
+
+					fill[color]    = 0
+					stats.tankFill = fill
+					const route    = routeThroughPipes(readCounts(stats.pipeHeld), color, amount, unlocked)
+					stats.pipeHeld = route.held
+					console.log('BubbleManager: drainOpenPipes:', userId, 'colour', color, 'sent', amount, 'into', route.color, 'as', route.amount)
+					void net.send(MessageType.NOTIFY_BUBBLES_PIPE_DRAIN, stampSentAt({ userId, color, amount }))
+					if (route.amount > 0) depositToTank(userId, stats, route.color, route.amount)
+					if (clampUnlocked(stats.unlockedColors) !== unlocked) break
+				}
+
+				if (clampUnlocked(stats.unlockedColors) === unlocked) break
+			}
+		} finally {
+			draining.delete(key)
+		}
 	}
 
 

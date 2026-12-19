@@ -100,8 +100,9 @@ export const ExchangeSettings = {
  * per player. A pipe turns on by itself once the next
  * colour's tank is unlocked, and stays on. While it is on, pops banked
  * into its tank (and pops arriving from the pipe below) skip that tank
- * and go up to the next at `RATIO` to 1. What does not divide evenly
- * waits in the holding tank for the next bank.
+ * and go up to the next at `RATIO` to 1. Turning the pipe on also
+ * empties the tank it leaves, and feeds those pops up the same way.
+ * What does not divide evenly waits in the holding tank for the next bank.
  */
 export const PipeSettings = {
 	/** Pops in for each pop out. */
