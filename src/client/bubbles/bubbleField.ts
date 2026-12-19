@@ -916,11 +916,11 @@ export namespace BubbleField {
 			setShown(zoomer.entity, true)
 
 			const t      = Math.min(1, (now - zoomer.startedAt) / zoomer.duration)
-			const target = zoomer.target !== null ? Transform.getOrNull(zoomer.target) : null
+			const target = zoomer.target !== null ? worldPositionOf(zoomer.target) : null
 			if (target) {
-				zoomer.lastX = target.position.x
-				zoomer.lastY = target.position.y + BS.ZOOM_TARGET_LIFT
-				zoomer.lastZ = target.position.z
+				zoomer.lastX = target.x
+				zoomer.lastY = target.y + BS.ZOOM_TARGET_LIFT
+				zoomer.lastZ = target.z
 			}
 
 			if (t >= 1) {
@@ -935,6 +935,37 @@ export namespace BubbleField {
 			transform.position = point.position
 			transform.scale    = Vector3.create(point.size, point.size, point.size)
 		}
+	}
+
+
+	// MARK: worldPositionOf
+	/**
+	 * World position of `entity`, walking parents. Transform.position is local,
+	 * and a Roomba intake sits under a moving root.
+	 */
+	function worldPositionOf(entity: Entity): Vector3 | null {
+		const local = Transform.getOrNull(entity)
+		if (!local) return null
+
+		let x      = local.position.x
+		let y      = local.position.y
+		let z      = local.position.z
+		let parent = local.parent
+		let guard  = 0
+		while (parent !== undefined && parent !== 0 && guard < 8) {
+			const transform = Transform.getOrNull(parent)
+			if (!transform) break
+			const rotated = Vector3.rotate(
+				Vector3.create(x * transform.scale.x, y * transform.scale.y, z * transform.scale.z),
+				transform.rotation
+			)
+			x      = transform.position.x + rotated.x
+			y      = transform.position.y + rotated.y
+			z      = transform.position.z + rotated.z
+			parent = transform.parent
+			guard += 1
+		}
+		return Vector3.create(x, y, z)
 	}
 
 

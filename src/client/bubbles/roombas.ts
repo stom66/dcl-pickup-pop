@@ -1,4 +1,4 @@
-import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, InputAction, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, Font, InputAction, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, Tween } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector2, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
@@ -19,37 +19,47 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { CounterDisplay, RoombaCounter } from 'src/client/bubbles/roombaCounter'
-import { createRoombaKit, placeRoombaKit, removeRoombaKit, ROOMBA_KIT_PARTS, RoombaKit, setRoombaKitRank } from 'src/client/bubbles/roombaKit'
+import { createRoombaKit, ROOMBA_KIT_PARTS, RoombaKit, setRoombaKitRank } from 'src/client/bubbles/roombaKit'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
 
 
 type RoombaView = {
-	body     : Entity
-	lid      : Entity
-	portrait : Entity
-	intake   : Entity
+	/** Moves and hops; the body, lid, portrait, intake, hit and bang sit under it. */
+	root          : Entity
+	body          : Entity
+	lid           : Entity
+	portrait      : Entity
+	intake        : Entity
 	/** Invisible click sphere, so a Roomba is easy to kick. */
-	hit      : Entity
-	kit      : RoombaKit
+	hit           : Entity
+	kit           : RoombaKit
 	/** The glowing base band, while the owner has Roomba lights. */
-	lights   : Entity[]
-	x        : number
-	z        : number
-	heading  : number
-	targetX  : number
-	targetZ  : number
-	targetH  : number
-	owner    : string
-	color    : number
+	lights        : Entity[]
+	x             : number
+	z             : number
+	heading       : number
+	targetX       : number
+	targetZ       : number
+	targetH       : number
+	owner         : string
+	color         : number
 	/** True while the Kick prompt is on this Roomba. */
-	kickable : boolean
+	kickable      : boolean
 	/** Exclamation mark above the portrait while a kick is showing. */
-	bang     : Entity
-	bangUntil: number
+	bang          : Entity
+	bangUntil     : number
 	/** Height above the floor during a kick. Zero when it is not jumping. */
-	hop      : number
+	hop           : number
+	followFromX   : number
+	followFromZ   : number
+	followFromH   : number
+	followToX     : number
+	followToZ     : number
+	followToH     : number
+	followStarted : number
+	followDuration: number
 }
 
 
@@ -130,7 +140,6 @@ const BODY_HEIGHT     = 0.22
 const LID_HEIGHT      = 0.06
 const PORTRAIT_SIZE   = 0.55
 const PORTRAIT_Y      = BODY_HEIGHT + LID_HEIGHT + 0.08 + PORTRAIT_SIZE / 2
-const EASE            = 8
 const TO_OWNER_MS     = 900
 const TO_OWNER_MAX    = 6
 const BODY_COLOR      = Color4.fromHexString('#2b2f38ff')
@@ -181,6 +190,14 @@ const PUFF_EVERY_MS   = 20
 /** Trail clouds start once the Roomba is this far above its usual height. */
 const PUFF_MIN_HOP    = 0.25
 const BANG_COLOR      = Color4.fromHexString('#ffe566ff')
+/** Local offsets from the root, which sits at the centre of the body. */
+const LID_AT          = Vector3.create(0, BODY_HEIGHT / 2 + LID_HEIGHT / 2, 0)
+const PORTRAIT_AT     = Vector3.create(0, PORTRAIT_Y - BODY_HEIGHT / 2, 0)
+const INTAKE_AT       = Vector3.create(0, BODY_HEIGHT / 2 - BS.ZOOM_TARGET_LIFT, 0)
+const HIT_AT          = Vector3.create(0, HIT_LIFT - BODY_HEIGHT / 2, 0)
+const BANG_AT_Y       = PORTRAIT_Y - BODY_HEIGHT / 2 + PORTRAIT_SIZE * 0.55
+/** Skip a follow tween when the snapshot barely moved. */
+const FOLLOW_EPS      = 0.005
 
 
 /**
@@ -192,7 +209,7 @@ const BANG_COLOR      = Color4.fromHexString('#ffe566ff')
  * of any colour, so every display shows their own next price. Each Roomba's
  * lid glows in its colour; with Roomba lights (the seventh upgrade at the
  * Roomba computer) each also gets a band round its base glowing in its colour.
- * Roombas follow `SharedRoombas`, easing toward each update. When one picks
+ * Roombas follow `SharedRoombas`, tweening from one snapshot to the next. When one picks
  * pops up they fly into it, and for the local player's own Roombas a few
  * then fly on to the player, since they land in the backpack.
  * Another player's Roomba shows a left-click Kick prompt. The kick plays
@@ -297,7 +314,7 @@ export namespace Roombas {
 			seen.add(roomba.id)
 			let view = views.get(roomba.id)
 			if (!view) {
-				view = createRoomba(roomba.owner, roomba.color, roomba.x, roomba.z)
+				view = createRoomba(roomba.owner, roomba.color, roomba.x, roomba.z, roomba.heading)
 				views.set(roomba.id, view)
 			}
 			view.targetX = roomba.x
@@ -306,21 +323,18 @@ export namespace Roombas {
 			const pending = holdPendingKick(roomba.id, roomba.x, roomba.z, view, now)
 			followKick(view, roomba.id, roomba.x, roomba.z, roomba.heading, pending)
 			syncKickTarget(view, roomba.id)
-			if (!stepKick(view, roomba.id, now)) easeRoomba(view, dt)
-			else placeRoomba(view)
+			if (stepKick(view, roomba.id, now)) placeRoomba(view)
+			else followRoomba(view, now)
+			setRoombaKitRank(view.kit, speedRankOf(view.owner), BODY_HEIGHT)
+			setLights(view, hasLights(view.owner))
+			stepBang(view, now)
 		}
 
 		for (const [id, view] of views) {
 			if (seen.has(id)) continue
 			pointerEventsSystem.removeOnPointerDown(view.hit)
-			engine.removeEntity(view.body)
-			engine.removeEntity(view.lid)
-			engine.removeEntity(view.portrait)
-			engine.removeEntity(view.intake)
-			engine.removeEntity(view.hit)
-			engine.removeEntity(view.bang)
-			setLights(view, false)
-			removeRoombaKit(view.kit)
+			stopFollow(view)
+			engine.removeEntityWithChildren(view.root)
 			views.delete(id)
 			pendingKicks.delete(id)
 			flights.delete(id)
@@ -328,50 +342,136 @@ export namespace Roombas {
 	}
 
 
-	// MARK: easeRoomba
-	/** Moves a Roomba model toward its target. Kicks are stepped separately. */
-	function easeRoomba(
+	// MARK: followRoomba
+	/**
+	 * Advances the snapshot tween clock, and starts a new tween when the
+	 * target changes. The renderer moves the root and turns the body.
+	 */
+	function followRoomba(
 		view: RoombaView,
-		dt  : number
+		now : number
 	): void {
-		const k = Math.min(1, dt * EASE)
-		view.x += (view.targetX - view.x) * k
-		view.z += (view.targetZ - view.z) * k
+		stepFollow(view, now)
+		if (view.followToX === view.targetX && view.followToZ === view.targetZ && view.followToH === view.targetH) return
+		startFollow(view, now)
+	}
 
-		let turn = view.targetH - view.heading
+
+	// MARK: startFollow
+	/**
+	 * Tweens a Roomba from where it is to the latest snapshot, over one sync
+	 * interval. A tiny move is written at once, with no tween.
+	 */
+	function startFollow(
+		view: RoombaView,
+		now : number
+	): void {
+		const fromX = view.x
+		const fromZ = view.z
+		const fromH = view.heading
+		const toX   = view.targetX
+		const toZ   = view.targetZ
+		const toH   = view.targetH
+		const dx    = toX - fromX
+		const dz    = toZ - fromZ
+		const turn  = wrapTurn(toH - fromH)
+
+		view.followFromX    = fromX
+		view.followFromZ    = fromZ
+		view.followFromH    = fromH
+		view.followToX      = toX
+		view.followToZ      = toZ
+		view.followToH      = toH
+		view.followStarted  = now
+		view.followDuration = RS.SYNC_INTERVAL_MS
+		view.hop            = 0
+		stopFollow(view)
+		placeRoomba(view)
+
+		if (dx * dx + dz * dz < FOLLOW_EPS * FOLLOW_EPS && Math.abs(turn) < FOLLOW_EPS) {
+			view.x       = toX
+			view.z       = toZ
+			view.heading = toH
+			placeRoomba(view)
+			return
+		}
+
+		view.followDuration = RS.SYNC_INTERVAL_MS
+		const duration      = RS.SYNC_INTERVAL_MS
+		if (dx * dx + dz * dz >= FOLLOW_EPS * FOLLOW_EPS) {
+			Tween.createOrReplace(view.root, {
+				mode          : Tween.Mode.Move({
+					start: Vector3.create(fromX, BS.FLOOR_Y + BODY_HEIGHT / 2, fromZ),
+					end  : Vector3.create(toX, BS.FLOOR_Y + BODY_HEIGHT / 2, toZ),
+				}),
+				duration      : duration,
+				easingFunction: EasingFunction.EF_LINEAR,
+				currentTime   : 0,
+				playing       : true,
+			})
+		} else if (Tween.has(view.root)) {
+			Tween.deleteFrom(view.root)
+		}
+
+		if (Math.abs(turn) >= FOLLOW_EPS) {
+			Tween.createOrReplace(view.body, {
+				mode          : Tween.Mode.Rotate({
+					start: Quaternion.fromEulerDegrees(0, (fromH * 180) / Math.PI, 0),
+					end  : Quaternion.fromEulerDegrees(0, ((fromH + turn) * 180) / Math.PI, 0),
+				}),
+				duration      : duration,
+				easingFunction: EasingFunction.EF_LINEAR,
+				currentTime   : 0,
+				playing       : true,
+			})
+		} else if (Tween.has(view.body)) {
+			Tween.deleteFrom(view.body)
+		}
+	}
+
+
+	// MARK: stepFollow
+	/** Keeps the gameplay pose on the same line as the snapshot tween. */
+	function stepFollow(
+		view: RoombaView,
+		now : number
+	): void {
+		if (view.followDuration <= 0) return
+
+		const t    = Math.min(1, (now - view.followStarted) / view.followDuration)
+		const turn = wrapTurn(view.followToH - view.followFromH)
+		view.x       = view.followFromX + (view.followToX - view.followFromX) * t
+		view.z       = view.followFromZ + (view.followToZ - view.followFromZ) * t
+		view.heading = view.followFromH + turn * t
+		view.hop     = 0
+		if (t >= 1) stopFollow(view)
+	}
+
+
+	// MARK: stopFollow
+	/** Drops the snapshot tweens so a kick or a removal can write the pose. */
+	function stopFollow(view: RoombaView): void {
+		if (Tween.has(view.root)) Tween.deleteFrom(view.root)
+		if (Tween.has(view.body)) Tween.deleteFrom(view.body)
+		view.followDuration = 0
+	}
+
+
+	// MARK: wrapTurn
+	/** Shortest signed turn from one heading to another, in radians. */
+	function wrapTurn(turn: number): number {
 		while (turn > Math.PI) turn -= Math.PI * 2
 		while (turn < -Math.PI) turn += Math.PI * 2
-		view.heading += turn * k
-
-		placeRoomba(view)
+		return turn
 	}
 
 
 	// MARK: placeRoomba
-	/** Writes a Roomba's models to its current ground position, hop and heading. */
+	/** Writes a Roomba root and heading. Children keep their local offsets. */
 	function placeRoomba(view: RoombaView): void {
-		const rotation = Quaternion.fromEulerDegrees(0, (view.heading * 180) / Math.PI, 0)
-		const lift     = view.hop
-		const body     = Transform.getMutable(view.body)
-		body.position  = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT / 2 + lift, view.z)
-		body.rotation  = rotation
-
-		const lid      = Transform.getMutable(view.lid)
-		lid.position   = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT + LID_HEIGHT / 2 + lift, view.z)
-
-		// The kit is rebuilt only when the owner's speed rank changes
-		placeRoombaKit(view.kit, body.position, rotation)
-		setRoombaKitRank(view.kit, speedRankOf(view.owner), BODY_HEIGHT)
-		setLights(view, hasLights(view.owner))
-
-		// Billboard owns the portrait's rotation, so only the position is copied
-		Transform.getMutable(view.portrait).position = Vector3.create(view.x, BS.FLOOR_Y + PORTRAIT_Y + lift, view.z)
-
-		// Flights aim ZOOM_TARGET_LIFT above their target
-		Transform.getMutable(view.intake).position = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT - BS.ZOOM_TARGET_LIFT + lift, view.z)
-
-		Transform.getMutable(view.hit).position = Vector3.create(view.x, BS.FLOOR_Y + HIT_LIFT + lift, view.z)
-		placeBang(view)
+		const root      = Transform.getMutable(view.root)
+		root.position   = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT / 2 + view.hop, view.z)
+		Transform.getMutable(view.body).rotation = Quaternion.fromEulerDegrees(0, (view.heading * 180) / Math.PI, 0)
 	}
 
 
@@ -466,6 +566,7 @@ export namespace Roombas {
 			existing.nextPuff = Date.now()
 			const dist        = Math.hypot(toX - view.x, toZ - view.z)
 			existing.duration = Math.max(140, KICK_FLIGHT_MS * Math.min(1, dist / RS.KICK_DISTANCE))
+			stopFollow(view)
 			if (!effects) {
 				existing.effects = false
 				view.bangUntil   = 0
@@ -486,6 +587,7 @@ export namespace Roombas {
 			effects : effects,
 			nextPuff: Date.now(),
 		})
+		stopFollow(view)
 		if (!effects) return
 
 		playDust(view.x, view.z)
@@ -514,10 +616,7 @@ export namespace Roombas {
 		view.z   = flight.fromZ + (flight.toZ - flight.fromZ) * along
 		view.hop = RS.KICK_ARC_HEIGHT * 4 * t * (1 - t)
 
-		let turn = flight.toH - flight.fromH
-		while (turn > Math.PI) turn -= Math.PI * 2
-		while (turn < -Math.PI) turn += Math.PI * 2
-		view.heading = flight.fromH + turn * Math.min(1, along * 1.6)
+		view.heading = flight.fromH + wrapTurn(flight.toH - flight.fromH) * Math.min(1, along * 1.6)
 
 		if (t < 1) {
 			if (flight.effects && view.hop >= PUFF_MIN_HOP && now >= flight.nextPuff) {
@@ -735,20 +834,26 @@ export namespace Roombas {
 	}
 
 
-	// MARK: placeBang
+	// MARK: stepBang
 	/** Pops the exclamation mark above the portrait, then tucks it away. */
-	function placeBang(view: RoombaView): void {
+	function stepBang(
+		view: RoombaView,
+		now : number
+	): void {
+		if (view.bangUntil === 0) return
+
 		const transform = Transform.getMutable(view.bang)
-		const left      = view.bangUntil - Date.now()
+		const left      = view.bangUntil - now
 		if (left <= 0) {
 			transform.scale = Vector3.Zero()
+			view.bangUntil  = 0
 			return
 		}
 
 		const t     = 1 - left / BANG_MS
 		const pop   = t < 0.12 ? (t / 0.12) * 1.2 : t < 0.7 ? 1.2 - (t - 0.12) * 0.3 : Math.max(0, (1 - t) / 0.3)
 		const scale = pop * BANG_SCALE
-		transform.position = Vector3.create(view.x, BS.FLOOR_Y + PORTRAIT_Y + PORTRAIT_SIZE * 0.55 + view.hop + t * 0.35, view.z)
+		transform.position = Vector3.create(0, BANG_AT_Y + t * 0.35, 0)
 		transform.scale    = Vector3.create(scale, scale, scale)
 	}
 
@@ -862,21 +967,29 @@ export namespace Roombas {
 
 	// MARK: createRoomba
 	function createRoomba(
-		owner: string,
-		color: number,
-		x    : number,
-		z    : number
+		owner  : string,
+		color  : number,
+		x      : number,
+		z      : number,
+		heading: number
 	): RoombaView {
 		const accent = popColor(color)
 
+		const root = engine.addEntity()
+		Transform.create(root, { position: Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT / 2, z) })
+
 		const body = engine.addEntity()
-		Transform.create(body, { position: Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT / 2, z), scale: Vector3.create(RS.SIZE, BODY_HEIGHT, RS.SIZE) })
+		Transform.create(body, {
+			parent  : root,
+			rotation: Quaternion.fromEulerDegrees(0, (heading * 180) / Math.PI, 0),
+			scale   : Vector3.create(RS.SIZE, BODY_HEIGHT, RS.SIZE),
+		})
 		MeshRenderer.setBox(body)
 		Material.setPbrMaterial(body, { albedoColor: BODY_COLOR, metallic: 0.4, roughness: 0.4, castShadows: false })
 
 		// The lid glows in the colour of the pops this Roomba collects
 		const lid = engine.addEntity()
-		Transform.create(lid, { position: Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT + LID_HEIGHT / 2, z), scale: Vector3.create(RS.SIZE * 0.6, LID_HEIGHT, RS.SIZE * 0.6) })
+		Transform.create(lid, { parent: root, position: Vector3.create(LID_AT.x, LID_AT.y, LID_AT.z), scale: Vector3.create(RS.SIZE * 0.6, LID_HEIGHT, RS.SIZE * 0.6) })
 		MeshRenderer.setCylinder(lid, 0.5, 0.5)
 		Material.setPbrMaterial(lid, {
 			albedoColor      : accent,
@@ -887,7 +1000,8 @@ export namespace Roombas {
 
 		const portrait = engine.addEntity()
 		Transform.create(portrait, {
-			position: Vector3.create(x, BS.FLOOR_Y + PORTRAIT_Y, z),
+			parent  : root,
+			position: Vector3.create(PORTRAIT_AT.x, PORTRAIT_AT.y, PORTRAIT_AT.z),
 			scale   : Vector3.create(PORTRAIT_SIZE, PORTRAIT_SIZE, 1),
 		})
 		MeshRenderer.setPlane(portrait)
@@ -901,16 +1015,17 @@ export namespace Roombas {
 		userProfileCache.whenAvatarUrlAvailable(owner, () => applyPortrait(portrait, owner))
 
 		const intake = engine.addEntity()
-		Transform.create(intake, { position: Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT - BS.ZOOM_TARGET_LIFT, z) })
+		Transform.create(intake, { parent: root, position: Vector3.create(INTAKE_AT.x, INTAKE_AT.y, INTAKE_AT.z) })
 
 		const hit = engine.addEntity()
 		Transform.create(hit, {
-			position: Vector3.create(x, BS.FLOOR_Y + HIT_LIFT, z),
+			parent  : root,
+			position: Vector3.create(HIT_AT.x, HIT_AT.y, HIT_AT.z),
 			scale   : Vector3.create(RS.KICK_HIT_DIAMETER, RS.KICK_HIT_DIAMETER, RS.KICK_HIT_DIAMETER),
 		})
 
 		const bang = engine.addEntity()
-		Transform.create(bang, { scale: Vector3.Zero() })
+		Transform.create(bang, { parent: root, scale: Vector3.Zero() })
 		TextShape.create(bang, {
 			text        : '!',
 			fontSize    : 2,
@@ -921,11 +1036,17 @@ export namespace Roombas {
 		})
 		Billboard.create(bang, { billboardMode: BillboardMode.BM_ALL })
 
-		const kit = createRoombaKit(accent)
-		placeRoombaKit(kit, Vector3.create(x, BS.FLOOR_Y + BODY_HEIGHT / 2, z), Quaternion.Identity())
+		const kit = createRoombaKit(accent, body)
 		setRoombaKitRank(kit, speedRankOf(owner), BODY_HEIGHT)
 
-		return { body, lid, portrait, intake, hit, kit, lights: [], x, z, heading: 0, targetX: x, targetZ: z, targetH: 0, owner, color, kickable: false, bang, bangUntil: 0, hop: 0 }
+		return {
+			root, body, lid, portrait, intake, hit, kit, lights: [],
+			x, z, heading, targetX: x, targetZ: z, targetH: heading,
+			owner, color, kickable: false, bang, bangUntil: 0, hop: 0,
+			followFromX: x, followFromZ: z, followFromH: heading,
+			followToX: x, followToZ: z, followToH: heading,
+			followStarted: 0, followDuration: 0,
+		}
 	}
 
 
