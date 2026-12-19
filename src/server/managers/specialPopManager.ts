@@ -4,6 +4,7 @@ import { BubbleSettings as BS, clampX, clampZ, getCloudPosition, getLevelInfo } 
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedSpecialPops } from "src/shared/components/definitions/shared.specialPops"
+import { PlayerStatsEnum } from "src/shared/metrics/playerStats"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked } from "src/shared/progression"
 import { LUCKY_REWARDS, LuckyReward, SpecialPopKind, SpecialPopSettings as SP } from "src/shared/specialPops"
@@ -13,6 +14,7 @@ import { normalizeUserId } from "src/shared/utils/userId"
 import { BoostManager } from "src/server/managers/boostManager"
 import { BubbleManager } from "src/server/managers/bubbleManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
+import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 import { findPlayerPosition } from "src/server/utils/playerPosition"
 
 
@@ -158,6 +160,8 @@ export namespace SpecialPopManager {
 			if (lucky === LuckyReward.XP_BURST) xp = Math.round(target * SP.LUCKY_XP_SHARE)
 		}
 		if (xp > 0) BubbleManager.grantXp(userId, xp)
+
+		PlayerStatsTracker.increment(userId, pop.kind === SpecialPopKind.GOLDEN ? PlayerStatsEnum.POPS_GOLDEN : PlayerStatsEnum.POPS_LUCKY)
 
 		void net.send(MessageType.NOTIFY_SPECIAL_POP_COLLECTED, stampSentAt({ userId, id, kind: pop.kind, reward, xp, pops }))
 		console.log('SpecialPopManager: collect:', userId, pop.kind, reward, 'xp', xp, 'pops', pops)

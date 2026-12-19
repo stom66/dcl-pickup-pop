@@ -28,6 +28,10 @@ export enum PlayerStatsEnum {
 	POPS_PURPLE      = "popsPurple",
 	/** White pops from rainbow storms. */
 	POPS_RAINBOW     = "popsRainbow",
+	/** Golden special pops collected. */
+	POPS_GOLDEN      = "popsGolden",
+	/** Lucky special pops collected. */
+	POPS_LUCKY       = "popsLucky",
 
 	/** Full tanks banked (launched), all colours. */
 	TANKS_BANKED     = "tanksBanked",

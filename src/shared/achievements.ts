@@ -36,6 +36,7 @@ export const AchievementSettings = {
 
 const GOLD    = '#ffd257'
 const RAINBOW = '#7fd8ff'
+const LUCKY   = '#3dff7a'
 const ROOMBA  = '#9be37a'
 const ASCEND  = '#d9a6ff'
 const LEVEL   = '#ffb36b'
@@ -105,6 +106,18 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 		'rainbow', RAINBOW,
 		(n) => n === 1 ? 'Over the Rainbow' : `${formatCount(n)} Rainbow Pops`,
 		(n) => n === 1 ? 'Collect a rainbow pop in a storm' : `Collect ${withCommas(n)} rainbow pops`),
+
+	...tiers('golden', PlayerStatsEnum.POPS_GOLDEN,
+		[3, 5, 10, 25],
+		'star', GOLD,
+		(n) => `${n} Golden Pops`,
+		(n) => `Collect ${n} golden pops`),
+
+	...tiers('lucky', PlayerStatsEnum.POPS_LUCKY,
+		[3, 5, 10, 25],
+		'clover', LUCKY,
+		(n) => `${n} Lucky Pops`,
+		(n) => `Collect ${n} lucky pops`),
 
 	...POP_COLORS.map((color, index): AchievementDef => ({
 		id         : `tank_${color.name.toLowerCase()}`,

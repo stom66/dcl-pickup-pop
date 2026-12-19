@@ -223,7 +223,7 @@ export const AchievementWallSettings = {
 	CENTER_Z: 22,
 	LIFT    : 0.75,
 	WIDTH   : 18,
-	HEIGHT  : 5.1,
+	HEIGHT  : 6.0,
 	COLUMNS : 10,
 } as const
 
