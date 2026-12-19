@@ -17,7 +17,7 @@ const LINE_SIZE     = 22
 const LINE_HEIGHT   = 40
 const GOLD          = Color4.fromHexString('#ffd257ff')
 const HEART         = Color4.fromHexString('#ff4d6dff')
-const SIGN_OFF      = 'Have fun, stom'
+const SIGN_OFF      = 'Have fun - stom'
 
 const LINES = [
 	'This is a silly game I made for Christmas.',
