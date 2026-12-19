@@ -159,7 +159,8 @@ export namespace SpecialPops {
 		if (data.xp > 0)   parts.push(`+${data.xp.toLocaleString()} XP`)
 		if (data.pops > 0) parts.push(`+${data.pops} pops`)
 
-		PopAudio.playAchievement()
+		if (golden) PopAudio.playGolden()
+		else        PopAudio.playLucky()
 		ScreenParticles.confetti({ x: 0.5, y: 0.3 }, 32)
 		showToast({
 			position: 'top',

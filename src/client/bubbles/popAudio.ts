@@ -4,7 +4,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { getLocalPlayerPreferences } from 'src/client/playerPreferences'
 
 
-type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'achievement' | 'kick'
+type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'achievement' | 'golden' | 'lucky' | 'kick'
 
 
 type Sound = {
@@ -77,6 +77,24 @@ const SOUNDS: Record<SoundKind, Sound> = {
 		lastPlay   : 0,
 		lastClip   : -1,
 	},
+	golden: {
+		clips      : ['assets/audio/golden_pop.ogg'],
+		minInterval: 400,
+		volume     : 0.9,
+		pitchMin   : 1,
+		pitchMax   : 1,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
+	lucky: {
+		clips      : ['assets/audio/lucky_pop.ogg'],
+		minInterval: 400,
+		volume     : 0.9,
+		pitchMin   : 1,
+		pitchMax   : 1,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
 	// Droid barks from assets/audio/src/. Played by playKick, so not throttled.
 	kick: {
 		clips      : [
@@ -102,7 +120,8 @@ const SOUNDS: Record<SoundKind, Sound> = {
  * for small successes, underwater bubbles when pops go into a tank, a
  * fanfare when something unlocks (a colour, the shop, the Roomba counter,
  * Ascension), a sparkle when a chosen upgrade card bursts into confetti,
- * and a random droid bark when a Roomba is kicked.
+ * a success sting when a golden or lucky pop is collected, and a random
+ * droid bark when a Roomba is kicked.
  * One round-robin voice pool lets sounds overlap; each sound has a minimum
  * interval so a big sweep cannot stack dozens of plays in one frame, and a
  * variant is never picked twice in a row.
@@ -190,6 +209,24 @@ export namespace PopAudio {
 	 */
 	export function playUpgrade(): void {
 		playSound(SOUNDS.upgrade)
+	}
+
+
+	// MARK: playGolden
+	/**
+	 * Plays the success sting for collecting a golden pop.
+	 */
+	export function playGolden(): void {
+		playSound(SOUNDS.golden)
+	}
+
+
+	// MARK: playLucky
+	/**
+	 * Plays the success sting for collecting a lucky pop.
+	 */
+	export function playLucky(): void {
+		playSound(SOUNDS.lucky)
 	}
 
 
