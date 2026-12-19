@@ -178,7 +178,7 @@ export class LoadingLayer extends Layer {
 				>
 					<H1
 						key         = "loading-title"
-						value       = "oPop!"
+						value       = "OPOP"
 						fontSize    = {TITLE_SIZE}
 						fontColor   = {theme.colors.light}
 						textAlign   = "middle-center"
