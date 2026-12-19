@@ -32,14 +32,16 @@ const BORDER_COLOR          = Color4.fromHexString('#ffd257ff')
 // MARK: createBoardRoot
 /**
  * An empty entity on the west wall at (x, z) on the floor, facing east.
+ * `lift` raises it above the floor, in metres.
  */
 export function createBoardRoot(
-	x: number,
-	z: number
+	x   : number,
+	z   : number,
+	lift: number = 0
 ): Entity {
 	const root = engine.addEntity()
 	Transform.create(root, {
-		position: Vector3.create(x, BS.FLOOR_Y, z),
+		position: Vector3.create(x, BS.FLOOR_Y + lift, z),
 		rotation: BOARD_ROTATION,
 	})
 	return root

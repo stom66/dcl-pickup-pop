@@ -60,7 +60,7 @@ export namespace AchievementWall {
 		if (didInit) return
 		didInit = true
 
-		const root = createBoardRoot(AW.X, AW.CENTER_Z)
+		const root = createBoardRoot(AW.X, AW.CENTER_Z, AW.LIFT)
 		entities.push(...createBoardPanel(root, AW.WIDTH, AW.HEIGHT))
 
 		const top = BOARD_BOTTOM + AW.HEIGHT

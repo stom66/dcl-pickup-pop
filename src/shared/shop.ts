@@ -216,10 +216,12 @@ export function isShopOpen(
  * The achievements wall: the shop's west wall south of the door, facing
  * east into the room. One tile per achievement, in `ACHIEVEMENTS` order,
  * left to right then down. Centre of its face on the ground, in metres.
+ * `LIFT` raises the whole board above the shared wall-board height.
  */
 export const AchievementWallSettings = {
 	X       : 127.8,
 	CENTER_Z: 22,
+	LIFT    : 0.75,
 	WIDTH   : 18,
 	HEIGHT  : 5.1,
 	COLUMNS : 10,
