@@ -237,10 +237,10 @@ export function roombaKickLanding(
 
 	const nx     = dirX / length
 	const nz     = dirZ / length
-	const minX   = RoombaSettings.EDGE_MARGIN
-	const maxX   = BubbleSettings.ARENA_SIZE_X - RoombaSettings.EDGE_MARGIN
-	const minZ   = RoombaSettings.EDGE_MARGIN
-	const maxZ   = BubbleSettings.ARENA_SIZE_Z - RoombaSettings.EDGE_MARGIN
+	const minX   = BubbleSettings.ARENA_OFFSET + RoombaSettings.EDGE_MARGIN
+	const maxX   = BubbleSettings.ARENA_OFFSET + BubbleSettings.ARENA_SIZE_X - RoombaSettings.EDGE_MARGIN
+	const minZ   = BubbleSettings.ARENA_OFFSET + RoombaSettings.EDGE_MARGIN
+	const maxZ   = BubbleSettings.ARENA_OFFSET + BubbleSettings.ARENA_SIZE_Z - RoombaSettings.EDGE_MARGIN
 	const landed = avoidTanks(
 		Math.max(minX, Math.min(maxX, x + nx * RoombaSettings.KICK_DISTANCE)),
 		Math.max(minZ, Math.min(maxZ, z + nz * RoombaSettings.KICK_DISTANCE))

@@ -74,8 +74,8 @@ export type PopRenderSettings = {
 
 // MARK: Vars
 const GRID_CELL          = 2
-const GRID_COLS          = Math.ceil(BS.ARENA_SIZE_X / GRID_CELL)
-const GRID_ROWS          = Math.ceil(BS.ARENA_SIZE_Z / GRID_CELL)
+const GRID_COLS          = Math.ceil((BS.ARENA_OFFSET + BS.ARENA_SIZE_X) / GRID_CELL)
+const GRID_ROWS          = Math.ceil((BS.ARENA_OFFSET + BS.ARENA_SIZE_Z) / GRID_CELL)
 const BUBBLE_Y           = BS.FLOOR_Y + BS.BUBBLE_DIAMETER / 2
 // Pops start at the cloud's centre, so they appear out of the cloud
 const FALL_TOP           = BS.FLOOR_Y + (CHRISTMAS_REINDEER ? ReindeerSettings.HEIGHT : BS.CLOUD_HEIGHT)

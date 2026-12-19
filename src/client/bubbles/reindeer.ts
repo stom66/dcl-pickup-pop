@@ -20,6 +20,7 @@ type ReindeerView = {
 	extra   : boolean
 	shown   : boolean
 	emergeAt: number
+	entryX  : number
 }
 
 
@@ -94,10 +95,14 @@ export namespace Reindeer {
 			return
 		}
 
-		if (!view.shown) view.emergeAt = now - startedAt < ARRIVE_MS ? 0 : now
-		const pose = getBaseReindeerPose(color, lane, serverNow)
+				const pose = getBaseReindeerPose(color, lane, serverNow)
+		if (!view.shown) {
+			view.emergeAt = now - startedAt < ARRIVE_MS ? 0 : now
+			view.entryX   = pose.yaw > 0 ? 4 : 188
+		}
 		const t    = view.emergeAt === 0 ? 1 : Math.min(1, (now - view.emergeAt) / 5000)
-		const fromX = pose.x < 64 ? -ReindeerSettings.SIDE_OVERSHOOT * 2 : 128 + ReindeerSettings.SIDE_OVERSHOOT * 2
+		const fromX = view.entryX
+		Transform.getMutable(view.root).scale = Vector3.scale(Vector3.One(), Math.min(1, t * 4))
 		setPose(view, pose.x * t + fromX * (1 - t), pose.z, pose.yaw)
 		setShown(view, true)
 	}
@@ -161,8 +166,8 @@ export namespace Reindeer {
 		if (!view.shown) return
 		const transform = Transform.get(view.root)
 		if (!isReindeerOverHall({ x: transform.position.x, z: transform.position.z, yaw: 0 })) return
-		const dx = (player?.x ?? 64) - transform.position.x
-		const dz = (player?.z ?? 32) - transform.position.z
+		const dx = (player?.x ?? 96) - transform.position.x
+		const dz = (player?.z ?? 64) - transform.position.z
 		out.push({ view, distance: dx * dx + dz * dz })
 	}
 
@@ -173,7 +178,7 @@ export namespace Reindeer {
 		extra: boolean
 	): ReindeerView {
 		const root = engine.addEntity()
-		Transform.create(root, { position: Vector3.create(-100, ReindeerSettings.HEIGHT, -100), scale: Vector3.One() })
+		Transform.create(root, { position: Vector3.create(96, ReindeerSettings.HEIGHT, 64), scale: Vector3.One() })
 		VisibilityComponent.create(root, { visible: false })
 		GltfContainer.create(root, { src: MODEL, visibleMeshesCollisionMask: ColliderLayer.CL_NONE, invisibleMeshesCollisionMask: ColliderLayer.CL_NONE })
 
@@ -198,7 +203,7 @@ export namespace Reindeer {
 			simulationSpace     : PBParticleSystem_SimulationSpace.PSS_WORLD,
 			shape               : ParticleSystem.Shape.Box({ size: Vector3.create(0.8, 0.01, 0.01) }),
 		})
-		return { root, emitter, color, extra, shown: false, emergeAt: 0 }
+		return { root, emitter, color, extra, shown: false, emergeAt: 0, entryX: 0 }
 	}
 
 

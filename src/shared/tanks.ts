@@ -84,8 +84,8 @@ export const ExchangeSettings = {
 	/** Tanks of a colour given up for one tank of the next colour. */
 	TRADE_COST : 3,
 	/** Centre of the screen's face, on the ground: the side room's west wall, north of the door. */
-	X          : 127.8,
-	Z          : 46.5,
+	X          : 159.8,
+	Z          : 78.5,
 	WIDTH      : 13.5,
 	HEIGHT     : 5.2,
 	/** Metres from the screen within which a trade button works. */
@@ -140,12 +140,12 @@ export type TankPosition = {
  * runs north from here, so every tank must stay on this wall.
  */
 const TANK_POSITIONS: TankPosition[] = [
-	{ x: 14,  z: 56.5 },
-	{ x: 34,  z: 56.5 },
-	{ x: 54,  z: 56.5 },
-	{ x: 74,  z: 56.5 },
-	{ x: 94,  z: 56.5 },
-	{ x: 114, z: 56.5 },
+	{ x: 46,  z: 88.5 },
+	{ x: 66,  z: 88.5 },
+	{ x: 86,  z: 88.5 },
+	{ x: 106,  z: 88.5 },
+	{ x: 126,  z: 88.5 },
+	{ x: 146, z: 88.5 },
 ]
 
 

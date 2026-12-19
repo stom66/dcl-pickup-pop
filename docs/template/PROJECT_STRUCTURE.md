@@ -373,13 +373,13 @@ The game for this scene. Rules and tuning live in
 - Factory set ([`assets/gltf/factory/`](../../assets/gltf/factory)): static models placed in
   `main.composite`, built in `assets/blends/popop-scene.blend` from linked parts in
   `assets/blends/quaternius-scifi.blend` (Quaternius Ultimate Modular Sci-fi, CC0, at 2x
-  scale). The scene is 10x4 parcels with its base at `-4,0`. The hall's play area is
-  x 0-128, z 0-64 (`ARENA_SIZE_X`, `ARENA_SIZE_Z`) under a glass ceiling, with the cloud
-  vent hanging from its centre (64, 32). The side room (x 127-159, z 8-56) fills the last
-  two parcel columns and holds the stair tower, and the observation gantry rings the
+  scale). The scene is 14x8 parcels with base `-6,-2` and a 32 m border.
+  The hall spans x 32-160, z 32-96. Packed positions subtract `ARENA_OFFSET`
+  on both axes before encoding. The vent is at (96, 64).
+  The side room (x 159-191, z 40-88) occupies two parcel columns and holds the stair tower, and the observation gantry rings the
   hall at 13.3 m, above the clouds, so pops never fall through it. In Blender the hall
-  runs from x -64 to 64; the composite places every factory entity at (64, 0.5, 0) with
-  a 180-degree turn, so scene x = Blender x + 64 and scene z = Blender y. The 0.5 m lift
+  runs from x -64 to 64; the composite places every factory entity at (96, 0.5, 32) with
+  a 180-degree turn, so scene x = Blender x + 96 and scene z = Blender y + 32. The 0.5 m lift
   keeps the floor above the landscape terrain, and everything on the ground in code
   sits on `BubbleSettings.FLOOR_Y`. Each colour's cloud sweeps most of the hall's
   length (`CLOUD_PATHS`). Walking collision comes from

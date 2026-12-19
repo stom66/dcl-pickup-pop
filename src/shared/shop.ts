@@ -43,7 +43,7 @@ export const ShopSettings = {
 
 
 /** The doorway from the hall into the shop, in the hall's east wall, on the ground. */
-export const SHOP_DOOR = { x: 126.55, z: 36 }
+export const SHOP_DOOR = { x: 158.55, z: 68 }
 
 
 /**
@@ -53,7 +53,7 @@ export const SHOP_DOOR = { x: 126.55, z: 36 }
  * sliding apart into the wall. `X` is the middle of the door jamb.
  */
 export const ShopDoorSettings = {
-	X    : 126.78,
+	X    : 158.78,
 	/** The model's scale: the wall's 2x, thinned to fit inside the jamb. */
 	SCALE: { x: 2, y: 2, z: 1.3 },
 	/** Model units each leaf slides sideways to open: one leaf's width. */
@@ -62,25 +62,25 @@ export const ShopDoorSettings = {
 
 
 // Wall faces inside the side room, less room for a computer in front of each
-const NORTH_Z = 53.1
-const SOUTH_Z = 10.9
+const NORTH_Z = 85.1
+const SOUTH_Z = 42.9
 
 
 /** Left wall, between the columns at x 135 and 143. */
 export const ABILITY_SPOTS: Record<AbilityId, ShopSpot> = {
-	pulse : { x: 137.2, z: NORTH_Z, yaw: 180 },
-	mortar: { x: 140.8, z: NORTH_Z, yaw: 180 },
+	pulse : { x: 169.2, z: NORTH_Z, yaw: 180 },
+	mortar: { x: 172.8, z: NORTH_Z, yaw: 180 },
 }
 
 
 /** Left wall, in the bay east of the abilities, under UPGRADES: tank range. */
-export const TANK_RANGE_SPOT: ShopSpot = { x: 147.8, z: NORTH_Z, yaw: 180 }
+export const TANK_RANGE_SPOT: ShopSpot = { x: 179.8, z: NORTH_Z, yaw: 180 }
 
 
 /** Right wall, opposite the abilities. */
 export const WEATHER_SPOTS: Record<StandId, ShopSpot> = {
-	boost: { x: 137.2, z: SOUTH_Z, yaw: 0 },
-	cloud: { x: 140.8, z: SOUTH_Z, yaw: 0 },
+	boost: { x: 169.2, z: SOUTH_Z, yaw: 0 },
+	cloud: { x: 172.8, z: SOUTH_Z, yaw: 0 },
 }
 
 
@@ -93,17 +93,17 @@ export const WEATHER_SPOTS: Record<StandId, ShopSpot> = {
  */
 export const RoombaCounterSettings = {
 	/** Middle of the counter along z, and of the row of podiums. */
-	CENTER_Z      : 28,
+	CENTER_Z      : 60,
 	/** Centre line of the counter (x), its depth and height. */
-	COUNTER_X     : 152.6,
+	COUNTER_X     : 184.6,
 	COUNTER_DEPTH : 0.8,
 	COUNTER_HEIGHT: 1.1,
 	/** The counter runs this far along z, centred on `CENTER_Z`. */
 	COUNTER_LENGTH: 16.8,
 	/** The east wall's face, where the counter's ends meet it. */
-	WALL_X        : 157.9,
+	WALL_X        : 189.9,
 	/** Podium centres: x, spacing along z, radius and height. */
-	PODIUM_X      : 155.2,
+	PODIUM_X      : 187.2,
 	PODIUM_GAP    : 2.6,
 	PODIUM_RADIUS : 0.55,
 	PODIUM_HEIGHT : 0.9,
@@ -136,12 +136,12 @@ export const ROOMBA_SPEED_SPOT: ShopSpot = {
 /** The door sign, on the hall side, and a heading over each wall's computers. */
 export const SHOP_SIGNS: ShopSign[] = [
 	// Half a metre into the hall, so the board clears the east wall
-	{ text: 'SHOP & UPGRADES', x: 125.1,                        y: 6.9, z: 36,                  yaw: 90,  width: 10.4 },
-	{ text: 'ABILITIES',       x: 139,                          y: 5.6, z: 53.9,                yaw: 0,   width: 5.4 },
-	{ text: 'UPGRADES',        x: TANK_RANGE_SPOT.x,            y: 5.6, z: 53.9,                yaw: 0,   width: 4.6 },
-	{ text: 'ROOMBAS',         x: RoombaCounterSettings.WALL_X, y: 5.6, z: 28,                  yaw: 90,  width: 4.6 },
+	{ text: 'SHOP & UPGRADES', x: 157.1,                        y: 6.9, z: 68,                  yaw: 90,  width: 10.4 },
+	{ text: 'ABILITIES',       x: 171,                          y: 5.6, z: 85.9,                yaw: 0,   width: 5.4 },
+	{ text: 'UPGRADES',        x: TANK_RANGE_SPOT.x,            y: 5.6, z: 85.9,                yaw: 0,   width: 4.6 },
+	{ text: 'ROOMBAS',         x: RoombaCounterSettings.WALL_X, y: 5.6, z: 60,                  yaw: 90,  width: 4.6 },
 	{ text: 'UPGRADES',        x: RoombaCounterSettings.WALL_X, y: 5.6, z: ROOMBA_SPEED_SPOT.z, yaw: 90,  width: 4.6 },
-	{ text: 'WEATHER',         x: 139,                          y: 5.6, z: 10.1,                yaw: 180, width: 4.6 },
+	{ text: 'WEATHER',         x: 171,                          y: 5.6, z: 42.1,                yaw: 180, width: 4.6 },
 ]
 
 
@@ -219,8 +219,8 @@ export function isShopOpen(
  * `LIFT` raises the whole board above the shared wall-board height.
  */
 export const AchievementWallSettings = {
-	X       : 127.8,
-	CENTER_Z: 22,
+	X       : 159.8,
+	CENTER_Z: 54,
 	LIFT    : 0.75,
 	WIDTH   : 18,
 	HEIGHT  : 6.0,
@@ -234,8 +234,8 @@ export const AchievementWallSettings = {
  * you face them, ascensions on the right.
  */
 export const LeaderboardWallSettings = {
-	X       : 127.8,
-	CENTER_Z: [42.6, 49.6],
+	X       : 159.8,
+	CENTER_Z: [74.6, 81.6],
 	WIDTH   : 6.4,
 	HEIGHT  : 5.1,
 } as const

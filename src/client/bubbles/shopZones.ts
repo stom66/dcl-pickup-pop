@@ -45,10 +45,10 @@ const ASCENSION_ZONE_Z     = AS.TERMINAL_Z + Math.cos(ascensionFacing) * ASCENSI
  * the east end; weather is on the south wall.
  */
 const ZONES: ShopZone[] = [
-	{ text: 'ABILITIES  &  UPGRADES', x: 143,              z: 50.4,             sizeX: 15.6,                sizeZ: 4.6,                 yaw: 0,   color: Color4.fromHexString('#7fe7ffff') },
+	{ text: 'ABILITIES  &  UPGRADES', x: 175,              z: 82.4,             sizeX: 15.6,                sizeZ: 4.6,                 yaw: 0,   color: Color4.fromHexString('#7fe7ffff') },
 	{ text: 'ASCENSION',              x: ASCENSION_ZONE_X, z: ASCENSION_ZONE_Z, sizeX: ASCENSION_ZONE_SIZE, sizeZ: ASCENSION_ZONE_SIZE, yaw: 45,  spin: 45, color: Color4.fromHexString('#ffd257ff') },
-	{ text: 'ROOMBAS',                x: 149.6,            z: 30.2,             sizeX: 4.6,                 sizeZ: 21.2,                yaw: 90,  color: Color4.fromHexString('#7cf27cff') },
-	{ text: 'WEATHER',                x: 139,              z: 13.6,             sizeX: 7.6,                 sizeZ: 4.6,                 yaw: 180, color: Color4.fromHexString('#9fa8ffff') },
+	{ text: 'ROOMBAS',                x: 181.6,            z: 62.2,             sizeX: 4.6,                 sizeZ: 21.2,                yaw: 90,  color: Color4.fromHexString('#7cf27cff') },
+	{ text: 'WEATHER',                x: 171,              z: 45.6,             sizeX: 7.6,                 sizeZ: 4.6,                 yaw: 180, color: Color4.fromHexString('#9fa8ffff') },
 ]
 
 

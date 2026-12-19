@@ -82,8 +82,8 @@ export namespace BubbleManager {
 	const draining         = new Set<string>()
 	// Spatial grid of bubble ids, for Roomba searches
 	const GRID_CELL        = 4
-	const GRID_COLS        = Math.ceil(BS.ARENA_SIZE_X / GRID_CELL)
-	const GRID_ROWS        = Math.ceil(BS.ARENA_SIZE_Z / GRID_CELL)
+	const GRID_COLS        = Math.ceil((BS.ARENA_OFFSET + BS.ARENA_SIZE_X) / GRID_CELL)
+	const GRID_ROWS        = Math.ceil((BS.ARENA_OFFSET + BS.ARENA_SIZE_Z) / GRID_CELL)
 	const grid             : Set<number>[] = []
 	// When each active colour's cloud started dropping out of the vent
 	const colorSince       : number[] = [0]

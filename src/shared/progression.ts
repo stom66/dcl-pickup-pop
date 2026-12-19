@@ -17,9 +17,9 @@ export const ProgressionSettings = {
 	/** How long a new colour's cloud takes to drop out of the vent; it rains after. */
 	CLOUD_EMERGE_MS   : 5000,
 	/** Mouth of the ceiling vent at the centre of the hall: x and z in scene metres, y above `FLOOR_Y`. */
-	VENT_X            : 64,
+	VENT_X            : 96,
 	VENT_Y            : 13.8,
-	VENT_Z            : 32,
+	VENT_Z            : 64,
 } as const
 
 

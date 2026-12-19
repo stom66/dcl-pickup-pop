@@ -66,8 +66,8 @@ export function getRainFallDuration(): number {
 // MARK: isReindeerOverHall
 /** True when the pose is above the playable hall and can safely drop pops. */
 export function isReindeerOverHall(pose: ReindeerPose): boolean {
-	return pose.x >= BS.EDGE_MARGIN && pose.x <= BS.ARENA_SIZE_X - BS.EDGE_MARGIN
-		&& pose.z >= BS.EDGE_MARGIN && pose.z <= BS.ARENA_SIZE_Z - BS.EDGE_MARGIN
+	return pose.x >= BS.ARENA_OFFSET + BS.EDGE_MARGIN && pose.x <= BS.ARENA_OFFSET + BS.ARENA_SIZE_X - BS.EDGE_MARGIN
+		&& pose.z >= BS.ARENA_OFFSET + BS.EDGE_MARGIN && pose.z <= BS.ARENA_OFFSET + BS.ARENA_SIZE_Z - BS.EDGE_MARGIN
 }
 
 
@@ -104,15 +104,15 @@ function getReindeerPose(
 	serverTimeMs: number
 ): ReindeerPose {
 	const random = mulberry32(hashPair(seed, lane))
-	const zA     = 8 + random() * (BS.ARENA_SIZE_Z - 16)
-	const zB     = 8 + random() * (BS.ARENA_SIZE_Z - 16)
+	const zA     = BS.ARENA_OFFSET + 8 + random() * (BS.ARENA_SIZE_Z - 16)
+	const zB     = BS.ARENA_OFFSET + 8 + random() * (BS.ARENA_SIZE_Z - 16)
 	const offset = (lane % ReindeerSettings.LANES_PER_SOURCE) / ReindeerSettings.LANES_PER_SOURCE
 	const cycle  = ReindeerSettings.PASS_DURATION_MS * 2
 	const phase  = ((serverTimeMs / cycle + offset) % 1 + 1) % 1
 	const forward = phase < 0.5
 	const t      = forward ? phase * 2 : (phase - 0.5) * 2
-	const minX   = -ReindeerSettings.SIDE_OVERSHOOT
-	const maxX   = BS.ARENA_SIZE_X + ReindeerSettings.SIDE_OVERSHOOT
+	const minX   = BS.ARENA_OFFSET - ReindeerSettings.SIDE_OVERSHOOT
+	const maxX   = BS.ARENA_OFFSET + BS.ARENA_SIZE_X + ReindeerSettings.SIDE_OVERSHOOT
 	const x      = forward ? minX + (maxX - minX) * t : maxX + (minX - maxX) * t
 	const z      = forward ? zA + (zB - zA) * t : zB + (zA - zB) * t
 	const dx     = forward ? maxX - minX : minX - maxX

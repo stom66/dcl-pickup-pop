@@ -22,8 +22,8 @@ export const AscensionSettings = {
 	 * its screen faces into the room (southwest), about 1.4 m clear of the
 	 * north and east walls, so it sits evenly in the corner.
 	 */
-	TERMINAL_X     : 156.5,
-	TERMINAL_Z     : 52.5,
+	TERMINAL_X     : 188.5,
+	TERMINAL_Z     : 84.5,
 	TERMINAL_YAW   : 225,
 	/** Metres from the terminal within which a click works, and the server's latency slack. */
 	RANGE          : 4,

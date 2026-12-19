@@ -392,7 +392,7 @@ export namespace RoombaManager {
 
 		const spanX = BS.ARENA_SIZE_X - RS.EDGE_MARGIN * 2
 		const spanZ = BS.ARENA_SIZE_Z - RS.EDGE_MARGIN * 2
-		const point = avoidTanks(RS.EDGE_MARGIN + Math.random() * spanX, RS.EDGE_MARGIN + Math.random() * spanZ)
+		const point = avoidTanks(BS.ARENA_OFFSET + RS.EDGE_MARGIN + Math.random() * spanX, BS.ARENA_OFFSET + RS.EDGE_MARGIN + Math.random() * spanZ)
 		roomba.targetX = point.x
 		roomba.targetZ = point.z
 	}

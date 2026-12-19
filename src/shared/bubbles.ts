@@ -11,6 +11,7 @@ import { getCloudPathTime } from 'src/shared/cloudPace'
 export const BubbleSettings = {
 	// Play area, the main hall in scene-local metres (8x4 parcels; the side
 	// room fills the two parcel columns east of it)
+	ARENA_OFFSET           : 32,
 	ARENA_SIZE_X           : 128,
 	ARENA_SIZE_Z           : 64,
 	EDGE_MARGIN            : 1,
@@ -67,7 +68,7 @@ export const BubbleSettings = {
 
 
 /**
- * Packed positions use centimetres: 13 bits for z (to 81 m) and 14 for x
+ * Packed positions are hall-relative and use centimetres: 13 bits for z (to 81 m) and 14 for x
  * (to 163 m). The pop colour sits above both, so a packed value stays
  * under 2^31.
  */
@@ -133,12 +134,12 @@ export type CloudPath = {
 // colour's cloud sweeps most of the hall's length (x 16-112) while drifting
 // across it, and stays clear of the tank row on the north wall.
 const CLOUD_PATHS: CloudPath[] = [
-	{ centerX: 64, centerZ: 28, ampX: 48, ampZ: 10, speedX: 0.041, speedZ: 0.067, phase: 0.0 },
-	{ centerX: 64, centerZ: 36, ampX: 46, ampZ: 9,  speedX: 0.037, speedZ: 0.059, phase: 1.7 },
-	{ centerX: 64, centerZ: 30, ampX: 48, ampZ: 11, speedX: 0.033, speedZ: 0.071, phase: 3.1 },
-	{ centerX: 64, centerZ: 34, ampX: 44, ampZ: 10, speedX: 0.045, speedZ: 0.053, phase: 4.4 },
-	{ centerX: 64, centerZ: 26, ampX: 46, ampZ: 9,  speedX: 0.039, speedZ: 0.063, phase: 2.2 },
-	{ centerX: 64, centerZ: 38, ampX: 48, ampZ: 9,  speedX: 0.035, speedZ: 0.049, phase: 5.3 },
+	{ centerX: 96, centerZ: 60, ampX: 48, ampZ: 10, speedX: 0.041, speedZ: 0.067, phase: 0.0 },
+	{ centerX: 96, centerZ: 68, ampX: 46, ampZ: 9,  speedX: 0.037, speedZ: 0.059, phase: 1.7 },
+	{ centerX: 96, centerZ: 62, ampX: 48, ampZ: 11, speedX: 0.033, speedZ: 0.071, phase: 3.1 },
+	{ centerX: 96, centerZ: 66, ampX: 44, ampZ: 10, speedX: 0.045, speedZ: 0.053, phase: 4.4 },
+	{ centerX: 96, centerZ: 58, ampX: 46, ampZ: 9,  speedX: 0.039, speedZ: 0.063, phase: 2.2 },
+	{ centerX: 96, centerZ: 70, ampX: 48, ampZ: 9,  speedX: 0.035, speedZ: 0.049, phase: 5.3 },
 ]
 
 
@@ -189,8 +190,8 @@ export function getExtraCloudPosition(
  * Clamps an x coordinate inside the hall, away from its walls.
  */
 export function clampX(value: number): number {
-	const min = BubbleSettings.EDGE_MARGIN
-	const max = BubbleSettings.ARENA_SIZE_X - BubbleSettings.EDGE_MARGIN
+	const min = BubbleSettings.ARENA_OFFSET + BubbleSettings.EDGE_MARGIN
+	const max = BubbleSettings.ARENA_OFFSET + BubbleSettings.ARENA_SIZE_X - BubbleSettings.EDGE_MARGIN
 	return Math.max(min, Math.min(max, value))
 }
 
@@ -200,8 +201,8 @@ export function clampX(value: number): number {
  * Clamps a z coordinate inside the hall, away from its walls.
  */
 export function clampZ(value: number): number {
-	const min = BubbleSettings.EDGE_MARGIN
-	const max = BubbleSettings.ARENA_SIZE_Z - BubbleSettings.EDGE_MARGIN
+	const min = BubbleSettings.ARENA_OFFSET + BubbleSettings.EDGE_MARGIN
+	const max = BubbleSettings.ARENA_OFFSET + BubbleSettings.ARENA_SIZE_Z - BubbleSettings.EDGE_MARGIN
 	return Math.max(min, Math.min(max, value))
 }
 
@@ -216,8 +217,8 @@ export function packPosition(
 	z    : number,
 	color: number
 ): number {
-	const xq = Math.round(clampX(x) * PACK_SCALE)
-	const zq = Math.round(clampZ(z) * PACK_SCALE)
+	const xq = Math.round((clampX(x) - BubbleSettings.ARENA_OFFSET) * PACK_SCALE)
+	const zq = Math.round((clampZ(z) - BubbleSettings.ARENA_OFFSET) * PACK_SCALE)
 	const c  = Math.max(0, Math.min(RAIN_COLORS.length - 1, Math.floor(color)))
 	return c * PACK_COLOR + xq * PACK_SHIFT + zq
 }
@@ -241,7 +242,7 @@ export function canCollectColor(
  * Reads the x coordinate from a packed position.
  */
 export function unpackX(packed: number): number {
-	return Math.floor((packed % PACK_COLOR) / PACK_SHIFT) / PACK_SCALE
+	return Math.floor((packed % PACK_COLOR) / PACK_SHIFT) / PACK_SCALE + BubbleSettings.ARENA_OFFSET
 }
 
 
@@ -250,7 +251,7 @@ export function unpackX(packed: number): number {
  * Reads the z coordinate from a packed position.
  */
 export function unpackZ(packed: number): number {
-	return (packed % PACK_SHIFT) / PACK_SCALE
+	return (packed % PACK_SHIFT) / PACK_SCALE + BubbleSettings.ARENA_OFFSET
 }
 
 
