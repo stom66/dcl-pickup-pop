@@ -1,4 +1,4 @@
-import { ColliderLayer, engine, Entity, GltfContainer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
+import { Animator, ColliderLayer, engine, Entity, GltfContainer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
 import { POP_COLORS } from 'src/shared/bubbles'
@@ -186,6 +186,7 @@ export namespace Reindeer {
 		VisibilityComponent.create(root, { visible: false })
 		GltfContainer.create(root, { src: MODEL, visibleMeshesCollisionMask: ColliderLayer.CL_NONE, invisibleMeshesCollisionMask: ColliderLayer.CL_NONE })
 
+		Animator.create(root, { states: [{ clip: 'idle', playing: true, loop: true }] })
 		const emitter = engine.addEntity()
 		// The model faces local +Z. This point sits one metre behind its origin
 		// and 1.5 m above it. World simulation leaves particles behind in flight.

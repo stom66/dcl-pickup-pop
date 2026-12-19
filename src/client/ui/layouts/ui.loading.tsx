@@ -3,7 +3,7 @@ import { getPlatform } from '@dcl/sdk/platform'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { Background, Column, H1, Label, Layer, ProgressBarRadial, PropsController, Text, UiParticles, ZoneType, atlasSpritesProgressRadialDots, getTheme, particleHostLayer } from '@stom66/dcl-ui-component-kit'
 
-import { GameSettings } from 'src/shared/settings'
+import { CHRISTMAS_REINDEER, GameSettings } from 'src/shared/settings'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
@@ -27,7 +27,7 @@ const SNOW_POLL_MS  = 100
 
 const LOADING_LINES = [
 	'Tuning pop frequency',
-	'Levitating reindeer',
+	CHRISTMAS_REINDEER ? 'Levitating reindeer' : 'Levitating clouds',
 	'Preloading precipitation',
 	'Removing silver linings',
 	'Remembering Cirrus',

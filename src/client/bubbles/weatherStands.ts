@@ -129,7 +129,7 @@ export namespace WeatherStands {
 		}
 
 		ClientMessaging.requestWeatherBoost()
-		Tanks.showHint('Rain boosted for 30s!', OK_COLOR)
+		Tanks.showHint(CHRISTMAS_REINDEER ? 'Droppings doubled for 30s!' : 'Rain boosted for 30s!', OK_COLOR)
 	}
 
 
@@ -206,7 +206,7 @@ export namespace WeatherStands {
 
 		const left = until - serverNow()
 		if (left <= 0) return
-		Tanks.showHint(`RAIN BURST!   ${WS.BURST_MULTIPLIER}x pops`, BURST_COLOR, Math.min(left, 5000))
+		Tanks.showHint(`${CHRISTMAS_REINDEER ? 'DROPPINGS' : 'RAIN'} BURST!   ${WS.BURST_MULTIPLIER}x pops`, BURST_COLOR, Math.min(left, 5000))
 	}
 
 

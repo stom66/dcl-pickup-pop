@@ -167,10 +167,10 @@ export class WeatherLayer extends Layer {
 		const detail = [formatRate(rate)]
 		if (stormLeft > 0) detail.push(`white ${Math.ceil(stormLeft / 1000)}s`)
 		if (burstLeft > 0) detail.push(`burst ${Math.ceil(burstLeft / 1000)}s`)
-		if (boostLeft > 0) detail.push(CHRISTMAS_REINDEER ? `droppings 2x ${Math.ceil(boostLeft / 1000)}s` : `2x ${Math.ceil(boostLeft / 1000)}s`)
+		if (boostLeft > 0) detail.push(CHRISTMAS_REINDEER ? `2x ${Math.ceil(boostLeft / 1000)}s` : `2x ${Math.ceil(boostLeft / 1000)}s`)
 		const source = CHRISTMAS_REINDEER ? 'reindeer' : 'cloud'
 		if (extras.length === 1) detail.push(`+1 ${source}`)
-		else if (extras.length > 1) detail.push(`+${extras.length} ${source}s`)
+		else if (extras.length > 1) detail.push(`+${extras.length} ${CHRISTMAS_REINDEER ? 'reindeer' : 'clouds'}`)
 
 		const name     = getWeatherLabel(kind)
 		const rateText = detail.join('   ')
