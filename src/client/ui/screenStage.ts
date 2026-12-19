@@ -5,11 +5,12 @@ import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 /**
  * Which full-screen moment may be up.
  *
- * A cinematic comes first: a colour-unlock shot, a pipe or terminal shot,
- * or the shop opening. A reward popup comes second. The rest prompt after
- * the 60-minute gift comes third. The level-up upgrade choice and
- * achievement toasts share fourth place, so they may show together, and
- * both wait while a cinematic, a reward, or the rest prompt is up.
+ * The first-login letter comes first. A cinematic comes next: a
+ * colour-unlock shot, a pipe or terminal shot, or the shop opening. A
+ * reward popup comes after that. The rest prompt after the 60-minute gift
+ * comes next. The level-up upgrade choice and achievement toasts share
+ * the last place, so they may show together, and both wait while the
+ * letter, a cinematic, a reward, or the rest prompt is up.
  *
  * A moment that cannot show yet stays with its owner (the reward queue,
  * unspent upgrade points, the achievement toast queue) and appears when
@@ -17,8 +18,19 @@ import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
  */
 export namespace ScreenStage {
 
-	let rewardOccupies: () => boolean = () => false
-	let restOccupies  : () => boolean = () => false
+	let welcomeOccupies: () => boolean = () => false
+	let rewardOccupies : () => boolean = () => false
+	let restOccupies   : () => boolean = () => false
+
+
+	// MARK: setWelcomeOccupier
+	/**
+	 * Registers the first-login letter. It reports true while that letter
+	 * is on screen, so later prompts wait until the player closes it.
+	 */
+	export function setWelcomeOccupier(occupies: () => boolean): void {
+		welcomeOccupies = occupies
+	}
 
 
 	// MARK: setRewardOccupier
@@ -50,28 +62,29 @@ export namespace ScreenStage {
 
 
 	// MARK: allowsReward
-	/** True when the reward popup may draw. A cinematic keeps it queued. */
+	/** True when the reward popup may draw. The letter or a cinematic keeps it queued. */
 	export function allowsReward(): boolean {
-		return !isCinematic()
+		return !welcomeOccupies() && !isCinematic()
 	}
 
 
 	// MARK: allowsRest
 	/**
-	 * True when the rest prompt may draw. A cinematic or a reward popup
-	 * keeps it queued.
+	 * True when the rest prompt may draw. The letter, a cinematic, or a
+	 * reward popup keeps it queued.
 	 */
 	export function allowsRest(): boolean {
-		return !isCinematic() && !rewardOccupies()
+		return !welcomeOccupies() && !isCinematic() && !rewardOccupies()
 	}
 
 
 	// MARK: allowsNotices
 	/**
 	 * True when the upgrade choice and achievement toasts may draw. They
-	 * wait through a cinematic, a reward popup, and the rest prompt.
+	 * wait through the letter, a cinematic, a reward popup, and the rest
+	 * prompt.
 	 */
 	export function allowsNotices(): boolean {
-		return !isCinematic() && !rewardOccupies() && !restOccupies()
+		return !welcomeOccupies() && !isCinematic() && !rewardOccupies() && !restOccupies()
 	}
 }

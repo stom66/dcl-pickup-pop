@@ -27,6 +27,7 @@ import { BubbleField, DRAW_DISTANCE_PRESETS, POP_MESHES, PopMesh } from 'src/cli
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
+import { showWelcomeLetter } from 'src/client/ui/layouts/ui.welcome'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
 
 
@@ -735,6 +736,16 @@ export class DebugMenuPanelLayer extends Layer {
 					height    = {DEBUG_BUTTON_HEIGHT}
 					fontSize  = {theme.typography.size.small}
 					callback  = {() => AchievementToasts.show(ACHIEVEMENTS[Math.floor(Math.random() * ACHIEVEMENTS.length)])}
+				/>
+			</Row>,
+			<Row key="debug-welcome-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				<ButtonText
+					id        = "debug-welcome-letter"
+					textLabel = "Show welcome letter"
+					cols      = {12}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => showWelcomeLetter()}
 				/>
 			</Row>,
 		]
