@@ -41,7 +41,7 @@ const SPIN_DEG_S      = 35
 const BOB_HZ          = 0.45
 const LOCKED_ALPHA    = 0.3
 const LABEL_SIZE      = 3
-const LABEL_LIFT      = 0.95
+const LABEL_LIFT      = 1.2
 const PADLOCK_GLYPH   = '\uf023'
 const PADLOCK_SIZE    = 6
 // The padlock floats between the Roomba and the counter, so it reads in front of it

@@ -205,7 +205,9 @@ const FOLLOW_EPS      = 0.005
  * a display Roomba per colour sells Roombas of that colour for pops from
  * the backpack (E; the server checks everything), once the colour is
  * unlocked, and buys one back (F) for half the latest price, paid in pops
- * of its colour. The price doubles with each Roomba the local player owns,
+ * of its colour. Each label ends the colour's name with how many of that
+ * colour the player owns. While they own one, it also says to press F to
+ * sell it. The price doubles with each Roomba the local player owns,
  * of any colour, so every display shows their own next price. Each Roomba's
  * lid glows in its colour; with Roomba lights (the seventh upgrade at the
  * Roomba computer) each also gets a band round its base glowing in its colour.
@@ -1141,7 +1143,9 @@ export namespace Roombas {
 	// MARK: updateShops
 	/**
 	 * Shows the local player's next price on each unlocked colour's display,
-	 * and greys out the locked ones. Writes only on change.
+	 * with how many of that colour they own at the end of the name. At the
+	 * cap the price drops off and the count stays. Locked colours stay grey.
+	 * A colour they own also says to press F to sell one. Writes only on change.
 	 */
 	function updateShops(): void {
 		const owned    = getOwnedCount()
@@ -1154,13 +1158,18 @@ export namespace Roombas {
 		shops.forEach((shop, color) => {
 			updateSell(shop, color, refund)
 
-			const name   = POP_COLORS[color].name.toUpperCase()
-			const locked = color >= unlocked
-			const text   = locked
+			const name       = POP_COLORS[color].name.toUpperCase()
+			const lower      = POP_COLORS[color].name.toLowerCase()
+			const locked     = color >= unlocked
+			const colorOwned = getOwnedOfColor(color)
+			const canSell    = !locked && colorOwned > 0
+			const sell       = canSell ? '\nPress F to sell' : ''
+			const title      = `${name} ROOMBA · ${colorOwned}`
+			const text       = locked
 				? `${name} ROOMBA\nLOCKED`
 				: soldOut
-					? `${name} ROOMBA\n${owned} / ${cap} owned`
-					: `${name} ROOMBA\n${cost} pops`
+					? `${title}${sell}`
+					: `${title}\n${cost} pops${sell}`
 			if (text === shop.labelText) return
 
 			const wasLocked = shop.labelText === '' || shop.labelText.endsWith('LOCKED')
@@ -1168,9 +1177,10 @@ export namespace Roombas {
 			TextShape.getMutable(shop.display.label).text = text
 			if (wasLocked !== locked || shop.hoverText === '') applyShopLook(shop, color, locked)
 
-			const hover = locked
-				? `Unlock ${POP_COLORS[color].name.toLowerCase()} first`
-				: soldOut ? 'You own every Roomba' : `Buy a ${POP_COLORS[color].name.toLowerCase()} Roomba (${cost} pops)`
+			const action = soldOut ? 'You own every Roomba' : `Buy a ${lower} Roomba (${cost} pops)`
+			const hover  = locked
+				? `Unlock ${lower} first`
+				: canSell ? `${action}  ·  Press F to sell a Roomba` : action
 			if (hover === shop.hoverText) return
 			shop.hoverText = hover
 			pointerEventsSystem.onPointerDown(
@@ -1200,7 +1210,7 @@ export namespace Roombas {
 		refund: number
 	): void {
 		const has  = getOwnedOfColor(color) > 0
-		const text = has ? `Sell a ${POP_COLORS[color].name.toLowerCase()} Roomba (+${refund} pops)` : ''
+		const text = has ? `Press F to sell a Roomba (+${refund} pops)` : ''
 		if (text === shop.sellText) return
 		shop.sellText = text
 
