@@ -27,7 +27,7 @@ const SNOW_POLL_MS  = 100
 
 const LOADING_LINES = [
 	'Tuning pop frequency',
-	'Levitating clouds',
+	'Levitating reindeer',
 	'Preloading precipitation',
 	'Removing silver linings',
 	'Remembering Cirrus',

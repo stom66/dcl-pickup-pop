@@ -6,6 +6,8 @@ import { ProgressionSettings as PS } from 'src/shared/progression'
 import { timers, TimerId } from 'src/shared/utils/timers'
 
 import { Clouds } from 'src/client/bubbles/clouds'
+import { Reindeer } from 'src/client/bubbles/reindeer'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 
 
 // MARK: Vars
@@ -62,9 +64,9 @@ export namespace UnlockCamera {
 		}
 		deferredColor = null
 
-		const cloud = Clouds.getBaseCloud(color)
+		const cloud = CHRISTMAS_REINDEER ? Reindeer.getBaseReindeer(color) : Clouds.getBaseCloud(color)
 		if (cloud === null) {
-			console.log('UnlockCamera: play: no cloud for colour', color)
+			console.log('UnlockCamera: play: no sky source for colour', color)
 			return
 		}
 

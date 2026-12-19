@@ -3,7 +3,7 @@ import { isStateSyncronized } from '@dcl/sdk/network'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentManager } from 'src/shared/components/componentManager'
-import { GameSettings, IS_DEV } from 'src/shared/settings'
+import { CHRISTMAS_REINDEER, GameSettings, IS_DEV } from 'src/shared/settings'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
@@ -13,6 +13,7 @@ import { AscensionBadges } from 'src/client/bubbles/ascensionBadges'
 import { AscensionTerminal } from 'src/client/bubbles/ascensionTerminal'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Clouds } from 'src/client/bubbles/clouds'
+import { Reindeer } from 'src/client/bubbles/reindeer'
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { GuideArrows } from 'src/client/bubbles/guideArrows'
 import { LeaderboardWall } from 'src/client/bubbles/leaderboardWall'
@@ -155,7 +156,8 @@ export async function initClient() {
 	// Clouds and the frame-rate probe need no server data. The bubble field
 	// and rings start in the ready gate above, once the player and synced
 	// state exist.
-	Clouds.init()
+	if (CHRISTMAS_REINDEER) Reindeer.init()
+	else                    Clouds.init()
 	FrameRate.init()
 	PopAudio.init()
 }

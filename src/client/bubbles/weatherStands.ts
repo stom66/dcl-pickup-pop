@@ -5,6 +5,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { ShopSettings, WEATHER_SPOTS } from 'src/shared/shop'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { sumCounts } from 'src/shared/tanks'
 import { clockSync } from 'src/shared/utils/clockSync'
 import { formatNumber } from 'src/shared/utils/formatNumber'
@@ -138,19 +139,19 @@ export namespace WeatherStands {
 		const sky    = ComponentStore.getOrNull(SharedWeather)
 		const extras = activeExtraUntil(sky?.extraUntil, now)
 		if (extras.length >= WS.MAX_EXTRA_CLOUDS) {
-			Tanks.showHint('The sky is already full of clouds', HINT_COLOR)
+			Tanks.showHint(`The sky is already full of ${CHRISTMAS_REINDEER ? 'reindeer' : 'clouds'}`, HINT_COLOR)
 			return
 		}
 
 		const cost    = cloudCost()
 		const carried = carriedPops()
 		if (carried < cost) {
-			Tanks.showHint(`A cloud costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
+			Tanks.showHint(`A ${CHRISTMAS_REINDEER ? 'reindeer' : 'cloud'} costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 
 		ClientMessaging.requestWeatherCloud()
-		Tanks.showHint('Cloud summoned for 5 minutes!', OK_COLOR)
+		Tanks.showHint(`${CHRISTMAS_REINDEER ? 'Reindeer' : 'Cloud'} summoned for 5 minutes!`, OK_COLOR)
 	}
 
 
@@ -169,9 +170,9 @@ export namespace WeatherStands {
 		if (left > 0) {
 			const boostLeft = Math.max(0, Number(sky?.boostUntil ?? 0) - now)
 			const line = boostLeft > 0 ? `2x for ${Math.ceil(boostLeft / 1000)}s` : `ready in ${Math.ceil(left / 1000)}s`
-			return `BOOST RAIN\n${line}`
+		return `BOOST ${CHRISTMAS_REINDEER ? 'DROPPINGS' : 'RAIN'}\n${line}`
 		}
-		return `BOOST RAIN\n${formatNumber(WS.BOOST_COST)} pops\n2x for 30s`
+		return `BOOST ${CHRISTMAS_REINDEER ? 'DROPPINGS' : 'RAIN'}\n${formatNumber(WS.BOOST_COST)} pops\n2x for 30s`
 	}
 
 
@@ -180,8 +181,9 @@ export namespace WeatherStands {
 		const now    = serverNow()
 		const sky    = ComponentStore.getOrNull(SharedWeather)
 		const extras = activeExtraUntil(sky?.extraUntil, now).length
-		if (extras >= WS.MAX_EXTRA_CLOUDS) return `EXTRA CLOUD\nsky is full`
-		return `EXTRA CLOUD\n${formatNumber(cloudCost())} pops\n5 min`
+		const source = CHRISTMAS_REINDEER ? 'REINDEER' : 'CLOUD'
+		if (extras >= WS.MAX_EXTRA_CLOUDS) return `EXTRA ${source}\nsky is full`
+		return `EXTRA ${source}\n${formatNumber(cloudCost())} pops\n5 min`
 	}
 
 

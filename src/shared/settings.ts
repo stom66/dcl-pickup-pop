@@ -8,6 +8,9 @@ declare var process: { env: { NODE_ENV: string } }
 const env           = process.env.NODE_ENV
 export const IS_DEV = env == "development"
 
+// Temporary Christmas sky. Set false after the event to restore clouds.
+export const CHRISTMAS_REINDEER = true
+
 let cachedIsPreview: boolean | undefined
 
 

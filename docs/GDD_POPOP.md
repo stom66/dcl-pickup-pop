@@ -44,6 +44,10 @@
 - **Rain bursts:** every 3 to 6 minutes, the rain pours at 2.5 times its rate for 15-25 s. A brand new player gets a burst within 90 s of joining.
 - Pops are tinted billboards (0.3 m) that fall for 1.4 s and stay on the floor until collected.
 
+#### Temporary Christmas sky
+
+`CHRISTMAS_REINDEER` temporarily swaps clouds for coloured reindeer crossing the open roof. They keep the same rain rate, drop readable pop lines and leave colour trails. Pale neutral extras replace extra clouds. Turn the flag off to restore clouds.
+
 ### 4.2 Pickup and the Hip Vacuum
 
 - Each player has a pickup ring (2 m across at first). Landed pops inside it fly to the player: a hop to head height, then a zip into the chest.

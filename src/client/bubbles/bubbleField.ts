@@ -9,6 +9,8 @@ import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.play
 import { SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
 import { AbilityId, getMortarBlastRadius, MortarSettings } from 'src/shared/gadgets'
 import { clampUnlocked } from 'src/shared/progression'
+import { getRainFallDuration, ReindeerSettings } from 'src/shared/reindeer'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { sumCounts } from 'src/shared/tanks'
 import { getPlayerStats, getUnspentPoints, PlayerStats, readRanks, UpgradeRanks } from 'src/shared/upgrades'
 import type { NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
@@ -76,7 +78,7 @@ const GRID_COLS          = Math.ceil(BS.ARENA_SIZE_X / GRID_CELL)
 const GRID_ROWS          = Math.ceil(BS.ARENA_SIZE_Z / GRID_CELL)
 const BUBBLE_Y           = BS.FLOOR_Y + BS.BUBBLE_DIAMETER / 2
 // Pops start at the cloud's centre, so they appear out of the cloud
-const FALL_TOP           = BS.FLOOR_Y + BS.CLOUD_HEIGHT
+const FALL_TOP           = BS.FLOOR_Y + (CHRISTMAS_REINDEER ? ReindeerSettings.HEIGHT : BS.CLOUD_HEIGHT)
 const BUBBLE_SCALE       = Vector3.create(BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER)
 const ZOOM_FALLBACK_RISE = 3.0
 const PENDING_CHECK_MS   = 500
@@ -599,7 +601,7 @@ export namespace BubbleField {
 			const entity     = acquireEntity(view.color)
 			view.entity      = entity
 			view.fallStartAt = now
-			landQueue.push({ view, landAt: now + BS.FALL_DURATION_MS })
+			landQueue.push({ view, landAt: now + getRainFallDuration() })
 			if (entity === null) continue
 
 			const start = Vector3.create(view.x, FALL_TOP, view.z)
@@ -611,7 +613,7 @@ export namespace BubbleField {
 
 			Tween.createOrReplace(entity, {
 				mode          : Tween.Mode.Move({ start, end }),
-				duration      : BS.FALL_DURATION_MS,
+				duration      : getRainFallDuration(),
 				easingFunction: EasingFunction.EF_EASEINQUAD,
 				currentTime   : 0,
 				playing       : true,
@@ -898,7 +900,7 @@ export namespace BubbleField {
 	): number {
 		if (view.landed || view.fallStartAt === 0) return BUBBLE_Y
 
-		const t   = Math.min(1, (now - view.fallStartAt) / BS.FALL_DURATION_MS)
+		const t   = Math.min(1, (now - view.fallStartAt) / getRainFallDuration())
 		return FALL_TOP + (BUBBLE_Y - FALL_TOP) * t * t
 	}
 

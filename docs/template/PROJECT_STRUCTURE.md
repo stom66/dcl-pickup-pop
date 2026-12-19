@@ -192,6 +192,7 @@ The game for this scene. Rules and tuning live in
   memory only, spawns them under the clouds at the admin-set rate, validates pickup
   requests against the server-read player position, and adds pickups to
   `SharedScoreBoard`. Level is derived from that score; pickup reach comes from Reach upgrade ranks.
+- Christmas mode (`CHRISTMAS_REINDEER` in `settings.ts`) retains cloud code as the default return path, but uses shared deterministic reindeer crossings from `src/shared/reindeer.ts`. Server drops and client visuals share those paths and the taller fall duration.
 - Sync: one main-entity component, `SharedBubbleField` (settings, counters, `epoch`).
   Bubbles travel as batched `NOTIFY_BUBBLES_*` messages, never as synced entities.
   A new `epoch` makes clients drop their bubbles and request a snapshot.

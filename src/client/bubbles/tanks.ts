@@ -14,6 +14,7 @@ import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
@@ -276,7 +277,8 @@ export namespace Tanks {
 		const color  = unlocked - 1
 		seenUnlocked = unlocked
 		tanks[color].flashUntil = Date.now() + FLASH_MS
-		showHint(`${POP_COLORS[color].name.toUpperCase()} UNLOCKED!   A NEW CLOUD HAS ARRIVED`, tanks[color].color, UNLOCK_BANNER_MS)
+		const sky = CHRISTMAS_REINDEER ? 'A NEW REINDEER HAS ARRIVED' : 'A NEW CLOUD HAS ARRIVED'
+		showHint(`${POP_COLORS[color].name.toUpperCase()} UNLOCKED!   ${sky}`, tanks[color].color, UNLOCK_BANNER_MS)
 		PopAudio.playUnlock()
 		UnlockCamera.play(color)
 	}

@@ -5,6 +5,8 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { FontAwesome, Text, getTheme, resolveFontAwesomeIcon, showToast } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
+import { getRainFallDuration, ReindeerSettings } from 'src/shared/reindeer'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedSpecialPops } from 'src/shared/components/definitions/shared.specialPops'
 import { FONT_AWESOME_SOLID, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
@@ -116,7 +118,7 @@ export namespace SpecialPops {
 			roughness        : 0.25,
 		})
 		if (fallLeft > 50) {
-			Tween.setMove(ball, Vector3.create(x, BS.CLOUD_HEIGHT, z), end, Math.min(fallLeft, SP.FALL_MS), EasingFunction.EF_EASEINQUAD)
+			Tween.setMove(ball, Vector3.create(x, BS.FLOOR_Y + (CHRISTMAS_REINDEER ? ReindeerSettings.HEIGHT : BS.CLOUD_HEIGHT), z), end, Math.min(fallLeft, getRainFallDuration()), EasingFunction.EF_EASEINQUAD)
 		}
 
 		const glyph = engine.addEntity()

@@ -2,6 +2,8 @@
 
 Work a person does. During feature development, add items here when a human has to do them: playtests, art, deploys, accounts, and decisions.
 
+- [ ] Playtest the Christmas reindeer sky: model scale and yaw, off-screen unlock entry, route coverage, rain rate versus clouds, pop lines, trail cap, special-pop timing, extra reindeer purchase, and setting `CHRISTMAS_REINDEER` false to restore clouds.
+
 - [ ] Playtest playtime gifts: a fresh visit shows the next gift in 5 minutes of time you are actually in the scene, then at 15, 30, 45 and 60 minutes. Joining a server that has already been up for a while must not hand them all over at once. Each gift's XP is a quarter of the XP your current level still needs (`RewardSettings.GIFT_XP_SHARE`).
 - [ ] Playtest the rest prompt after claiming the 60-minute gift: a big screen asks you to log off for at least 1 hour, with a 5-minute timer, Close the game / Teleport to Genesis Plaza, and Keep playing. Leaving in those 5 minutes and coming back after an hour should double daily, streak and Roomba returning rewards. Coming back sooner, or leaving after the timer, should not. Returning Roomba pops count at most 24 hours away (`RewardSettings.OFFLINE_MAX_HOURS`).
 - [ ] Playtest the Settings menu: each toggle, both volume sliders and the particles control save, and survive leaving and rejoining.

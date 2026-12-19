@@ -7,6 +7,8 @@ import { SharedSpecialPops } from "src/shared/components/definitions/shared.spec
 import { PlayerStatsEnum } from "src/shared/metrics/playerStats"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked } from "src/shared/progression"
+import { getRainFallDuration, getReindeerDropPose } from "src/shared/reindeer"
+import { CHRISTMAS_REINDEER } from "src/shared/settings"
 import { LUCKY_REWARDS, LuckyReward, SpecialPopKind, SpecialPopSettings as SP } from "src/shared/specialPops"
 import { avoidTanks } from "src/shared/tanks"
 import { normalizeUserId } from "src/shared/utils/userId"
@@ -93,11 +95,12 @@ export namespace SpecialPopManager {
 		kind: SpecialPopKind,
 		now : number = Date.now()
 	): void {
-		const cloud  = getCloudPosition(Math.floor(Math.random() * BubbleManager.getActiveColors()), now)
+		const color  = Math.floor(Math.random() * BubbleManager.getActiveColors())
+		const cloud  = CHRISTMAS_REINDEER ? getReindeerDropPose(color, now) : getCloudPosition(color, now)
 		const angle  = Math.random() * Math.PI * 2
 		const radius = Math.sqrt(Math.random()) * BS.CLOUD_DROP_RADIUS
 		const point  = avoidTanks(clampX(cloud.x + Math.cos(angle) * radius), clampZ(cloud.z + Math.sin(angle) * radius))
-		const landAt = now + SP.FALL_MS
+		const landAt = now + getRainFallDuration()
 
 		live.push({ id: nextId++, kind, x: point.x, z: point.z, landAt, expiresAt: landAt + SP.LIFETIME_S * 1000, collectors: new Set() })
 		console.log('SpecialPopManager: spawn:', kind, point.x.toFixed(1), point.z.toFixed(1))

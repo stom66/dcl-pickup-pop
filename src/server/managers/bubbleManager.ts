@@ -11,6 +11,8 @@ import { AbilityId, getAbilityCost, getMortarBlastRadius, getMortarCooldownMs, g
 import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/shared/metrics/playerStats"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
+import { getExtraReindeerSource, getRainFallDuration, getReindeerDropPose } from "src/shared/reindeer"
+import { CHRISTMAS_REINDEER } from "src/shared/settings"
 import { ABILITY_SPOTS, isNearShopSpot, isShopOpen, ROOMBA_SPEED_SPOT, ShopSettings, TANK_RANGE_SPOT } from "src/shared/shop"
 import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
@@ -258,8 +260,10 @@ export namespace BubbleManager {
 		const total     = spawnRate + extraRate
 		if (extras.length > 0 && total > 0 && Math.random() < extraRate / total) {
 			const seed = extras[Math.floor(Math.random() * extras.length)]
+			if (CHRISTMAS_REINDEER) return getReindeerDropPose(getExtraReindeerSource(seed), now)
 			return getExtraCloudPosition(seed, now)
 		}
+		if (CHRISTMAS_REINDEER) return getReindeerDropPose(color, now)
 		return getCloudPosition(color, now)
 	}
 
@@ -279,7 +283,7 @@ export namespace BubbleManager {
 			const firstId   = nextId
 
 			for (let i = 0; i < positions.length; i++) {
-				const landAt = now + getSpawnStaggerMs(start + i, count) + BS.FALL_DURATION_MS
+				const landAt = now + getSpawnStaggerMs(start + i, count) + getRainFallDuration()
 				bubbles.set(nextId, { packed: positions[i], landAt })
 				gridCell(positions[i]).add(nextId)
 				nextId += 1

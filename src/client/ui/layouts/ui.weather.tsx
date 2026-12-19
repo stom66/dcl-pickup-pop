@@ -5,6 +5,7 @@ import { Column, FontAwesome, Layer, Row, Text, ZoneType, alpha, getTheme, resol
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { clockSync } from 'src/shared/utils/clockSync'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 import { activeExtraUntil, getEffectiveSpawnRate, getRateWander, getStormSpawnRate, getWeatherKind, getWeatherLabel, WeatherKind } from 'src/shared/weather'
@@ -93,7 +94,7 @@ function weatherIcon(kind: WeatherKind): ReactEcs.JSX.Element {
 function formatRate(rate: number): string {
 	const rounded = Math.round(rate * 10) / 10
 	const text    = Number.isInteger(rounded) ? formatNumber(rounded) : formatNumber(rounded, 1)
-	return `${text}/s`
+	return CHRISTMAS_REINDEER ? `${text} droppings/s` : `${text}/s`
 }
 
 
@@ -166,9 +167,10 @@ export class WeatherLayer extends Layer {
 		const detail = [formatRate(rate)]
 		if (stormLeft > 0) detail.push(`white ${Math.ceil(stormLeft / 1000)}s`)
 		if (burstLeft > 0) detail.push(`burst ${Math.ceil(burstLeft / 1000)}s`)
-		if (boostLeft > 0) detail.push(`2x ${Math.ceil(boostLeft / 1000)}s`)
-		if (extras.length === 1) detail.push('+1 cloud')
-		else if (extras.length > 1) detail.push(`+${extras.length} clouds`)
+		if (boostLeft > 0) detail.push(CHRISTMAS_REINDEER ? `droppings 2x ${Math.ceil(boostLeft / 1000)}s` : `2x ${Math.ceil(boostLeft / 1000)}s`)
+		const source = CHRISTMAS_REINDEER ? 'reindeer' : 'cloud'
+		if (extras.length === 1) detail.push(`+1 ${source}`)
+		else if (extras.length > 1) detail.push(`+${extras.length} ${source}s`)
 
 		const name     = getWeatherLabel(kind)
 		const rateText = detail.join('   ')

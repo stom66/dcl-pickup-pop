@@ -1,4 +1,5 @@
 import { BubbleSettings } from 'src/shared/bubbles'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { isNearShopSpot, WEATHER_SPOTS } from 'src/shared/shop'
 import { hashPair, mulberry32 } from 'src/shared/utils/seededRandom'
 
@@ -70,6 +71,15 @@ const WEATHER_LABELS: Record<WeatherKind, string> = {
 	darks  : 'Dark clouds',
 	storm  : 'Lightning',
 	rainbow: 'Rainbow storm',
+}
+
+const REINDEER_LABELS: Record<WeatherKind, string> = {
+	sun    : 'Winter sky',
+	cloud  : 'Reindeer overhead',
+	dark   : 'Reindeer rush',
+	darks  : 'Reindeer herd',
+	storm  : 'Reindeer squall',
+	rainbow: 'Rainbow reindeer',
 }
 
 
@@ -238,5 +248,5 @@ export function getWeatherKind(rate: number): WeatherKind {
  * Short name for a weather icon.
  */
 export function getWeatherLabel(kind: WeatherKind): string {
-	return WEATHER_LABELS[kind]
+	return (CHRISTMAS_REINDEER ? REINDEER_LABELS : WEATHER_LABELS)[kind]
 }
