@@ -5,8 +5,10 @@ import { RoombaSettings as RS } from 'src/shared/gadgets'
 
 
 /**
- * The speed parts on one Roomba: a root parented to the body (centre of
- * the body, front toward local +z) and the parts for its owner's rank.
+ * The speed parts on one Roomba: a root parented to the Roomba's unscaled
+ * root (centre of the body, front toward local +z) and the parts for its
+ * owner's rank. The parent stays unscaled so the parts keep the metre
+ * sizes they were drawn at.
  */
 export type RoombaKit = {
 	root  : Entity
@@ -51,15 +53,16 @@ export const ROOMBA_KIT_PARTS = [
 // MARK: createRoombaKit
 /**
  * Creates an empty kit for a Roomba, with its colour `accent` for the
- * spoiler. The kit root is parented to `body`, so it follows that Roomba's
- * position and heading. Dress it with `setRoombaKitRank`.
+ * spoiler. The kit root is parented to `parent`, which must be the
+ * Roomba's unscaled root so the parts keep their metre sizes. Heading is
+ * copied from the body each frame. Dress it with `setRoombaKitRank`.
  */
 export function createRoombaKit(
 	accent: Color4,
-	body  : Entity
+	parent: Entity
 ): RoombaKit {
 	const root = engine.addEntity()
-	Transform.create(root, { parent: body })
+	Transform.create(root, { parent })
 	return { root, parts: [], rank: 0, accent }
 }
 

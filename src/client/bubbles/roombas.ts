@@ -1,5 +1,5 @@
-import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, Font, InputAction, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, Tween } from '@dcl/sdk/ecs'
-import { Color3, Color4, Quaternion, Vector2, Vector3 } from '@dcl/sdk/math'
+import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, Font, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, Tween } from '@dcl/sdk/ecs'
+import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
@@ -11,12 +11,14 @@ import { getRoombaCap, getRoombaCost, getRoombaRefund, getRoombaSpeed, getRoomba
 import { ROOMBA_SPEED_SPOT, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import type { NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
 import { userProfileCache } from 'src/shared/utils/userProfileCache'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { DustSprites } from 'src/client/bubbles/dustSprites'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { CounterDisplay, RoombaCounter } from 'src/client/bubbles/roombaCounter'
 import { createRoombaKit, ROOMBA_KIT_PARTS, RoombaKit, setRoombaKitRank } from 'src/client/bubbles/roombaKit'
@@ -92,25 +94,6 @@ type KickFlight = {
 }
 
 
-type DustSprite = {
-	entity : Entity
-	frame  : number
-	acc    : number
-	active : boolean
-	anchorX: number
-	anchorY: number
-	anchorZ: number
-	size   : number
-	/** Stays on the line from the anchor to the camera. Trail clouds do not. */
-	follow : boolean
-	sheet  : string
-	cols   : number
-	rows   : number
-	frames : number
-	fps    : number
-}
-
-
 type ShopView = {
 	display  : CounterDisplay
 	labelText: string
@@ -167,26 +150,6 @@ const KICK_CONFIRM    = 2
 const KICK_MOVED      = 1.5
 /** How long a local landing waits for the server before giving up. */
 const KICK_PREDICT_MS = 1500
-const DUST_SHEET      = 'assets/images/ui-component-kit/sprites-kaiju-stomp-ring.png'
-const DUST_COLS       = 8
-const DUST_ROWS       = 8
-/** The sheet is 8×8; the last three cells are empty. */
-const DUST_FRAMES     = 61
-const DUST_FPS        = 40
-const DUST_SIZE       = 2.4
-const DUST_POOL       = 6
-/** A dust plane stays at least this far in front of the camera, in metres. */
-const DUST_CAMERA_GAP = 1.2
-const PUFF_SHEET      = 'assets/images/ui-component-kit/sprites-kaiju-dust-puff.png'
-const PUFF_COLS       = 8
-const PUFF_ROWS       = 8
-/** The sheet is 8×8; the last four cells are empty. */
-const PUFF_FRAMES     = 60
-const PUFF_FPS        = 40
-const PUFF_SIZE       = 0.7
-const PUFF_POOL       = 12
-/** Gap between trail clouds, in milliseconds. */
-const PUFF_EVERY_MS   = 20
 /** Trail clouds start once the Roomba is this far above its usual height. */
 const PUFF_MIN_HOP    = 0.25
 const BANG_COLOR      = Color4.fromHexString('#ffe566ff')
@@ -226,10 +189,6 @@ export namespace Roombas {
 	const views        = new Map<number, RoombaView>()
 	const pendingKicks = new Map<number, PendingKick>()
 	const flights      = new Map<number, KickFlight>()
-	const dusts        : DustSprite[] = []
-	const puffs        : DustSprite[] = []
-	let dustNext       = 0
-	let puffNext       = 0
 	const shops        : ShopView[] = []
 	let latest         : RoombaState[] = []
 	let speedShop      : SpeedShopView | null = null
@@ -244,6 +203,7 @@ export namespace Roombas {
 		if (didInit) return
 		didInit = true
 
+		DustSprites.init()
 		for (let color = 0; color < POP_COLORS.length; color++) shops.push(createShop(color))
 		speedShop = { computer: createShopComputer(ROOMBA_SPEED_SPOT, SPEED_COLOR), shown: '' }
 		setComputerScreenColor(speedShop.computer, SPEED_COLOR, 1.2)
@@ -305,13 +265,12 @@ export namespace Roombas {
 
 
 	// MARK: update
-	function update(dt: number): void {
+	function update(): void {
 		updateShops()
 		updateSpeedShop()
 
 		const seen = new Set<number>()
 		const now  = Date.now()
-		stepDust(dt)
 		for (const roomba of latest) {
 			seen.add(roomba.id)
 			let view = views.get(roomba.id)
@@ -327,6 +286,7 @@ export namespace Roombas {
 			syncKickTarget(view, roomba.id)
 			if (stepKick(view, roomba.id, now)) placeRoomba(view)
 			else followRoomba(view, now)
+			syncKit(view)
 			setRoombaKitRank(view.kit, speedRankOf(view.owner), BODY_HEIGHT)
 			setLights(view, hasLights(view.owner))
 			stepBang(view, now)
@@ -474,6 +434,14 @@ export namespace Roombas {
 		const root      = Transform.getMutable(view.root)
 		root.position   = Vector3.create(view.x, BS.FLOOR_Y + BODY_HEIGHT / 2 + view.hop, view.z)
 		Transform.getMutable(view.body).rotation = Quaternion.fromEulerDegrees(0, (view.heading * 180) / Math.PI, 0)
+		syncKit(view)
+	}
+
+
+	// MARK: syncKit
+	/** Turns the kit with the body so stripes, the spoiler and lights keep facing forward. */
+	function syncKit(view: RoombaView): void {
+		Transform.getMutable(view.kit.root).rotation = Transform.get(view.body).rotation
 	}
 
 
@@ -592,7 +560,7 @@ export namespace Roombas {
 		stopFollow(view)
 		if (!effects) return
 
-		playDust(view.x, view.z)
+		DustSprites.playRing(view.x, view.z)
 		view.bangUntil = Date.now() + BANG_MS
 		PopAudio.playKick(view.x, BS.FLOOR_Y + 0.6, view.z)
 	}
@@ -622,8 +590,8 @@ export namespace Roombas {
 
 		if (t < 1) {
 			if (flight.effects && view.hop >= PUFF_MIN_HOP && now >= flight.nextPuff) {
-				flight.nextPuff = now + PUFF_EVERY_MS
-				playPuff(view.x, BS.FLOOR_Y + BODY_HEIGHT / 2 + view.hop, view.z)
+				flight.nextPuff = now + DustSprites.PUFF_EVERY_MS
+				DustSprites.playPuff(view.x, BS.FLOOR_Y + BODY_HEIGHT / 2 + view.hop, view.z)
 			}
 			return true
 		}
@@ -632,207 +600,9 @@ export namespace Roombas {
 		view.z       = flight.toZ
 		view.heading = flight.toH
 		view.hop     = 0
-		if (flight.effects && !flight.landed) playDust(flight.toX, flight.toZ)
+		if (flight.effects && !flight.landed) DustSprites.playRing(flight.toX, flight.toZ)
 		flights.delete(id)
 		return false
-	}
-
-
-	// MARK: playDust
-	/**
-	 * Plays the stomp dust ring at a Roomba on the floor. The plane faces the
-	 * camera and is slid toward it, so it still reads as coming from the
-	 * Roomba and the ground does not cut it off. The sheet is
-	 * `sprites-kaiju-stomp-ring.png`, 8×8, 61 frames.
-	 */
-	function playDust(
-		x: number,
-		z: number
-	): void {
-		const dust = borrowSprite(dusts, dustNext, DUST_POOL, () => createSprite(DUST_SHEET, DUST_COLS, DUST_ROWS, DUST_FRAMES, DUST_FPS))
-		dustNext += 1
-		dust.follow  = true
-		dust.size    = DUST_SIZE
-		dust.anchorX = x
-		dust.anchorY = BS.FLOOR_Y + BODY_HEIGHT / 2
-		dust.anchorZ = z
-		placeDust(dust)
-		paintDust(dust)
-	}
-
-
-	// MARK: playPuff
-	/**
-	 * Leaves one small dust cloud at a point in the air. It stays there, in
-	 * world space, and faces the camera. The sheet is
-	 * `sprites-kaiju-dust-puff.png`, 8×8, 60 frames.
-	 */
-	function playPuff(
-		x: number,
-		y: number,
-		z: number
-	): void {
-		const dust = borrowSprite(puffs, puffNext, PUFF_POOL, () => createSprite(PUFF_SHEET, PUFF_COLS, PUFF_ROWS, PUFF_FRAMES, PUFF_FPS))
-		puffNext += 1
-		dust.follow  = false
-		dust.size    = PUFF_SIZE * (0.85 + Math.random() * 0.4)
-		dust.anchorX = x + (Math.random() - 0.5) * 0.3
-		dust.anchorY = y
-		dust.anchorZ = z + (Math.random() - 0.5) * 0.3
-		placeDust(dust)
-		paintDust(dust)
-	}
-
-
-	// MARK: stepDust
-	/** Advances every playing dust sprite by one sheet frame. */
-	function stepDust(dt: number): void {
-		stepSprites(dusts, dt)
-		stepSprites(puffs, dt)
-	}
-
-
-	// MARK: stepSprites
-	/**
-	 * Advances one pool. A sprite that follows the camera is placed again
-	 * each frame; a trail cloud keeps the spot it was given.
-	 */
-	function stepSprites(
-		sprites: DustSprite[],
-		dt     : number
-	): void {
-		for (const dust of sprites) {
-			if (!dust.active) continue
-			if (dust.follow) placeDust(dust)
-			dust.acc += dt
-			const step = 1 / dust.fps
-			while (dust.acc >= step) {
-				dust.acc   -= step
-				dust.frame += 1
-				if (dust.frame >= dust.frames) {
-					dust.active = false
-					Transform.getMutable(dust.entity).scale = Vector3.Zero()
-					break
-				}
-				paintDust(dust)
-			}
-		}
-	}
-
-
-	// MARK: borrowSprite
-	/** Takes the next sprite in a pool, creating the pool on first use. */
-	function borrowSprite(
-		pool : DustSprite[],
-		index: number,
-		count: number,
-		make : () => DustSprite
-	): DustSprite {
-		if (pool.length === 0) {
-			for (let n = 0; n < count; n++) pool.push(make())
-		}
-		const dust  = pool[index % pool.length]
-		dust.frame  = 0
-		dust.acc    = 0
-		dust.active = true
-		return dust
-	}
-
-
-	// MARK: createSprite
-	/**
-	 * A camera-facing plane for one cell of a sprite sheet. Hidden until played.
-	 */
-	function createSprite(
-		sheet : string,
-		cols  : number,
-		rows  : number,
-		frames: number,
-		fps   : number
-	): DustSprite {
-		const entity = engine.addEntity()
-		Transform.create(entity, { scale: Vector3.Zero() })
-		MeshRenderer.setPlane(entity)
-		Billboard.create(entity, { billboardMode: BillboardMode.BM_ALL })
-		const dust: DustSprite = {
-			entity,
-			frame  : 0,
-			acc    : 0,
-			active : false,
-			anchorX: 0,
-			anchorY: 0,
-			anchorZ: 0,
-			size   : 1,
-			follow : false,
-			sheet,
-			cols,
-			rows,
-			frames,
-			fps,
-		}
-		paintDust(dust)
-		return dust
-	}
-
-
-	// MARK: placeDust
-	/**
-	 * Slides a billboard from its anchor toward the camera until the quad is
-	 * above the floor, then shrinks it so it still looks `size` metres across
-	 * at the anchor. Moving along the view keeps it over the Roomba.
-	 */
-	function placeDust(dust: DustSprite): void {
-		const transform = Transform.getMutable(dust.entity)
-		const camera    = Transform.getOrNull(engine.CameraEntity)
-		if (!camera) {
-			transform.position = Vector3.create(dust.anchorX, Math.max(dust.anchorY, BS.FLOOR_Y + dust.size * 0.5), dust.anchorZ)
-			transform.scale    = Vector3.create(dust.size, dust.size, 1)
-			return
-		}
-
-		const toCam = Vector3.subtract(camera.position, Vector3.create(dust.anchorX, dust.anchorY, dust.anchorZ))
-		const dist  = Vector3.length(toCam)
-		if (dist < 0.25) {
-			transform.position = Vector3.create(dust.anchorX, dust.anchorY, dust.anchorZ)
-			transform.scale    = Vector3.create(dust.size, dust.size, 1)
-			return
-		}
-
-		const dirY  = toCam.y / dist
-		const horiz = Math.sqrt(Math.max(0, 1 - dirY * dirY))
-		const drop  = dust.size * 0.5 * horiz
-		const need  = BS.FLOOR_Y + 0.04 - dust.anchorY + drop
-		let slide   = 0
-		if (need > 0 && dirY > 0.02) slide = need / (dirY + drop / dist)
-		const room = dist - DUST_CAMERA_GAP
-		if (slide > room) slide = Math.max(0, room)
-
-		const along = slide / dist
-		const shown = dust.size * (1 - along)
-		transform.position = Vector3.create(dust.anchorX + toCam.x * along, dust.anchorY + toCam.y * along, dust.anchorZ + toCam.z * along)
-		transform.scale    = Vector3.create(shown, shown, 1)
-	}
-
-
-	// MARK: paintDust
-	/** Shows one cell of a dust sheet. Rows run from the top of the image. */
-	function paintDust(dust: DustSprite): void {
-		const col     = dust.frame % dust.cols
-		const row     = Math.floor(dust.frame / dust.cols)
-		const tiling  = Vector2.create(1 / dust.cols, 1 / dust.rows)
-		const offset  = Vector2.create(col / dust.cols, 1 - (row + 1) / dust.rows)
-		const texture = Material.Texture.Common({ src: dust.sheet, offset, tiling })
-		Material.setPbrMaterial(dust.entity, {
-			texture,
-			albedoColor      : Color4.White(),
-			emissiveTexture  : texture,
-			emissiveColor    : Color3.create(0.85, 0.8, 0.7),
-			emissiveIntensity: 0.45,
-			transparencyMode : MaterialTransparencyMode.MTM_ALPHA_BLEND,
-			metallic         : 0,
-			roughness        : 1,
-			castShadows      : false,
-		})
 	}
 
 
@@ -1038,7 +808,8 @@ export namespace Roombas {
 		})
 		Billboard.create(bang, { billboardMode: BillboardMode.BM_ALL })
 
-		const kit = createRoombaKit(accent, body)
+		const kit = createRoombaKit(accent, root)
+		Transform.getMutable(kit.root).rotation = Quaternion.fromEulerDegrees(0, (heading * 180) / Math.PI, 0)
 		setRoombaKitRank(kit, speedRankOf(owner), BODY_HEIGHT)
 
 		return {
@@ -1143,8 +914,8 @@ export namespace Roombas {
 	// MARK: updateShops
 	/**
 	 * Shows the local player's next price on each unlocked colour's display,
-	 * with how many of that colour they own at the end of the name. At the
-	 * cap the price drops off and the count stays. Locked colours stay grey.
+	 * with how many of that colour they own on the first line. At the cap
+	 * the price drops off and the count stays. Locked colours stay grey.
 	 * A colour they own also says to press F to sell one. Writes only on change.
 	 */
 	function updateShops(): void {
@@ -1164,12 +935,13 @@ export namespace Roombas {
 			const colorOwned = getOwnedOfColor(color)
 			const canSell    = !locked && colorOwned > 0
 			const sell       = canSell ? '\nPress F to sell' : ''
-			const title      = `${name} ROOMBA · ${colorOwned}`
+			const title      = `${name} ROOMBA`
+			const ownedLine  = `${formatNumber(colorOwned)} owned`
 			const text       = locked
 				? `${name} ROOMBA\nLOCKED`
 				: soldOut
-					? `${title}${sell}`
-					: `${title}\n${cost} pops${sell}`
+					? `${ownedLine}\n${title}${sell}`
+					: `${ownedLine}\n${title}\n${formatNumber(cost)} pops${sell}`
 			if (text === shop.labelText) return
 
 			const wasLocked = shop.labelText === '' || shop.labelText.endsWith('LOCKED')
@@ -1177,7 +949,7 @@ export namespace Roombas {
 			TextShape.getMutable(shop.display.label).text = text
 			if (wasLocked !== locked || shop.hoverText === '') applyShopLook(shop, color, locked)
 
-			const action = soldOut ? 'You own every Roomba' : `Buy a ${lower} Roomba (${cost} pops)`
+			const action = soldOut ? 'You own every Roomba' : `Buy a ${lower} Roomba (${formatNumber(cost)} pops)`
 			const hover  = locked
 				? `Unlock ${lower} first`
 				: canSell ? `${action}  ·  Press F to sell a Roomba` : action
@@ -1210,7 +982,7 @@ export namespace Roombas {
 		refund: number
 	): void {
 		const has  = getOwnedOfColor(color) > 0
-		const text = has ? `Press F to sell a Roomba (+${refund} pops)` : ''
+		const text = has ? `Press F to sell a Roomba (+${formatNumber(refund)} pops)` : ''
 		if (text === shop.sellText) return
 		shop.sellText = text
 
@@ -1252,14 +1024,14 @@ export namespace Roombas {
 			return
 		}
 		if (getOwnedCount() >= getLocalCap()) {
-			Tanks.showHint(`You already have ${getLocalCap()} Roombas`, HINT_COLOR)
+			Tanks.showHint(`You already have ${formatNumber(getLocalCap())} Roombas`, HINT_COLOR)
 			return
 		}
 
 		const cost    = getNextCost()
 		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
 		if (carried < cost) {
-			Tanks.showHint(`A Roomba costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			Tanks.showHint(`A Roomba costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 
@@ -1281,7 +1053,7 @@ export namespace Roombas {
 
 		const refund = getRoombaRefund(getOwnedCount())
 		if (BubbleField.getLocalRoom() < refund) {
-			Tanks.showHint(`Make room in your backpack first - selling gives ${refund} pops`, HINT_COLOR)
+			Tanks.showHint(`Make room in your backpack first - selling gives ${formatNumber(refund)} pops`, HINT_COLOR)
 			return
 		}
 
@@ -1289,7 +1061,7 @@ export namespace Roombas {
 		const shop   = shops[color]
 		const screen = shop ? ScreenParticles.worldToScreen(shop.display.anchor) : null
 		if (screen !== null) ScreenParticles.burst(screen)
-		Tanks.showHint(`${name} Roomba sold for ${refund} pops`, popColor(color))
+		Tanks.showHint(`${name} Roomba sold for ${formatNumber(refund)} pops`, popColor(color))
 	}
 
 
@@ -1309,10 +1081,10 @@ export namespace Roombas {
 		const text   = getOwnedCount() === 0
 			? 'ROOMBA UPGRADE\nbuy a Roomba first'
 			: speed
-				? `ROOMBA UPGRADE ${rank + 1} / ${total}\n${getRoombaSpeedCost(rank)} pops\nadds ${ROOMBA_KIT_PARTS[rank]}`
+				? `ROOMBA UPGRADE ${formatNumber(rank + 1)} / ${formatNumber(total)}\n${formatNumber(getRoombaSpeedCost(rank))} pops\nadds ${ROOMBA_KIT_PARTS[rank]}`
 				: lights
-					? `ROOMBA UPGRADE\n${total} / ${total}\nmaxed`
-					: `ROOMBA UPGRADE ${total} / ${total}\n${RS.LIGHTS_COST} pops\nadds lights`
+					? `ROOMBA UPGRADE\n${formatNumber(total)} / ${formatNumber(total)}\nmaxed`
+					: `ROOMBA UPGRADE ${formatNumber(total)} / ${formatNumber(total)}\n${formatNumber(RS.LIGHTS_COST)} pops\nadds lights`
 		if (text === shop.shown) return
 		shop.shown = text
 		TextShape.getMutable(shop.computer.label).text = text
@@ -1351,7 +1123,7 @@ export namespace Roombas {
 		const cost    = getRoombaSpeedCost(rank)
 		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
 		if (carried < cost) {
-			Tanks.showHint(`That upgrade costs ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			Tanks.showHint(`That upgrade costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 
@@ -1384,7 +1156,7 @@ export namespace Roombas {
 		const cost    = RS.LIGHTS_COST
 		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
 		if (carried < cost) {
-			Tanks.showHint(`Roomba lights cost ${cost} pops - you carry ${carried}`, HINT_COLOR)
+			Tanks.showHint(`Roomba lights cost ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
 		}
 

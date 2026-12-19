@@ -284,10 +284,13 @@ The game for this scene. Rules and tuning live in
 - Mortar and Roombas ([`src/shared/gadgets.ts`](../../src/shared/gadgets.ts)). Mortar,
   called "Zoop" in everything players see
   ([`mortar.ts`](../../src/client/bubbles/mortar.ts)): F aims a blast circle where the
-  camera meets the ground, left click fires, and on landing the blast's pops fly to the
+  camera meets the ground, left click fires, and the shell lands in `FLIGHT_MS` (600).
+  A launch sound plays from the shooter, dust puffs stay in the air along the arc
+  (the same `sprites-kaiju-dust-puff.png` trail as a kicked Roomba), and on landing
+  the stomp dust ring and an impact sound play, then the blast's pops fly to the
   shooter through `REQUEST_BUBBLES_MORTAR`. `BubbleManager.collect` (kind `mortar`)
   checks that the player owns Zoop, the cooldown (20 s, minus 3 s per rank bought at the Zoop shop computer), the range
-  to the blast and each pop's distance from it.
+  to the blast and each pop's distance from it. The blast radius is the player's current pickup radius.
   Roombas have a colour and collect only pops of it. Clicking a colour's computer on
   the shop's east wall (`getRoombaSpot`), whose screen glows in that colour, sends
   `REQUEST_ROOMBAS_BUY` with that colour, once it is unlocked; the Roomba starts in
@@ -310,7 +313,8 @@ The game for this scene. Rules and tuning live in
   jump as an arc (`KICK_ARC_HEIGHT`) from where the Roomba already is, with the stomp dust ring
   (`sprites-kaiju-stomp-ring.png`) at the kick and at the landing. That plane faces the
   camera and is slid toward it so the ground does not cut it off. A few dust puffs
-  (`sprites-kaiju-dust-puff.png`) stay in the air along the arc, an exclamation
+  (`sprites-kaiju-dust-puff.png`) stay in the air along the arc. Both sprites live in
+  [`dustSprites.ts`](../../src/client/bubbles/dustSprites.ts), which the Zoop uses too. An exclamation
   mark sits above it, and a random droid bark plays from `assets/audio/roomba_emote_*.ogg`.
   A speed computer on the shop's east wall, just north of the Roomba counter
   (`ROOMBA_SPEED_SPOT`), sells six speed ranks (`REQUEST_ROOMBAS_UPGRADE`,
@@ -320,11 +324,13 @@ The game for this scene. Rules and tuning live in
   `PlayerBubbleStats.roombaSpeedRank` and lights are `roombaLights`, both saved
   with the player's progress, and `getRoombaSpeed` gives the speed the server moves
   them at. Each speed rank adds a part
-  to the owner's Roombas ([`roombaKit.ts`](../../src/client/bubbles/roombaKit.ts)): a
+  to the owner's Roombas, including ones already in the hall
+  ([`roombaKit.ts`](../../src/client/bubbles/roombaKit.ts)): a
   go-faster stripe, a second stripe, a spoiler, an exhaust, twin exhausts, then back
-  wheels on one axle.
+  wheels on one axle. The kit sits on the Roomba's unscaled root, in metres.
 - Weather ([`src/shared/weather.ts`](../../src/shared/weather.ts)): the top HUD icon follows
-  the live fall rate. Two computers on the shop's south wall take pops from
+  the live fall rate. Beside it, the Roomba tally shows a count per owned colour.
+  Each Roomba shop label puts that colour's owned count on its own first line. Two computers on the shop's south wall take pops from
   the backpack. Boost (`REQUEST_WEATHER_BOOST`) doubles the rain for 30 s and then waits
   out a shared 60 s cooldown that starts when the boost ends, for 150 pops. An extra cloud (`REQUEST_WEATHER_CLOUD`)
   lasts 5 minutes. The first costs 200 pops (`CLOUD_BASE_COST`), and each extra cloud already in the sky doubles the price of the next.
