@@ -13,7 +13,7 @@ import { applyRingMaterial } from 'src/client/bubbles/pickupRings'
 export type CounterDisplay = {
 	/** Invisible pointer box around the hovering Roomba: click handlers go on it. */
 	click : Entity
-	/** Billboard text above the Roomba: its name and price. */
+	/** Billboard text above the Roomba: how many of that colour they own, then its name and price. */
 	label : Entity
 	/** World position of the middle of the display Roomba, where spent pops fly to. */
 	anchor: Vector3
@@ -41,7 +41,7 @@ const SPIN_DEG_S      = 35
 const BOB_HZ          = 0.45
 const LOCKED_ALPHA    = 0.3
 const LABEL_SIZE      = 3
-const LABEL_LIFT      = 1.2
+const LABEL_LIFT      = 1.8
 const PADLOCK_GLYPH   = '\uf023'
 const PADLOCK_SIZE    = 6
 // The padlock floats between the Roomba and the counter, so it reads in front of it

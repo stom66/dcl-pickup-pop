@@ -124,7 +124,7 @@
 
 ### 4.10 Weather
 
-- The shared sky. A weather icon at the top of the HUD follows the live fall rate (sun, cloud, dark cloud, dark clouds, lightning).
+- The shared sky. A weather icon at the top of the HUD follows the live fall rate (sun, cloud, dark cloud, dark clouds, lightning). Beside it, a Roomba tally shows a robot, the word Roombas, and a coloured square with a count for each colour the player owns.
 - **Boost** (150 pops): doubles the rain for everyone for 30 s, then a shared 60 s cooldown.
 - **Extra cloud**: one more cloud for 5 minutes, up to six. The first costs 200 pops, and each extra cloud already in the sky doubles the price of the next (400, 800, ...). When one expires the price drops with it.
 

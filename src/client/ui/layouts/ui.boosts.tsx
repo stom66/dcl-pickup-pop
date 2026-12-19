@@ -64,7 +64,7 @@ function chipBox(text: string): { width: number, height: number, textW: number, 
 
 
 /**
- * Multipliers under the weather pill, at the top of the screen: XP and
+ * Multipliers under the weather pill and Roomba tally, at the top of the screen: XP and
  * pops (ascension perks times any lucky boost, with its time left), rain
  * (players present and the best rain perk), the time to the next playtime
  * gift, and the rest window after the 60-minute gift. A chip shows only

@@ -73,7 +73,7 @@ Launching three purple tanks unlocks the Ascension terminal. Ascending resets al
 
 ## 5. User Interface
 
-Show level progress, backpack count, an ability hotbar with cooldowns, a weather icon and the current colour goal. Upgrade cards appear on level-up. Menus hold Stats and Settings. In the world, tanks show their fill and the next unlock, and floor arrows guide new players to the tank and the shop. V0 uses functional UI built with the DCL UI component kit.
+Show level progress, backpack count, an ability hotbar with cooldowns, a weather icon, the Roomba tally beside it, and the current colour goal. Upgrade cards appear on level-up. Menus hold Stats and Settings. In the world, tanks show their fill and the next unlock, and floor arrows guide new players to the tank and the shop. V0 uses functional UI built with the DCL UI component kit.
 
 ## 6. Controls
 

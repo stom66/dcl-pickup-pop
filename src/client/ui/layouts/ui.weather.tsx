@@ -8,6 +8,8 @@ import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { clockSync } from 'src/shared/utils/clockSync'
 import { activeExtraUntil, getEffectiveSpawnRate, getRateWander, getStormSpawnRate, getWeatherKind, getWeatherLabel, WeatherKind } from 'src/shared/weather'
 
+import { roombaHud, roombaHudSize } from 'src/client/ui/layouts/ui.roombas'
+
 
 // MARK: Vars
 const ICON_W    = 56
@@ -122,19 +124,19 @@ function textWidth(
 
 // MARK: weatherClearance
 /**
- * Pixels from the top of the zone down to just under the weather pill, so
- * the boost chips clear it.
+ * Pixels from the top of the zone down to just under the weather pill and
+ * the Roomba tally beside it, so the boost chips clear both.
  */
 export function weatherClearance(): number {
 	const lines = lineBox(NAME_PX) + lineBox(RATE_PX)
 	const pill  = Math.max(ICON_H * drawnScale(), lines) + PAD_Y * 2
-	return MARGIN + pill + CLEARANCE
+	return MARGIN + Math.max(pill, roombaHudSize().height) + CLEARANCE
 }
 
 
 /**
  * Top-centre sky. The icon follows how fast pops are falling: fair, cloud,
- * dark cloud, dark clouds, then lightning.
+ * dark cloud, dark clouds, then lightning. The Roomba tally sits beside it.
  */
 export class WeatherLayer extends Layer {
 
@@ -176,46 +178,61 @@ export class WeatherLayer extends Layer {
 		const scale    = drawnScale()
 		const pillH    = Math.max(ICON_H * scale, copyH) + PAD_Y * 2
 		const pillW    = 14 + ICON_W * scale + 10 + copyW + 18
+		const roomba   = roombaHudSize()
+		const rowH     = Math.max(pillH, roomba.height)
+		const rowW     = pillW + 10 + roomba.width
 
 		return [
 			<Row
-				key          = "weather-root"
-				spacing      = {10}
-				uiTransform  = {{
-					width        : pillW,
-					height       : pillH,
-					padding      : { left: 14, right: 18, top: PAD_Y, bottom: PAD_Y },
+				key         = "weather-root"
+				spacing     = {10}
+				uiTransform = {{
+					width        : rowW,
+					height       : rowH,
 					margin       : { top: MARGIN },
-					borderRadius : pillH / 2,
+					alignItems   : 'center',
 					pointerFilter: 'none',
 				}}
-				uiBackground = {{ color: alpha(theme.colors.dark, 0.82) }}
 			>
-				{weatherIcon(kind)}
-				<Column
-					key         = "weather-copy"
-					spacing     = {0}
-					uiTransform = {{ width: copyW, height: copyH, justifyContent: 'center' }}
+				<Row
+					key          = "weather-pill"
+					spacing      = {10}
+					uiTransform  = {{
+						width        : pillW,
+						height       : pillH,
+						padding      : { left: 14, right: 18, top: PAD_Y, bottom: PAD_Y },
+						borderRadius : pillH / 2,
+						pointerFilter: 'none',
+					}}
+					uiBackground = {{ color: alpha(theme.colors.dark, 0.82) }}
 				>
-					<Text
-						key         = "weather-name"
-						uiTransform = {{ width: copyW, height: nameH, minHeight: nameH }}
-						value       = {name}
-						fontSize    = {NAME_PX}
-						fontColor   = {theme.colors.light}
-						textAlign   = "middle-left"
-						textWrap    = "nowrap"
-					/>
-					<Text
-						key         = "weather-rate"
-						uiTransform = {{ width: copyW, height: rateH, minHeight: rateH }}
-						value       = {rateText}
-						fontSize    = {RATE_PX}
-						fontColor   = {theme.colors.tertiary}
-						textAlign   = "middle-left"
-						textWrap    = "nowrap"
-					/>
-				</Column>
+					{weatherIcon(kind)}
+					<Column
+						key         = "weather-copy"
+						spacing     = {0}
+						uiTransform = {{ width: copyW, height: copyH, justifyContent: 'center' }}
+					>
+						<Text
+							key         = "weather-name"
+							uiTransform = {{ width: copyW, height: nameH, minHeight: nameH }}
+							value       = {name}
+							fontSize    = {NAME_PX}
+							fontColor   = {theme.colors.light}
+							textAlign   = "middle-left"
+							textWrap    = "nowrap"
+						/>
+						<Text
+							key         = "weather-rate"
+							uiTransform = {{ width: copyW, height: rateH, minHeight: rateH }}
+							value       = {rateText}
+							fontSize    = {RATE_PX}
+							fontColor   = {theme.colors.tertiary}
+							textAlign   = "middle-left"
+							textWrap    = "nowrap"
+						/>
+					</Column>
+				</Row>
+				{roombaHud()}
 			</Row>,
 		]
 	}
