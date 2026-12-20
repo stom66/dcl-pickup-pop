@@ -2,10 +2,11 @@ import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
-import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Pulse, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getTheme, resolveTypographySize, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
+import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getTheme, resolveTypographySize, scaleThemeFontSize, tweenValue } from '@stom66/dcl-ui-component-kit'
 
 import { getLevelInfo, RAIN_COLORS } from 'src/shared/bubbles'
 import { sumCounts } from 'src/shared/tanks'
+import { UpgradeId } from 'src/shared/upgrades'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -13,24 +14,24 @@ import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, 
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
 import { ScreenStage } from 'src/client/ui/screenStage'
-import { upgradeCardLift, upgradeCardRise, upgradePanelSpace, upgradePromptTop } from 'src/client/ui/upgradeCardPlace'
+import { upgradeCardRestCenter, upgradeCardSize } from 'src/client/ui/upgradeCardPlace'
 
 
 // MARK: Vars
+type CardId = UpgradeOption['upgrade']['id']
+const cardHovers = new Map<CardId, { scale: number, target: number }>()
+
 const HUD_WIDTH      = 560
 const BAR_HEIGHT     = 16
 const BADGE_SIZE     = 52
 const SLOT_SIZE      = 68
 const SLOT_ICON      = 32
 const KEY_SIZE       = 22
-const CARD_WIDTH     = 132
-const CARD_HEIGHT    = 132
-const CARD_GAP       = 10
-const CARD_NUDGE     = 1.08
-const PICK_SCALE     = 1.6
+const CARD_HOVER     = 1.2
+const PICK_SCALE     = 1.15
 const PICK_DROP      = 420
 const PICK_EXIT_RISE = 900
-const PICK_PULSE     = 0.22
+const PICK_PULSE     = 0.08
 const PANEL_ALPHA    = 0.82
 const ACCENT         = Color4.fromHexString('#7fd8ff')
 const GOLD           = Color4.fromHexString('#ffd257')
@@ -47,6 +48,17 @@ const VIRTUAL_CANVAS = {
 	mobile : { width: 1600, height: 720 },
 }
 const SEGMENT_COLORS = RAIN_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
+
+
+// Use the same six colours as the backpack meter.
+const UPGRADE_ICON_COLORS: Record<UpgradeId, Color4> = {
+	[UpgradeId.REACH]         : SEGMENT_COLORS[0],
+	[UpgradeId.SPEED]         : SEGMENT_COLORS[2],
+	[UpgradeId.PULSE_RADIUS]  : SEGMENT_COLORS[5],
+	[UpgradeId.PULSE_COOLDOWN]: SEGMENT_COLORS[4],
+	[UpgradeId.BACKPACK]      : SEGMENT_COLORS[1],
+	[UpgradeId.DEPOSIT_RANGE] : SEGMENT_COLORS[3],
+}
 const STROKE_COLOR   = Color4.create(0, 0, 0, 1)
 /** Offsets of the black copies behind outlined text; screen UI text has no outline of its own. */
 const STROKE_OFFSETS = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]]
@@ -82,15 +94,14 @@ function upgradePickOffset(
 	index    : number,
 	count    : number,
 	elapsedMs: number,
-	rise     : number,
 ): { x: number, y: number, scale: number } {
-	const startX = (index - (count - 1) / 2) * (CARD_WIDTH + CARD_GAP)
+	const startX = upgradeCardRestCenter(index, count).x - virtualCanvas().width / 2
 	const grow   = easingFunctions.easeOutBack(progress(elapsedMs, PickTiming.RISE_START, PickTiming.ARRIVE))
 	const exit   = easingFunctions.easeInBack(progress(elapsedMs, PickTiming.EXIT_START, PickTiming.END))
 	const beat   = Math.sin(Math.PI * progress(elapsedMs, PickTiming.PULSE_START, PickTiming.PULSE_END))
 	return {
 		x    : startX * (1 - grow),
-		y    : rise * (1 - grow) - PICK_EXIT_RISE * exit,
+		y    : -PICK_EXIT_RISE * exit,
 		scale: (1 + (PICK_SCALE - 1) * grow) * (1 + PICK_PULSE * beat),
 	}
 }
@@ -160,7 +171,8 @@ function keyBadge(
 	key  : string,
 	label: string,
 	top  : number,
-	left : number
+	left : number | undefined,
+	scale: number = 1,
 ): ReactEcs.JSX.Element {
 	const theme = getTheme()
 
@@ -169,9 +181,10 @@ function keyBadge(
 			key          = {key}
 			uiTransform  = {{
 				positionType: 'absolute',
-				position    : { top, left },
-				width       : KEY_SIZE,
-				height      : KEY_SIZE,
+				position    : left === undefined ? { top } : { top, left },
+				alignSelf   : left === undefined ? 'center' : 'auto',
+				width       : KEY_SIZE * scale,
+				height      : KEY_SIZE * scale,
 				minHeight   : 0,
 				borderRadius: 6,
 				borderWidth : 2,
@@ -180,11 +193,30 @@ function keyBadge(
 			}}
 			uiBackground = {{ color: theme.colors.dark }}
 			value        = {label}
-			fontSize     = {fitFontSize(12)}
+			fontSize     = {fitFontSize(12 * scale)}
 			fontColor    = {theme.colors.light}
 			textAlign    = "middle-center"
 		/>
 	)
+}
+
+
+// MARK: tweenCardHover
+/** Reverse from the current scale and ignore updates from superseded tweens. */
+function tweenCardHover(
+	id    : CardId,
+	target: number,
+): void {
+	const current = cardHovers.get(id)
+	if ((current?.target ?? 1) === target) return
+
+	const hover = { scale: current?.scale ?? 1, target }
+	cardHovers.set(id, hover)
+	tweenValue(hover.scale, target, 0.2, (scale) => {
+		hover.scale = scale
+	}, () => {
+		if (target === 1 && cardHovers.get(id) === hover) cardHovers.delete(id)
+	}, easingFunctions.easeOutCubic)
 }
 
 
@@ -199,52 +231,59 @@ function upgradeCardFace(
 	waiting: boolean,
 	scale  : number,
 	fade   : number,
-	place  : UiTransformProps
+	place  : UiTransformProps,
+	offered: boolean = false
 ): ReactEcs.JSX.Element {
 	const theme = getTheme()
 	const id    = option.upgrade.id
+	const size  = upgradeCardSize()
+	const zoom  = size.contentScale * scale
+	const shine = offered ? progress(scale, 1, CARD_HOVER) : 0
+	const edge  = waiting ? theme.colors.secondary : Color4.lerp(GOLD, theme.colors.light, shine)
 
 	return (
 		<UiEntity
 			key          = {`hud-card-${id}`}
 			uiTransform  = {{
-				width         : CARD_WIDTH * scale,
-				height        : CARD_HEIGHT * scale,
+				width         : size.width * scale,
+				height        : size.height * scale,
 				flexDirection : 'column',
 				alignItems    : 'center',
 				justifyContent: 'center',
 				borderRadius  : 14 * scale,
-				borderWidth   : 2,
-				borderColor   : faded(waiting ? theme.colors.secondary : GOLD, fade),
+				borderWidth   : 2 + 4 * shine,
+				borderColor   : faded(edge, fade),
 				pointerFilter : 'block',
 				...place,
 			}}
-			uiBackground = {{ color: alpha(theme.colors.body, (waiting ? 0.5 : 0.92) * fade) }}
+			uiBackground = {{ color: alpha(theme.colors.body, fade) }}
+			onMouseEnter = {() => { if (offered && !waiting) tweenCardHover(id, CARD_HOVER) }}
+			onMouseLeave = {() => { if (offered) tweenCardHover(id, 1) }}
 			onMouseDown  = {() => PlayerAbilities.chooseUpgrade(id)}
 		>
-			{scale === 1 && fade === 1 && keyBadge(`hud-card-${id}-key`, option.key, 6, 6)}
-			<GameIcon key={`hud-card-${id}-icon`} icon={option.upgrade.icon} fontSize={34 * scale} fontColor={faded(GOLD, fade)} />
+			{offered && keyBadge(`hud-card-${id}-key`, option.key, 10 * scale, undefined, 2 * scale)}
+			<GameIcon key={`hud-card-${id}-icon`} icon={option.upgrade.icon} fontSize={76 * zoom} fontColor={faded(UPGRADE_ICON_COLORS[id], fade)} />
 			<Text
 				key         = {`hud-card-${id}-label`}
-				uiTransform = {{ width: '100%', height: 22 * scale, margin: { top: 4 * scale }, minHeight: 0, alignSelf: 'center' }}
+				uiTransform = {{ width: '100%', height: 22 * zoom, margin: { top: 16 * zoom }, minHeight: 0, alignSelf: 'center' }}
 				value       = {option.upgrade.label}
-				fontSize    = {fitFontSize(14 * scale)}
+				fontSize    = {fitFontSize(14 * zoom)}
 				fontColor   = {faded(theme.colors.light, fade)}
 				textAlign   = "middle-center"
 			/>
 			<Text
 				key         = {`hud-card-${id}-change`}
-				uiTransform = {{ width: '100%', height: 20 * scale, minHeight: 0, alignSelf: 'center' }}
+				uiTransform = {{ width: '100%', height: 20 * zoom, minHeight: 0, alignSelf: 'center' }}
 				value       = {`${option.before}  >  ${option.after}`}
-				fontSize    = {fitFontSize(13 * scale)}
+				fontSize    = {fitFontSize(13 * zoom)}
 				fontColor   = {faded(theme.colors.success, fade)}
 				textAlign   = "middle-center"
 			/>
 			<Text
 				key         = {`hud-card-${id}-rank`}
-				uiTransform = {{ width: '100%', height: 16 * scale, minHeight: 0, alignSelf: 'center' }}
+				uiTransform = {{ width: '100%', height: 16 * zoom, minHeight: 0, alignSelf: 'center' }}
 				value       = {`Rank ${formatNumber(option.rank)} / ${formatNumber(option.upgrade.maxRank)}`}
-				fontSize    = {fitFontSize(11 * scale)}
+				fontSize    = {fitFontSize(11 * zoom)}
 				fontColor   = {faded(theme.colors.tertiary, fade)}
 				textAlign   = "middle-center"
 			/>
@@ -253,48 +292,29 @@ function upgradeCardFace(
 }
 
 
-// MARK: promptLift
-/**
- * How far the upgrade row has moved toward the centre of the screen.
- * 0 while it sits in the HUD, 1 once it has arrived. A pick keeps the
- * lift it had when the card was clicked.
- */
-function promptLift(
-	offer: UpgradeOffer,
-	pick : UpgradePick | null,
-): number {
-	if (pick !== null) return pick.lift
-	return upgradeCardLift(offer.shownMs)
-}
-
-
 // MARK: upgradeCard
-/**
- * One offered upgrade. Pulses with the kit `Pulse` while `idle` (left
- * unpicked for a while).
- */
+/** Keep the slot fixed while its card grows on hover. */
 function upgradeCard(
 	option : UpgradeOption,
 	waiting: boolean,
-	idle   : boolean,
 ): ReactEcs.JSX.Element {
-	const id = option.upgrade.id
+	const id      = option.upgrade.id
+	const size    = upgradeCardSize()
+	const hover   = cardHovers.get(id)
 
 	return (
-		<Pulse
-			key           = {`hud-card-${id}-pulse`}
-			id            = {`hud-card-${id}-pulse`}
-			playing       = {idle}
-			looping       = {true}
-			duration      = {0.35}
-			burstCount    = {2}
-			burstInterval = {1.5}
-			scaleMin      = {1}
-			scaleMax      = {CARD_NUDGE}
-			uiTransform   = {{ margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
+		<UiEntity
+			key         = {`hud-card-${id}-slot`}
+			uiTransform = {{
+				width         : size.width,
+				height        : size.height,
+				margin        : { left: size.gap / 2, right: size.gap / 2 },
+				alignItems    : 'center',
+				justifyContent: 'center',
+			}}
 		>
-			{upgradeCardFace(option, waiting, 1, 1, {})}
-		</Pulse>
+			{upgradeCardFace(option, waiting, hover?.scale ?? 1, 1, { flexShrink: 0 }, true)}
+		</UiEntity>
 	)
 }
 
@@ -312,12 +332,13 @@ function pickedCard(
 ): ReactEcs.JSX.Element {
 	const id     = option.upgrade.id
 	const chosen = id === pick.chosen
+	const size   = upgradeCardSize()
 
 	if (chosen) {
 		return (
 			<UiEntity
 				key         = {`hud-card-${id}-slot`}
-				uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
+				uiTransform = {{ width: size.width, height: size.height, margin: { left: size.gap / 2, right: size.gap / 2 } }}
 			/>
 		)
 	}
@@ -329,7 +350,7 @@ function pickedCard(
 	return (
 		<UiEntity
 			key         = {`hud-card-${id}-slot`}
-			uiTransform = {{ width: CARD_WIDTH, height: CARD_HEIGHT, margin: { left: CARD_GAP / 2, right: CARD_GAP / 2 } }}
+			uiTransform = {{ width: size.width, height: size.height, margin: { left: size.gap / 2, right: size.gap / 2 } }}
 		>
 			{upgradeCardFace(option, false, 1, fade, {
 				positionType: 'absolute',
@@ -353,20 +374,20 @@ function upgradePanel(
 	const extra = offer.points > 1 ? `   (${formatNumber(offer.points)} to spend)` : ''
 	const fade  = pick === null ? 1 : 1 - progress(pick.elapsedMs, 0, PickTiming.DROP_END)
 	const cards = pick === null
-		? offer.options.map((option) => upgradeCard(option, offer.waiting, offer.idle))
+		? offer.options.map((option) => upgradeCard(option, offer.waiting))
 		: pick.options.map((option) => pickedCard(option, pick))
 
 	return (
 		<UiEntity
 			key         = "hud-upgrades"
-			uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'column', alignItems: 'center', margin: { bottom: 14 } }}
+			uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'column', alignItems: 'center' }}
 		>
 			<Text
 				key          = "hud-upgrades-title"
-				uiTransform  = {{ width: 'auto', height: 30, padding: { left: 16, right: 16 }, borderRadius: 15, margin: { bottom: 8 }, minHeight: 0, alignSelf: 'center' }}
+				uiTransform  = {{ positionType: 'absolute', position: { top: -60 - upgradeCardSize().height * (CARD_HOVER - 1) / 2 }, width: 'auto', height: 48, padding: { left: 24, right: 24 }, borderRadius: 24, minHeight: 0, alignSelf: 'center' }}
 				uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA * fade) }}
 				value        = {`LEVEL UP!  Choose an upgrade${extra}`}
-				fontSize     = {fitFontSize(15)}
+				fontSize     = {fitFontSize(26)}
 				fontColor    = {faded(GOLD, fade)}
 				textAlign    = "middle-center"
 			/>
@@ -383,10 +404,7 @@ function upgradePanel(
 
 /**
  * Bottom-centre HUD, top to bottom: BACKPACK FULL (while the pack is full,
- * kept at least a third of the way up the screen), the tank launch banner, upgrade cards
- * (only while the player has points to spend, and no cinematic or reward popup
- * has the screen; after 30 seconds unpicked the row lifts to the centre and
- * leaves this column), the ability hotbar with
+ * kept at least a third of the way up the screen), the tank launch banner, the ability hotbar with
  * radial cooldowns, the backpack meter (filled by colour), and the level
  * progress bar with a level badge. Reads the local predicted total so the
  * bar moves the moment a pop is collected.
@@ -661,11 +679,6 @@ export class HudLayer extends Layer {
 
 	// MARK: body
 	protected body() {
-		const offer   = PlayerAbilities.getUpgradeOffer()
-		const pick    = PlayerAbilities.getUpgradePick()
-		const notices = ScreenStage.allowsNotices()
-		const lift    = promptLift(offer, pick)
-		const raised  = lift > 0
 		const total   = BubbleField.getLocalTotal()
 		const banner  = Tanks.getBanner()
 		const full    = getPlayer() !== null && BubbleField.isLocalPackFull()
@@ -686,13 +699,6 @@ export class HudLayer extends Layer {
 					uiTransform = {{ width: 'auto', height: 'auto', minHeight: full ? minimum : 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}
 				>
 					{banner !== null && this.bannerRow(banner)}
-					{notices && (pick !== null || offer.options.length > 0) && !raised && upgradePanel(offer, pick)}
-					{notices && (pick !== null || offer.options.length > 0) && raised && (
-						<UiEntity
-							key         = "hud-upgrades-gap"
-							uiTransform = {{ width: 1, height: upgradePanelSpace(), pointerFilter: 'none' }}
-						/>
-					)}
 					<UiEntity
 						key         = "hud-hotbar"
 						uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
@@ -709,10 +715,7 @@ export class HudLayer extends Layer {
 
 
 /**
- * The upgrade prompt once it has started its move to the centre. The card
- * row eases up out of the HUD column. Hidden until then, and while a
- * cinematic or a reward popup has the screen. Clicks pass through
- * everywhere except the cards.
+ * Show upgrades immediately at screen centre while notices are allowed.
  */
 export class UpgradePromptLayer extends Layer {
 
@@ -720,7 +723,7 @@ export class UpgradePromptLayer extends Layer {
 	constructor() {
 		super({
 			id         : 'upgrade-prompt',
-			zone       : ZoneType.FullScreen,
+			zone       : ZoneType.Default,
 			zIndex     : 300,
 			uiTransform: { pointerFilter: 'none' },
 		})
@@ -729,33 +732,17 @@ export class UpgradePromptLayer extends Layer {
 
 	// MARK: body
 	protected body() {
-		if (!ScreenStage.allowsNotices()) return null
+		if (!ScreenStage.allowsNotices()) {
+			cardHovers.clear()
+			return null
+		}
 
 		const offer = PlayerAbilities.getUpgradeOffer()
 		const pick  = PlayerAbilities.getUpgradePick()
-		const lift  = promptLift(offer, pick)
-		if (lift <= 0) return null
+		if (pick !== null || offer.waiting || offer.options.length === 0) cardHovers.clear()
 		if (pick === null && offer.options.length === 0) return null
 
-		const banner = Tanks.getBanner() !== null
-		const canvas = virtualCanvas()
-
-		return (
-			<UiEntity
-				key         = "upgrade-prompt"
-				uiTransform = {{
-					positionType : 'absolute',
-					position     : { top: upgradePromptTop(PlayerAbilities.getSlots().length, lift, banner), left: 0 },
-					width        : canvas.width,
-					height       : 'auto',
-					flexDirection: 'column',
-					alignItems   : 'center',
-					pointerFilter: 'none',
-				}}
-			>
-				{upgradePanel(offer, pick)}
-			</UiEntity>
-		)
+		return upgradePanel(offer, pick)
 	}
 }
 
@@ -791,10 +778,9 @@ export class UpgradePickLayer extends Layer {
 		if (option === undefined) return null
 
 		const canvas = virtualCanvas()
-		const banner = Tanks.getBanner() !== null
-		const motion = upgradePickOffset(index, pick.options.length, pick.elapsedMs, upgradeCardRise(PlayerAbilities.getSlots().length, pick.lift, banner))
-		const width  = CARD_WIDTH * motion.scale
-		const height = CARD_HEIGHT * motion.scale
+		const motion = upgradePickOffset(index, pick.options.length, pick.elapsedMs)
+		const width  = upgradeCardSize().width * motion.scale
+		const height = upgradeCardSize().height * motion.scale
 
 		return upgradeCardFace(option, false, motion.scale, 1, {
 			positionType : 'absolute',
