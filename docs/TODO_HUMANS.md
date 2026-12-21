@@ -2,6 +2,8 @@
 
 Work a person does. During feature development, add items here when a human has to do them: playtests, art, deploys, accounts, and decisions.
 
+- [ ] Check the first-login factory tour and Debug > Replay tutorial on desktop and mobile. After the welcome letter, the six shots should show the player, sample pops raining down, the backpack and pickup ring, the counter ticking up, the arrows to the red pad, and banking at that tank. Each step should use the same centred unlock modal as the shop notices, with the heading and body together. The real count and controls should return after the last shot.
+
 - [ ] Playtest the Christmas reindeer sky: model scale and yaw, off-screen unlock entry, route coverage, rain rate versus clouds, pop lines, trail cap, special-pop timing, extra reindeer purchase, and setting `CHRISTMAS_REINDEER` false to restore clouds.
 
 - [ ] Playtest playtime gifts: a fresh visit shows the next gift in 5 minutes of time you are actually in the scene, then at 15, 30, 45 and 60 minutes. Joining a server that has already been up for a while must not hand them all over at once. Each gift's XP is a quarter of the XP your current level still needs (`RewardSettings.GIFT_XP_SHARE`).

@@ -25,11 +25,13 @@ import { isSameUserId } from 'src/shared/utils/userId'
 
 import { AchievementToasts } from 'src/client/achievementToasts'
 import { BubbleField, DRAW_DISTANCE_PRESETS, POP_MESHES, PopMesh } from 'src/client/bubbles/bubbleField'
+import { playFactoryTour } from 'src/client/bubbles/factoryTour'
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
 import { showWelcomeLetter } from 'src/client/ui/layouts/ui.welcome'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
+import { ScreenStage } from 'src/client/ui/screenStage'
 
 
 type DebugField = {
@@ -736,10 +738,26 @@ export class DebugMenuPanelLayer extends Layer {
 				<ButtonText
 					id        = "debug-welcome-letter"
 					textLabel = "Show welcome letter"
-					cols      = {12}
+					cols      = {6}
 					height    = {DEBUG_BUTTON_HEIGHT}
 					fontSize  = {theme.typography.size.small}
-					callback  = {() => showWelcomeLetter()}
+					callback  = {() => {
+						if (!canUseDebug() || ScreenStage.isCinematic()) return
+						closeDebugPanel()
+						showWelcomeLetter()
+					}}
+				/>
+				<ButtonText
+					id        = "debug-factory-tour"
+					textLabel = "Replay tutorial"
+					cols      = {6}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => {
+						if (!canUseDebug() || ScreenStage.isCinematic()) return
+						closeDebugPanel()
+						playFactoryTour()
+					}}
 				/>
 			</Row>,
 		]

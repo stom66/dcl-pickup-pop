@@ -48,6 +48,7 @@ type Zoomer = {
 	lastY    : number
 	lastZ    : number
 	isLocal  : boolean
+	preview? : { dropAt: number, dropTop: number, fallMs: number, hold: boolean, onPickup: () => void }
 }
 
 type Pending = {
@@ -276,6 +277,71 @@ export namespace BubbleField {
 	 */
 	export function getLocalRoom(): number {
 		return Math.max(0, getLocalStats().backpackCapacity - getLocalCarriedTotal())
+	}
+
+
+	// MARK: previewDrop
+	/**
+	 * Drop a display-only red pop that stays on the floor until
+	 * `previewCollectHeld` flies it to the pack. It never enters the
+	 * collectable grid.
+	 */
+	export function previewDrop(
+		ground  : Vector3,
+		delayMs : number,
+		dropTop : number
+	): void {
+		const entity = acquireEntity(0)
+		if (entity === null) return
+		const dropAt = Date.now() + delayMs
+		const fallMs = getRainFallDuration()
+		zoomers.push({
+			entity,
+			startX   : ground.x,
+			startY   : BUBBLE_Y,
+			startZ   : ground.z,
+			startedAt: Number.POSITIVE_INFINITY,
+			duration : BS.ZOOM_DURATION_MS * 2,
+			target   : null,
+			lastX    : ground.x,
+			lastY    : BUBBLE_Y,
+			lastZ    : ground.z,
+			isLocal  : true,
+			preview  : { dropAt, dropTop, fallMs, hold: true, onPickup: () => {} },
+		})
+	}
+
+
+	// MARK: previewCollectHeld
+	/** Fly every held tutorial pop into `pack`, staggered, and report each pickup. */
+	export function previewCollectHeld(
+		pack    : Vector3,
+		onPickup: () => void
+	): void {
+		let index = 0
+		const now = Date.now()
+		for (const zoomer of zoomers) {
+			if (!zoomer.preview?.hold) continue
+			zoomer.preview.hold     = false
+			zoomer.preview.onPickup = onPickup
+			zoomer.startedAt        = now + 350 + index * 580
+			zoomer.lastX            = pack.x
+			zoomer.lastY            = pack.y
+			zoomer.lastZ            = pack.z
+			index++
+		}
+	}
+
+
+	// MARK: clearPreviewPops
+	/** Remove leftover tutorial pops from the flight pool. */
+	export function clearPreviewPops(): void {
+		for (let i = zoomers.length - 1; i >= 0; i--) {
+			const zoomer = zoomers[i]
+			if (!zoomer.preview) continue
+			releaseEntity(zoomer.entity)
+			zoomers.splice(i, 1)
+		}
 	}
 
 
@@ -915,7 +981,17 @@ export namespace BubbleField {
 	function updateZoomers(now: number): void {
 		for (let i = zoomers.length - 1; i >= 0; i--) {
 			const zoomer = zoomers[i]
-			if (now < zoomer.startedAt) continue
+			if (now < zoomer.startedAt) {
+				if (zoomer.preview && now >= zoomer.preview.dropAt) {
+					const t         = Math.min(1, (now - zoomer.preview.dropAt) / zoomer.preview.fallMs)
+					const y         = zoomer.preview.dropTop + (BUBBLE_Y - zoomer.preview.dropTop) * t * t
+					const transform = Transform.getMutable(zoomer.entity)
+					transform.position = Vector3.create(zoomer.startX, y, zoomer.startZ)
+					transform.scale    = BUBBLE_SCALE
+					setShown(zoomer.entity, true)
+				}
+				continue
+			}
 			setShown(zoomer.entity, true)
 
 			const t      = Math.min(1, (now - zoomer.startedAt) / zoomer.duration)
@@ -929,6 +1005,7 @@ export namespace BubbleField {
 			if (t >= 1) {
 				releaseEntity(zoomer.entity)
 				zoomers.splice(i, 1)
+				zoomer.preview?.onPickup()
 				if (zoomer.isLocal) PopAudio.play()
 				continue
 			}

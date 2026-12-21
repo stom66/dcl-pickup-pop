@@ -185,6 +185,13 @@ The synced components are the live state. Storage is a checkpoint:
 
 ## Bubble rain (this project)
 
+The first-login letter starts the [factory tour](../../src/client/bubbles/factoryTour.ts).
+Debug > Replay tutorial runs it directly. The camera holds through six shots:
+the player, sample pops raining down, the backpack and pickup ring, the backpack
+counter ticking up, the arrows to the red tank, then banking at that tank.
+Sample pops use the flight pool and a local backpack display override. They never
+enter the pickup grid or send collect or bank requests.
+
 The game for this scene. Rules and tuning live in
 [`src/shared/bubbles.ts`](../../src/shared/bubbles.ts).
 

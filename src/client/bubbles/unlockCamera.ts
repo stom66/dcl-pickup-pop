@@ -3,19 +3,24 @@ import { Vector3 } from '@dcl/sdk/math'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { ProgressionSettings as PS } from 'src/shared/progression'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
+import type { ShopStation } from 'src/shared/shop'
 import { timers, TimerId } from 'src/shared/utils/timers'
 
 import { Clouds } from 'src/client/bubbles/clouds'
 import { Reindeer } from 'src/client/bubbles/reindeer'
-import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 
 
-type QueuedShot = {
-	from   : Vector3
-	lookAt : Vector3
-	holdMs : number
+type PreviewTarget = ShopStation | 'ascension' | 'pipe' | number
+
+type CameraShot = {
+	from    : Vector3
+	lookAt  : Vector3
+	holdMs  : number
 	onStart?: () => void
 }
+
+type QueuedShot = CameraShot & { onEnd?: () => void }
 
 
 // MARK: Vars
@@ -38,14 +43,39 @@ export namespace UnlockCamera {
 
 	let camera        : Entity | null = null
 	let endTimer      : TimerId | null = null
-	let deferredColor : number | null = null
+	let deferredColor : { color: number, onStart?: (cinematic: boolean) => void } | null = null
 	let deferTimer    : TimerId | null = null
 	/** True while `playShot` is waiting for the camera to be free. */
 	let shotTarget    : Entity | null = null
 	let shotOrigin    : Vector3 | null = null
 	let shotWaiting   = false
+	let inSequence    = false
 	const shotQueue   : QueuedShot[] = []
 	let otherCinematic: () => boolean = () => false
+	let previewTarget : PreviewTarget | null = null
+
+
+	// MARK: preview
+	/** Reveal just the subject of a debug replay until the camera releases it. */
+	export function preview(
+		target: PreviewTarget,
+		play  : () => void,
+	): void {
+		if (isPlaying() || otherCinematic()) return
+		previewTarget = target
+		try {
+			play()
+		} finally {
+			if (camera === null) previewTarget = null
+		}
+	}
+
+
+	// MARK: isPreviewing
+	/** A visual override only. The player's unlocks stay unchanged. */
+	export function isPreviewing(target: PreviewTarget): boolean {
+		return previewTarget === target
+	}
 
 
 	// MARK: setOtherCinematic
@@ -63,12 +93,15 @@ export namespace UnlockCamera {
 	 * Starts the shot on a colour's base cloud. A second call during a shot
 	 * switches to the newer cloud and restarts the timer. Waits when another
 	 * cinematic has the camera, and keeps the queued colour so a newer call
-	 * replaces it.
+	 * replaces it. If there is no sky target, announce the unlock without a shot.
 	 */
-	export function play(color: number): void {
-		if (camera === null && otherCinematic()) {
+	export function play(
+		color   : number,
+		onStart?: (cinematic: boolean) => void,
+	): void {
+		if (inSequence || (camera === null && otherCinematic())) {
 			const first   = deferredColor === null
-			deferredColor = color
+			deferredColor = { color, onStart }
 			scheduleDeferred()
 			if (first) console.log('UnlockCamera: play: waiting for the current shot, colour', color)
 			return
@@ -77,6 +110,7 @@ export namespace UnlockCamera {
 
 		const cloud = CHRISTMAS_REINDEER ? Reindeer.getBaseReindeer(color) : Clouds.getBaseCloud(color)
 		if (cloud === null) {
+			onStart?.(false)
 			console.log('UnlockCamera: play: no sky source for colour', color)
 			return
 		}
@@ -95,6 +129,7 @@ export namespace UnlockCamera {
 			mode: InputModifier.Mode.Standard({ disableAll: true }),
 		})
 
+		onStart?.(true)
 		if (endTimer !== null) timers.clearTimeout(endTimer)
 		endTimer = timers.setTimeout(() => {
 			endTimer = null
@@ -102,6 +137,35 @@ export namespace UnlockCamera {
 			flushShotQueue()
 		}, PS.CLOUD_EMERGE_MS + LINGER_MS)
 		console.log('UnlockCamera: play: following the cloud for colour', color)
+	}
+
+
+	// MARK: playSequence
+	/** Queue a continuous series of shots. Hold unlocks until the last shot ends. */
+	export function playSequence(
+		shots: CameraShot[],
+		onEnd: () => void
+	): void {
+		const [first, ...remaining] = shots
+		if (!first) return
+
+
+		// MARK: advance
+		function advance(): void {
+			const next = remaining.shift()
+			if (next) {
+				startShot(next.from, next.lookAt, next.holdMs, next.onStart, advance)
+				return
+			}
+			inSequence = false
+			release()
+			onEnd()
+		}
+
+		playShot(first.from, first.lookAt, first.holdMs, () => {
+			inSequence = true
+			first.onStart?.()
+		}, advance)
 	}
 
 
@@ -117,29 +181,33 @@ export namespace UnlockCamera {
 		from    : Vector3,
 		lookAt  : Vector3,
 		holdMs  : number,
-		onStart?: () => void
+		onStart?: () => void,
+		onEnd?  : () => void
 	): void {
 		if (camera !== null || otherCinematic() || deferredColor !== null || shotWaiting) {
-			shotQueue.push({ from, lookAt, holdMs, onStart })
+			shotQueue.push({ from, lookAt, holdMs, onStart, onEnd })
 			shotWaiting = true
 			scheduleShotQueue()
 			return
 		}
-		startShot(from, lookAt, holdMs, onStart)
+		startShot(from, lookAt, holdMs, onStart, onEnd)
 	}
 
 
 	// MARK: startShot
-	/** Plays one still shot now. The camera is free. */
+	/** Plays one still shot now. A sequence may replace the camera already in use. */
 	function startShot(
 		from    : Vector3,
 		lookAt  : Vector3,
 		holdMs  : number,
-		onStart?: () => void
+		onStart?: () => void,
+		onEnd?  : () => void
 	): void {
 		shotWaiting = false
 
-		const target = engine.addEntity()
+		const previousCam    = camera
+		const previousTarget = shotTarget
+		const target         = engine.addEntity()
 		shotOrigin = from
 		shotTarget = target
 		Transform.create(target, { position: lookAt })
@@ -154,12 +222,19 @@ export namespace UnlockCamera {
 		InputModifier.createOrReplace(engine.PlayerEntity, {
 			mode: InputModifier.Mode.Standard({ disableAll: true }),
 		})
+		if (previousTarget !== null) timers.setTimeout(() => engine.removeEntity(previousTarget), 1000)
+		if (previousCam !== null) timers.setTimeout(() => engine.removeEntity(previousCam), 1000)
 		onStart?.()
 
 		if (endTimer !== null) timers.clearTimeout(endTimer)
 		endTimer = timers.setTimeout(() => {
 			endTimer = null
+			if (inSequence) {
+				onEnd?.()
+				return
+			}
 			release()
+			onEnd?.()
 			flushShotQueue()
 		}, holdMs)
 		console.log('UnlockCamera: playShot: holding for', holdMs, 'ms')
@@ -203,7 +278,7 @@ export namespace UnlockCamera {
 			shotWaiting = false
 			return
 		}
-		startShot(next.from, next.lookAt, next.holdMs, next.onStart)
+		startShot(next.from, next.lookAt, next.holdMs, next.onStart, next.onEnd)
 	}
 
 
@@ -230,7 +305,7 @@ export namespace UnlockCamera {
 			scheduleDeferred()
 			return
 		}
-		play(deferredColor)
+		play(deferredColor.color, deferredColor.onStart)
 	}
 
 
@@ -240,6 +315,7 @@ export namespace UnlockCamera {
 	 * second later so the view can blend back first.
 	 */
 	function release(): void {
+		previewTarget = null
 		const main = MainCamera.getMutableOrNull(engine.CameraEntity)
 		if (main) main.virtualCameraEntity = undefined
 		InputModifier.deleteFrom(engine.PlayerEntity)

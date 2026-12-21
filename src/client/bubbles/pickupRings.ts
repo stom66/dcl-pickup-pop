@@ -21,6 +21,7 @@ type Ring = {
 const RING_TEXTURE = 'assets/images/pickup-ring.png'
 const RING_Y       = BS.FLOOR_Y + 0.04
 const Y_EPSILON    = 0.01
+const SETTLE_MS    = 180
 const LOCAL_COLOR  = Color4.fromHexString('#7fd8ff')
 const REMOTE_COLOR = Color4.fromHexString('#ffffffb0')
 
@@ -38,6 +39,9 @@ export const RING_ROTATION = Quaternion.fromEulerDegrees(90, 0, 0)
 export namespace PickupRings {
 
 	const rings = new Map<string, Ring>()
+	let pulseAt = 0
+	let peak    = 0
+	let riseMs  = 0
 
 
 	// MARK: init
@@ -49,6 +53,27 @@ export namespace PickupRings {
 	}
 
 
+	// MARK: pulse
+	/** Expand the local pickup ring once without changing normal pickup reach. */
+	export function pulse(radius: number): void {
+		const base = BubbleField.getLocalStats().pickupDiameter
+		pulseAt = Date.now()
+		peak    = radius * 2
+		riseMs  = 120 + Math.max(0, radius - base / 2) * 1000 / BS.PULSE_WAVE_SPEED
+	}
+
+
+	// MARK: localDiameter
+	/** Ease out to the peak, then ease in to the current base diameter. */
+	function localDiameter(base: number): number {
+		const age = Date.now() - pulseAt
+		if (age >= riseMs + SETTLE_MS || peak <= base) return base
+
+		const t = age < riseMs ? age / riseMs : 1 + (age - riseMs) / SETTLE_MS
+		return base + (peak - base) * Math.sin(t * Math.PI / 2)
+	}
+
+
 	// MARK: update
 	function update(): void {
 		for (const ring of rings.values()) ring.seen = false
@@ -56,7 +81,7 @@ export namespace PickupRings {
 		const localId = getPlayer()?.userId
 		const local   = Transform.getOrNull(engine.PlayerEntity)
 		if (localId && local) {
-			placeRing(localId, engine.PlayerEntity, local.position.y, BubbleField.getLocalStats().pickupDiameter, true)
+			placeRing(localId, engine.PlayerEntity, local.position.y, localDiameter(BubbleField.getLocalStats().pickupDiameter), true)
 		}
 
 		for (const [entity, identity] of engine.getEntitiesWith(PlayerIdentityData)) {

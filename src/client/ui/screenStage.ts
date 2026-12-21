@@ -1,3 +1,5 @@
+import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
+
 import { ShopDoor } from 'src/client/bubbles/shopDoor'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 
@@ -18,6 +20,7 @@ import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
  */
 export namespace ScreenStage {
 
+	let cinematic       = false
 	let welcomeOccupies: () => boolean = () => false
 	let rewardOccupies : () => boolean = () => false
 	let restOccupies   : () => boolean = () => false
@@ -51,6 +54,16 @@ export namespace ScreenStage {
 	 */
 	export function setRestOccupier(occupies: () => boolean): void {
 		restOccupies = occupies
+	}
+
+
+	// MARK: updateCinematic
+	/** Publish one transition for the whole sequence, including queued shots. */
+	export function updateCinematic(): void {
+		const active = isCinematic()
+		if (active === cinematic) return
+		cinematic = active
+		eventBus.emit(active ? ClientEvents.CINEMATIC_ENTER : ClientEvents.CINEMATIC_EXIT, {})
 	}
 
 

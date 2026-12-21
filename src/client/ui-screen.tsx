@@ -1,10 +1,12 @@
-import { Layer, SetupUiComponentKit, particleHostLayer, toastHostLayer } from '@stom66/dcl-ui-component-kit'
+import { engine } from '@dcl/sdk/ecs'
+import { Layer, SetupUiComponentKit, ZoneType, hideTooltip, particleHostLayer, toastHostLayer } from '@stom66/dcl-ui-component-kit'
 
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
 
 import { upgradeConfettiHost } from 'src/client/bubbles/playerAbilities'
 import { AscensionLayer } from 'src/client/ui/layouts/ui.ascension'
 import { BoostsLayer } from 'src/client/ui/layouts/ui.boosts'
+import { CinematicBarsLayer, UnlockHintLayer } from 'src/client/ui/layouts/ui.cinematic'
 import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsLayer } from 'src/client/ui/layouts/ui.debug'
 import { HudLayer, UpgradePickLayer, UpgradePromptLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
@@ -17,6 +19,29 @@ import { RewardsLayer } from 'src/client/ui/layouts/ui.rewards'
 import { VersionLayer } from 'src/client/ui/layouts/ui.version'
 import { WeatherLayer } from 'src/client/ui/layouts/ui.weather'
 import { WelcomeLayer } from 'src/client/ui/layouts/ui.welcome'
+import { ScreenStage } from 'src/client/ui/screenStage'
+
+
+/** Gameplay zones keep their own positions and menu state across camera shots. */
+class GameplayLayer extends Layer {
+
+	// MARK: constructor
+	/** Group the HUD without adding a layout container. */
+	constructor(private readonly layers: Layer[]) {
+		super({ id: 'gameplay', zone: ZoneType.None })
+	}
+
+
+	// MARK: body
+	protected body() {
+		if (ScreenStage.isCinematic()) {
+			// The kit's tooltip host lives outside the gameplay stack.
+			hideTooltip()
+			return null
+		}
+		return this.layers.flatMap((layer) => layer.render() ?? [])
+	}
+}
 
 
 // MARK: SetupUI
@@ -27,13 +52,11 @@ import { WelcomeLayer } from 'src/client/ui/layouts/ui.welcome'
  * local wallet is an admin.
  */
 export function SetupUI() {
-	const layers: Layer[] = [
+	const gameplay: Layer[] = [
 		new WeatherLayer(),
 		new BoostsLayer(),
 		new VersionLayer(),
 		new HudLayer(),
-		new UpgradePromptLayer(),
-		new UpgradePickLayer(),
 		upgradeConfettiHost,
 		toastHostLayer,
 		new ParticlesLayer(),
@@ -43,20 +66,26 @@ export function SetupUI() {
 		new PlayerStatsLayer(),
 		new PlayerStatsPanelLayer(),
 		new AscensionLayer(),
-		new RewardsLayer(),
-		new RestLayer(),
 		new DebugMenuLayer(),
 		new DebugMenuPanelLayer(),
 		new DebugComponentsLayer(),
 		new StressStatsLayer(),
+		particleHostLayer,
 	]
 
-	layers.push(particleHostLayer)
-	layers.push(new WelcomeLayer())
-	layers.push(loadingLayer)
-
+	engine.addSystem(ScreenStage.updateCinematic, undefined, 'ScreenStage.updateCinematic')
 	SetupUiComponentKit({
-		layers,
+		layers: [
+			new GameplayLayer(gameplay),
+			new UpgradePromptLayer(),
+			new UpgradePickLayer(),
+			new RewardsLayer(),
+			new RestLayer(),
+			new CinematicBarsLayer(),
+			new UnlockHintLayer(),
+			new WelcomeLayer(),
+			loadingLayer,
+		],
 		theme: {
 			typography: {
 				// Monospace stays built-in, so debug code readouts keep fixed widths

@@ -11,6 +11,7 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { ShopDoor } from 'src/client/bubbles/shopDoor'
 import { ShopStations } from 'src/client/bubbles/shopStations'
 import { Tanks } from 'src/client/bubbles/tanks'
+import { ScreenStage } from 'src/client/ui/screenStage'
 
 
 type Point = { x: number, z: number }
@@ -71,6 +72,7 @@ export namespace GuideArrows {
 	const announced  = new Set<AbilityId>()
 	let smoothPlayer : Point | null = null
 	let wasFull      = false
+	let previewBank  = false
 	let didInit      = false
 
 
@@ -85,15 +87,28 @@ export namespace GuideArrows {
 	}
 
 
+	// MARK: previewBankRoute
+	/** Show the red tank route during the factory tour. */
+	export function previewBankRoute(show: boolean): void {
+		previewBank = show
+	}
+
+
 	// MARK: update
 	function update(dt: number): void {
+		if (!previewBank && ScreenStage.isCinematic()) {
+			hideFrom(0)
+			return
+		}
 		const full   = isFullOnRed()
 		const player = Transform.getOrNull(engine.PlayerEntity)
-		if (full && !wasFull) Tanks.showHint('YOUR BACKPACK IS FULL!   BANK THEM AT THE RED TANK', ARROW_COLOR, FULL_HINT_MS)
-		wasFull = full
-		if (!full) announceAbilities()
+		if (!previewBank) {
+			if (full && !wasFull) Tanks.showHint('YOUR BACKPACK IS FULL!   BANK THEM AT THE RED TANK', ARROW_COLOR, FULL_HINT_MS)
+			wasFull = full
+			if (!full) announceAbilities()
+		}
 
-		const target = full ? getBankTarget() : getAbilityTarget()
+		const target = previewBank || full ? getBankTarget() : getAbilityTarget()
 		if (target === null || player === null) {
 			smoothPlayer = null
 			hideFrom(0)
@@ -181,7 +196,8 @@ export namespace GuideArrows {
 
 
 	// MARK: getBankTarget
-	function getBankTarget(): Point {
+	/** Destination on the red tank's banking pad. */
+	export function getBankTarget(): Point {
 		const tank = getTankPosition(0)
 		return { x: tank.x, z: tank.z - TARGET_FORWARD }
 	}

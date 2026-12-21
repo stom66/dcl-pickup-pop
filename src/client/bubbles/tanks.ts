@@ -1,6 +1,7 @@
 import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, GltfContainer, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
+import type { GameIconId } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS, POP_COLORS, WHITE_POP } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -9,6 +10,7 @@ import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { getObjective, Objective } from 'src/shared/progression'
 import { getTankCapacity, getTankPosition, getTankRadius, getTankScale, isNearTank, isPipeOn, TankSettings as TS } from 'src/shared/tanks'
 import type { NotifyBubblesTankLaunchPayload } from 'src/shared/types/shared-types'
+import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
@@ -58,9 +60,10 @@ export type PipeBankHandler = (
 
 
 export type TankBanner = {
-	text : string
-	color: Color4
-	until: number
+	text   : string
+	color  : Color4
+	until  : number
+	unlock?: { title: string, icon: GameIconId, cinematic: boolean }
 }
 
 
@@ -131,6 +134,10 @@ export namespace Tanks {
 		if (didInit) return
 		didInit = true
 
+		eventBus.on(ClientEvents.CINEMATIC_EXIT, () => {
+			if (banner?.unlock?.cinematic) banner = null
+		})
+
 		POP_COLORS.forEach((popColor, index) => tanks.push(createTank(index, Color4.fromHexString(`${popColor.hex}ff`))))
 		engine.addSystem(update, undefined, 'Tanks.update')
 	}
@@ -160,11 +167,13 @@ export namespace Tanks {
 	 * Shows a message in the banner slot, for `ms` (a short hint by default).
 	 */
 	export function showHint(
-		text : string,
-		color: Color4,
-		ms   : number = HINT_MS
+		text   : string,
+		color  : Color4,
+		ms     : number = HINT_MS,
+		unlock?: TankBanner['unlock'],
 	): void {
-		banner = { text, color, until: Date.now() + ms }
+		if (!unlock && getBanner()?.unlock?.cinematic) return
+		banner = { text, color, until: Date.now() + ms, unlock }
 	}
 
 
@@ -497,7 +506,7 @@ export namespace Tanks {
 	 * mouth, with underwater bubbles (not pops) as they land: once as the
 	 * first arrive and again as the last do.
 	 */
-	function flyDeposit(
+	export function flyDeposit(
 		color   : number,
 		banked  : number,
 		position: Vector3

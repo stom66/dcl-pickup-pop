@@ -7,6 +7,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerActivity } from 'src/shared/components/definitions/shared.playerActivity'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 
+import { playFactoryTour } from 'src/client/bubbles/factoryTour'
 import { ScreenStage } from 'src/client/ui/screenStage'
 
 
@@ -21,7 +22,7 @@ const SIGN_OFF      = 'Have fun - stom'
 
 const LINES = [
 	'This is a silly game I made for Christmas.',
-	'Collect the snowballs. They go pop.',
+	'Collect the pops and fill the tanks.',
 	'Later, there will be presents.',
 ]
 
@@ -159,7 +160,7 @@ export class WelcomeLayer extends Layer {
 					<ButtonText
 						key       = "welcome-ok"
 						id        = "welcome-ok"
-						textLabel = "OK"
+						textLabel = "Take the tour"
 						width     = {200}
 						height    = {52}
 						fontSize  = {theme.typography.size.default}
@@ -177,5 +178,6 @@ export class WelcomeLayer extends Layer {
 		console.log('WelcomeLayer: dismiss')
 		this.forced    = false
 		this.dismissed = true
+		playFactoryTour()
 	}
 }
