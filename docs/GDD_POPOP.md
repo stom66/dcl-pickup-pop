@@ -25,7 +25,7 @@
 
 ## 3. Player Experience
 
-- Drop-in, drop-out play. There are no rounds or win states; the rain never stops. *(guess: the template's Lobby/Running match cycle is still present but the rain ignores it.)*
+- Drop-in, drop-out play. There are no rounds or win states; the rain never stops.
 - Satisfying, tactile collection: lots of small pickups, each with a hop-and-zip flight, a pop sound and a rising count.
 - Clear short goals stacked on a long one: fill the pack, fill the tank, unlock the next colour.
 - Numbers go up visibly: a bigger ring, faster legs, a bigger pack, Roombas working for you. As an incremental game, the player's own effort gradually gives way to automation (Auto pulse, Roombas), which supports a degree of idle play.
@@ -252,7 +252,7 @@ Basic, playable versions of every system above, so the whole loop runs end to en
 
 ### V2+ (Undecided)
 
-- Leaderboards (the template's weekly boards are present but unused).
+- Weekly leaderboards.
 - What selling a tank should give.
 - Gamepad and touch controls for Zoop.
 - Whether red-only players should see other players' colours.
@@ -260,7 +260,6 @@ Basic, playable versions of every system above, so the whole loop runs end to en
 
 ## 10. Open Questions
 
-- Is the Lobby/Running match cycle needed, or is the game always-on? *(guess: always-on)*
 - Target audience: to be set by Bay's community-oriented design research.
 - Is freezing movement during the unlock shot wanted?
 - Should guidance arrows stop after a while if a player never buys an ability?

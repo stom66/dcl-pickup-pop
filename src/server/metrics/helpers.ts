@@ -22,15 +22,6 @@ export namespace MetricHelpers {
 	}
 
 
-	// MARK: gameDistinctId
-	/**
-	 * PostHog distinct id for a game instance.
-	 */
-	export function gameDistinctId(gameStartTime: number): string {
-		return `game_${gameStartTime}`
-	}
-
-
 	// MARK: setSessionStart
 	/**
 	 * Records when the player's current scene session began.
@@ -92,11 +83,10 @@ export namespace MetricHelpers {
 
 	// MARK: playerStatsPayload
 	/**
-	 * Combined game, session, and all-time stats for a capture payload.
+	 * Combined session and all-time stats for a capture payload.
 	 */
 	export function playerStatsPayload(userId: string): Record<string, number> {
 		return {
-			...prefixedStats('game', PlayerStatsTracker.getGameStats(userId)),
 			...prefixedStats('session', PlayerStatsTracker.getSessionStats(userId)),
 			...prefixedStats('allTime', PlayerStatsTracker.getAllTimeStats(userId)),
 		}

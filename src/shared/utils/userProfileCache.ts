@@ -115,15 +115,6 @@ class UserProfileCache {
 	}
 
 
-	// MARK: isLocalUser
-	/**
-	 * True when `userId` is the local player, ignoring case. Always false on the server.
-	 */
-	isLocalUser(userId: string | null | undefined): boolean {
-		return isSameUserId(userId, this.getLocalUserId())
-	}
-
-
 	// MARK: findScenePlayer
 	/**
 	 * Looks a player up in the scene ignoring case. The SDK's own lookup is case-sensitive.

@@ -193,15 +193,6 @@ export namespace BubbleField {
 	}
 
 
-	// MARK: getColorOf
-	/**
-	 * The colour of a pop this client holds, or -1.
-	 */
-	export function getColorOf(id: number): number {
-		return views.get(id)?.color ?? -1
-	}
-
-
 	// MARK: getScore
 	/**
 	 * Confirmed pickup total for a player, from the shared scoreboard.

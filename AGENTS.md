@@ -40,16 +40,14 @@ Do not expose server-only APIs or secrets to client code.
 - Use `ServerBackedState` for scene-wide persistence and `PlayerBackedState` for
   per-player persistence.
 - `PlayerSessionManager` is the only code that creates or removes the player entity.
-  Per-player stores use `writeOnUpdate: false` and are written by it when a game
-  completes and when the player leaves.
+  Per-player stores use `writeOnUpdate: false` and are written by it on a timer
+  and when the player leaves.
 - Compare player ids with `isSameUserId` and key maps with `normalizeUserId`
   (`src/shared/utils/userId.ts`), never with `===`.
 - Put server owners of synced components in `src/server/managers/`.
-- Put match lifecycle states in `src/server/gameStates/`. Extend `GameState`;
-  keep durations in `GameSettings`. See
-  [`docs/template/PROJECT_STRUCTURE.md`](docs/template/PROJECT_STRUCTURE.md#match-lifecycle).
-- Treat the example model as replaceable. Keep the game state machine, the
-  scoreboard, player activity, leaderboards, and metrics as the starting skeleton.
+- The game has no rounds or match phases. The rain never stops.
+- Clients never write synced state. `src/server/writeGuard.ts` refuses it for every
+  component, so do not set a global `validateBeforeChange` anywhere else.
 - Name net messages `REQUEST_*` / `NOTIFY_*`, broad-to-narrow, grouped by domain.
   Every `NOTIFY_*` uses `notifySchema`, is sent with `stampSentAt`, and its client
   handler calls `syncClock`.

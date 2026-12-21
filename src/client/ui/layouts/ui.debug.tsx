@@ -7,14 +7,12 @@ import { ButtonText, Code, Column, H5, Header, Layer, PropsController, Row, Text
 import { BubbleSettings, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentManager } from 'src/shared/components/componentManager'
 import { ComponentStore } from 'src/shared/components/componentStore'
-import { ClientData } from 'src/shared/components/definitions/client.data'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { SharedGameData, SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
 import { PlayerActivity } from 'src/shared/components/definitions/shared.playerActivity'
 import { PlayerPreferences } from 'src/shared/components/definitions/shared.playerPreferences'
 import { EntityKey } from 'src/shared/components/registry'
 import { isAdmin } from 'src/shared/data/admins'
-import { GameStatus } from 'src/shared/enums'
 import { MILESTONES } from 'src/shared/milestones'
 import { IS_DEV } from 'src/shared/settings'
 import { UpgradeSettings } from 'src/shared/upgrades'
@@ -117,13 +115,6 @@ const ACTIVITY_TIMESTAMP_FIELDS = new Set([
 	'lastPlayedAt',
 ])
 
-const GAME_STATE_BUTTONS: { id: string, label: string, cols: DebugButton['cols'], status: GameStatus }[] = [
-	{ id: 'lobby',    label: 'Lobby',    cols: 2, status: GameStatus.LOBBY },
-	{ id: 'starting', label: 'Starting', cols: 3, status: GameStatus.STARTING },
-	{ id: 'running',  label: 'Running',  cols: 3, status: GameStatus.RUNNING },
-	{ id: 'ending',   label: 'Ending',   cols: 2, status: GameStatus.ENDING },
-]
-
 let componentsLayer: DebugComponentsLayer | null = null
 let stressLayer    : StressStatsLayer | null = null
 
@@ -199,21 +190,6 @@ function stringifyDebugValue(
 }
 
 
-// MARK: formatStartTimeDiff
-/**
- * Appends the signed seconds from now to a millisecond stamp (`startTime`, `phaseEndsAt`).
- * Uses `clockSync` so the offset matches server time. `0` is left unchanged.
- */
-function formatStartTimeDiff(raw: string): string {
-	const startTime = Number(raw)
-	if (!Number.isFinite(startTime) || startTime === 0) return raw
-
-	const seconds = Math.round((clockSync.toLocalTime(startTime) - Date.now()) / 1000)
-	const signed  = seconds > 0 ? `+${seconds}` : `${seconds}`
-	return `${raw} (${signed})`
-}
-
-
 // MARK: pad2
 function pad2(value: number): string {
 	return value < 10 ? `0${value}` : `${value}`
@@ -251,7 +227,6 @@ function formatDebugFieldValue(
 	label: string,
 	value: string,
 ): string {
-	if (label === 'startTime' || label === 'phaseEndsAt') return formatStartTimeDiff(value)
 	if (ACTIVITY_TIMESTAMP_FIELDS.has(label)) return formatActivityTimestamp(value)
 	if (/^-?\d+(\.\d+)?$/.test(value)) return formatNumber(Number(value))
 	return value
@@ -327,15 +302,6 @@ function readLocalScore(userId: string | undefined): number {
 }
 
 
-// MARK: touchClientData
-function touchClientData(): void {
-	const clientData = ComponentStore.getMutableOrNull(ClientData)
-	if (clientData !== null) {
-		clientData.lastInteractionAt = Date.now()
-	}
-}
-
-
 // MARK: canUseDebug
 /**
  * True when the debug menu should show: in development, or for an admin
@@ -388,14 +354,12 @@ function readBubbleSettings(): { spawnRate: number, maxBubbles: number, liveCoun
 
 // MARK: requestBubbleRate
 function requestBubbleRate(spawnRate: number): void {
-	touchClientData()
 	ClientMessaging.requestBubblesSettings(spawnRate, readBubbleSettings().maxBubbles)
 }
 
 
 // MARK: requestBubbleMax
 function requestBubbleMax(maxBubbles: number): void {
-	touchClientData()
 	ClientMessaging.requestBubblesSettings(readBubbleSettings().spawnRate, maxBubbles)
 }
 
@@ -403,7 +367,6 @@ function requestBubbleMax(maxBubbles: number): void {
 // MARK: requestReachChange
 /** Adds `delta` metres to the local player's reach bonus; 0 resets it. */
 function requestReachChange(delta: number): void {
-	touchClientData()
 	const current = BubbleField.getReachBonus(getPlayer()?.userId)
 	const next    = delta === 0 ? 0 : Math.max(0, Math.min(UpgradeSettings.MAX_REACH_BONUS, current + delta))
 	ClientMessaging.requestBubblesReach(next)
@@ -416,7 +379,6 @@ function requestReachChange(delta: number): void {
  * resets all of the local player's progress.
  */
 function requestProgressReset(): void {
-	touchClientData()
 	if (Date.now() >= resetArmedUntil) {
 		resetArmedUntil = Date.now() + RESET_CONFIRM_MS
 		return
@@ -432,7 +394,6 @@ function requestProgressReset(): void {
  * resets saved progress for every player.
  */
 function requestProgressResetAll(): void {
-	touchClientData()
 	if (Date.now() >= resetAllArmedUntil) {
 		resetAllArmedUntil = Date.now() + RESET_CONFIRM_MS
 		return
@@ -444,42 +405,24 @@ function requestProgressResetAll(): void {
 
 // MARK: requestAscensionUnlock
 function requestAscensionUnlock(): void {
-	touchClientData()
 	ClientMessaging.requestAscensionUnlock()
 }
 
 
 // MARK: requestBubblesClear
 function requestBubblesClear(): void {
-	touchClientData()
 	ClientMessaging.requestBubblesClear()
-}
-
-
-// MARK: requestGameStateNext
-function requestGameStateNext(): void {
-	touchClientData()
-	ClientMessaging.requestGameStateNext()
-}
-
-
-// MARK: requestGameStateSet
-function requestGameStateSet(status: GameStatus): void {
-	touchClientData()
-	ClientMessaging.requestGameStateSet(status)
 }
 
 
 // MARK: requestScoreChange
 function requestScoreChange(delta: number): void {
-	touchClientData()
 	ClientMessaging.requestPlayerScoreChange(delta)
 }
 
 
 // MARK: requestScoreReset
 function requestScoreReset(): void {
-	touchClientData()
 	const current = readLocalScore(getPlayer()?.userId)
 	if (current === 0) return
 	ClientMessaging.requestPlayerScoreChange(-current)
@@ -680,25 +623,12 @@ export class DebugMenuPanelLayer extends Layer {
 	}
 
 
-	// MARK: gameRows
-	/**
-	 * Match phase and local score. The server accepts these only in
-	 * development or from an admin wallet.
-	 */
-	private gameRows(): ReactEcs.JSX.Element[] {
+	// MARK: scoreRows
+	/** Local score. The server accepts changes only in development or from an admin wallet. */
+	private scoreRows(): ReactEcs.JSX.Element[] {
 		const score = readLocalScore(getPlayer()?.userId)
 
 		return [
-			this.sectionHeader('state', 'GAME STATE'),
-			...this.buttonRows('state', [
-				...GAME_STATE_BUTTONS.map((state) => ({
-					id     : state.id,
-					label  : state.label,
-					cols   : state.cols,
-					onPress: () => requestGameStateSet(state.status),
-				})),
-				{ id: 'next', label: 'Next', cols: 2, color: getTheme().colors.secondary, onPress: requestGameStateNext },
-			]),
 			this.sectionHeader('score', `POPS (SCORE): ${formatNumber(score)}`),
 			...this.buttonRows('score', [
 				{ id: 'minus-100', label: '-100',  cols: 2, onPress: () => requestScoreChange(-100) },
@@ -724,7 +654,7 @@ export class DebugMenuPanelLayer extends Layer {
 			...this.renderRows(),
 			...this.reachRows(),
 			...this.progressRows(),
-			...this.gameRows(),
+			...this.scoreRows(),
 			this.sectionHeader('local', 'LOCAL'),
 			menuToggleRow('debug-stress', 'Show stress stats', stressOn, setStressStatsOpen, true),
 			menuToggleRow('debug-components', 'Show component data', componentsOn, setComponentsOpen, true),
@@ -791,8 +721,7 @@ export class DebugMenuPanelLayer extends Layer {
 /**
  * Read-only view of watched ComponentStore components, hidden until the
  * debug panel's "Show component data" toggle opens it. Section titles use the
- * definition filename (`client.data`, `shared.gameData`, `shared.playerActivity`)
- * so client, server, and shared components stay distinguishable.
+ * definition filename (`shared.gameData`, `shared.playerActivity`).
  */
 export class DebugComponentsLayer extends Layer {
 
@@ -840,7 +769,6 @@ export class DebugComponentsLayer extends Layer {
 	private bindWatched(): void {
 		if (!this.didBindMain) {
 			this.didBindMain = true
-			this.bindComponent('client.data', ClientData)
 			this.bindComponent('shared.gameData', SharedGameData)
 		}
 
@@ -917,7 +845,7 @@ export class DebugComponentsLayer extends Layer {
 					formatDebugFieldValue(field.label, field.value),
 					theme.colors.info,
 				))
-				if (section.name === 'shared.gameData' && field.label === 'startTime') {
+				if (section.name === 'shared.gameData' && field.label === 'players') {
 					fieldRows.push(debugFieldRow(
 						'debug-clock-offset',
 						'clockOffset',

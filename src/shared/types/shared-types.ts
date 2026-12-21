@@ -1,4 +1,3 @@
-import { GameStatus } from "src/shared/enums"
 import { PlayerPreferencesState } from "src/shared/playerPreferences"
 import { UpgradeId } from "src/shared/upgrades"
 
@@ -168,17 +167,6 @@ export type NotifyServerTimePayload = {
 }
 
 
-// MARK: RequestGameStateNextPayload
-export type RequestGameStateNextPayload = {
-}
-
-
-// MARK: RequestGameStateSetPayload
-export type RequestGameStateSetPayload = {
-	status: GameStatus
-}
-
-
 // MARK: RequestPlayerPreferencesUpdatePayload
 /** The whole settings record. The server normalizes it before saving. */
 export type RequestPlayerPreferencesUpdatePayload = PlayerPreferencesState
@@ -194,15 +182,6 @@ export type RequestPlayerScoreChangePayload = {
 export type RequestPlayerUpgradeChoosePayload = {
 	upgrade: UpgradeId
 	token  : number
-}
-
-
-// MARK: GameDataSnapshot
-export type GameDataSnapshot = {
-	players    : string[]
-	startTime  : number
-	phaseEndsAt: number
-	status     : GameStatus
 }
 
 

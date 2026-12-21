@@ -24,54 +24,21 @@ point:
 
 - `src/client/index.ts` - client-only scene setup, rendering, input, and UI
 - `src/server/index.ts` - authoritative state, player lifecycle, persistence, and metrics
-- `src/server/gameStates/` - server-only match lifecycle (Lobby → Starting → Running → Ending)
+- `src/server/writeGuard.ts` - refuses every synced write that comes from a client
 - `src/server/managers/` - server owners of synced components (scoreboard, leaderboards, player activity, player session)
 - `src/shared/` - code and data definitions that both runtimes may import
 
 Keep server-only APIs and trusted game decisions under `server/`. Clients may request
 actions, but the server should validate and apply authoritative changes.
 
+The SDK accepts synced writes from any client unless a validator refuses them, new
+entities included. `installWriteGuard()` runs first in `initServer()` and refuses them
+all. It uses the global `validateBeforeChange` slot of each component, so do not set
+that slot anywhere else.
+
 `scene.json` must keep `authoritativeMultiplayer` enabled. Update its project
 metadata, parcels, spawn points, and `logsPermissions` when creating a scene from the
 template.
-
-## Match lifecycle
-
-Server-only. Clients read `SharedGameData.status`, `startTime`, and `phaseEndsAt`;
-they must not advance the machine. The folder README is
-[`src/server/gameStates/README.md`](../../src/server/gameStates/README.md).
-
-Default flow: Lobby (untimed) → Starting (`GAME_STARTING_DURATION`, 5s) → Running
-(`GAME_RUNNING_DURATION`, 15s) → Ending (`GAME_ENDING_DURATION`, 5s) → Lobby.
-Each state declares the next phase with `getNextStatus()` and may branch. There is
-no `CYCLE` array.
-
-Entry points:
-
-- [`gameStateManager.ts`](../../src/server/gameStates/gameStateManager.ts) —
-  boot from `initServer()`, `nextState()` / `setState()`, publishes `SharedGameData.status`.
-  `init()` is idempotent and registers one named tick system. Each tick calls
-  `onUpdate(dt)`, then at most one deadline-driven `nextState()` if `isDue(Date.now())`.
-  Do not call `setState` / `nextState` from `onEnter` or `onExit`; use
-  `scheduleNextState(0)`. Calling from `onUpdate`, a net handler, or an event listener
-  is fine.
-- [`gameState.ts`](../../src/server/gameStates/gameState.ts) — abstract; extend this.
-  Override `onEnter` / `onExit` (call `super`) and `onUpdate` for per-tick rules.
-  Timed phases set a wall-clock deadline with `scheduleNextState(ms)` or
-  `scheduleNextStateAt(timestampMs)`. Base `onExit` clears the deadline to `0`.
-- `state.lobby.ts`, `state.starting.ts`, `state.running.ts`, `state.ending.ts` —
-  put round rules in the phase that owns them
-- [`GameSettings`](../../src/shared/settings.ts) — phase durations
-- [`GameStatus`](../../src/shared/enums.ts) — the four phase values
-- `SharedGameData.startTime` — `0` in Lobby; a **future** stamp when Starting begins
-  (`Date.now() + GAME_STARTING_DURATION`). If Running is entered with `startTime` still
-  `0` (debug jump), Running stamps `Date.now()`. Clients convert with `clockSync.toLocalTime`
-- `SharedGameData.phaseEndsAt` — `0` when untimed; a future server timestamp when
-  timed. Equals `startTime` during Starting.
-
-To add a phase: add a `GameStatus` value, a `GameState` subclass, and a manager
-`states` map entry. Do not put match flow in `server/managers/` (those own synced
-components). Do not stamp Starting `startTime` as `Date.now()`.
 
 ## Shared components
 
@@ -124,9 +91,6 @@ Every `NOTIFY_*` message carries `sentAt`, the server clock at send time:
 - send it with `net.send(type, stampSentAt({ ... }))`
 - start its client handler with `syncClock(data)`, which feeds `clockSync`
 
-`getMessagePayloadSizeBytes(type, payload)` in `net.ts` returns a message's size on
-the wire. Nothing calls it by default. Use it while developing to check a large payload.
-
 Debug requests are accepted in development, and outside development only from wallets
 in [`src/shared/data/admins.ts`](../../src/shared/data/admins.ts). The server checks the
 sender (`context.from`) against that list for every debug request; the client reads the
@@ -174,7 +138,7 @@ The synced components are the live state. Storage is a checkpoint:
   publish that copy, so a save cannot overwrite a newer upgrade, pickup or score.
 - [`PlayerSessionManager`](../../src/server/managers/playerSessionManager.ts) is the one
   owner of the player entity. On enter it creates the entity and loads the stores. It
-  writes them when a game completes (`EndingState.onEnter` calls `checkpoint()`) and
+  writes them on a timer while the player is here (`PersistSettings`) and
   when the player leaves, and removes the entity after that last write. Add a new
   per-player store to it rather than writing storage on every change.
 - A missing key loads the defaults. If a read fails, the state stays unloaded: updates
@@ -229,8 +193,8 @@ The game for this scene. Rules and tuning live in
   dropped message does not swallow it.
 - Progress ([`src/shared/playerProgress.ts`](../../src/shared/playerProgress.ts)): score, upgrade ranks,
   abilities bought, backpack, tank fill, colour tallies, tanks held, mortar rank and
-  Roombas per colour are saved per player (`PlayerProgressManager`, storage key `playerProgress`) when a
-  round ends and when the player leaves, and restored on the next visit. The debug
+  Roombas per colour are saved per player (`PlayerProgressManager`, storage key `playerProgress`) on a
+  timer and when the player leaves, and restored on the next visit. The debug
   reach bonus is not saved. Pickups, deposits and upgrade picks wait until that
   load finishes, so a slow read cannot be saved back as a reset.
 - Backpack and tanks ([`src/shared/tanks.ts`](../../src/shared/tanks.ts)): pickups go
@@ -421,22 +385,18 @@ The game for this scene. Rules and tuning live in
 
 These stay in a new project unless the game genuinely does not need them:
 
-- game state machine (Lobby → Starting → Running → Ending) and scoreboard components
-- all-time / weekly leaderboards
+- scoreboard component
 - player activity (first/last play, streaks, sessions)
-- per-game / per-session / all-time player stats
+- per-session / all-time player stats
 - PostHog scene metrics (`POSTHOG_API_KEY` only) and optional Discord webhooks
 - Settings menu with per-player preferences (audio, particles, screen shake, flashing, tips)
-- Debug menu (development or admin wallets) for game-state transitions, score requests,
-  and a toggleable component data readout
+- Debug menu (development or admin wallets) for score requests and a toggleable component data readout
 - full-screen loading overlay (`LOAD_COMPLETE`, delayed status label)
 
 ## Expanding the template
 
 - Put visual entities, controls, local effects, and screen UI in `src/client/`.
 - Put validation, game rules, trusted timers, and persistent updates in `src/server/`.
-- Put match phase logic in `src/server/gameStates/` and advance with
-  `GameStateManager.nextState()` or `setState()`.
 - Put serializable schemas, message contracts, constants, and runtime-safe utilities in
   `src/shared/`.
 - Author models in `assets/blends/` and deploy the glTF from `assets/gltf/<model_name>/`.

@@ -1,4 +1,3 @@
-import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getRealm } from '~system/Runtime'
 
 
@@ -35,28 +34,10 @@ export async function getIsPreview() {
 }
 
 
-export const SceneSettings = {
-	SCENE_TRANSFORM: {
-		position: Vector3.create(0, 0, 0),
-		rotation: Quaternion.fromEulerDegrees(0, 0, 0),
-		scale   : Vector3.create(1, 1, 1),
-	},
-
-	SCENE_TRANSFORM_180: {
-		position: Vector3.create(0, 0, 0),
-		rotation: Quaternion.fromEulerDegrees(0, 180, 0),
-		scale   : Vector3.create(1, 1, 1),
-	},
-} as const
-
-
 export const GameSettings = {
-	GAME_NAME              : "Game Template",
-	LOADING_SCREEN_DELAY   : 1000,
-	LOADING_STATUS_DELAY   : 1000 * 6,
-	GAME_STARTING_DURATION : 1000 * 5,
-	GAME_RUNNING_DURATION  : 1000 * 15,
-	GAME_ENDING_DURATION   : 1000 * 5,
+	GAME_NAME           : "oPop!",
+	LOADING_SCREEN_DELAY: 1000,
+	LOADING_STATUS_DELAY: 1000 * 6,
 } as const
 
 export const ServerSettings = {

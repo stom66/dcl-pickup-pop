@@ -1,9 +1,7 @@
 import { VERSION } from 'src/shared/data/version'
-import { PlayerStatsEnum } from 'src/shared/metrics/playerStats'
 
 import { PlayerActivityManager } from 'src/server/managers/playerActivityManager'
 import { isBlockedPlayer } from 'src/server/metrics/blocklist'
-import { GameEntryType as GameEntryKind, GameMetrics } from 'src/server/metrics/gameMetrics'
 import { MetricHelpers } from 'src/server/metrics/helpers'
 import { MetricEvents } from 'src/server/metrics/metricEvents'
 import { PlayerStatsTracker } from 'src/server/metrics/playerStats'
@@ -11,9 +9,6 @@ import { Posthog } from 'src/server/metrics/posthog'
 
 
 export namespace Metrics {
-
-	export type GameEntryType = GameEntryKind
-
 
 	// MARK: init
 	/**
@@ -53,19 +48,6 @@ export namespace Metrics {
 				...MetricHelpers.prefixedStats('allTime', PlayerStatsTracker.getAllTimeStats(userId)),
 			}
 		})
-	}
-
-
-	// MARK: incrementPlayerStat
-	/**
-	 * Increments a player stat across game, session, and all-time trackers.
-	 */
-	export function incrementPlayerStat(
-		userId: string,
-		stat  : PlayerStatsEnum,
-		amount: number = 1
-	): void {
-		GameMetrics.incrementPlayerStat(userId, stat, amount)
 	}
 
 
@@ -164,91 +146,5 @@ export namespace Metrics {
 		identifyPlayer(userId)
 
 		console.log('Metrics: updateAllTimePlayerStats: userId', userId)
-	}
-
-
-	// MARK: trackPlayerEnteredGame
-	/**
-	 * Forwards a player-entered-game event to GameMetrics.
-	 */
-	export function trackPlayerEnteredGame(
-		userId       : string,
-		gameStartTime: number,
-		entryType    : GameEntryType
-	) {
-		GameMetrics.trackPlayerEnteredGame(userId, gameStartTime, entryType)
-	}
-
-
-	// MARK: trackGameWon
-	/**
-	 * Forwards a player-won event to GameMetrics.
-	 */
-	export function trackGameWon(
-		userId       : string,
-		gameStartTime: number
-	) {
-		GameMetrics.trackGameWon(userId, gameStartTime)
-	}
-
-
-	// MARK: trackGameNotWon
-	/**
-	 * Forwards a player-did-not-win event to GameMetrics.
-	 */
-	export function trackGameNotWon(
-		userId       : string,
-		gameStartTime: number
-	) {
-		GameMetrics.trackGameNotWon(userId, gameStartTime)
-	}
-
-
-	// MARK: trackGameAborted
-	/**
-	 * Forwards a game-aborted event to GameMetrics.
-	 */
-	export function trackGameAborted(
-		gameStartTime: number,
-		playerIds    : string[]
-	) {
-		GameMetrics.trackGameAborted(gameStartTime, playerIds)
-	}
-
-
-	// MARK: trackGameCreated
-	/**
-	 * Forwards a game-created event to GameMetrics.
-	 */
-	export function trackGameCreated(
-		userId       : string,
-		gameStartTime: number,
-	) {
-		GameMetrics.trackGameCreated(userId, gameStartTime)
-	}
-
-
-	// MARK: trackGameStarted
-	/**
-	 * Forwards a game-started event to GameMetrics.
-	 */
-	export function trackGameStarted(
-		gameStartTime: number,
-		playerIds    : string[]
-	) {
-		GameMetrics.trackGameStarted(gameStartTime, playerIds)
-	}
-
-
-	// MARK: trackGameEnded
-	/**
-	 * Forwards a game-ended event to GameMetrics.
-	 */
-	export function trackGameEnded(
-		gameStartTime: number,
-		playerIds    : string[],
-		winnerUserId : string | undefined
-	) {
-		GameMetrics.trackGameEnded(gameStartTime, playerIds, winnerUserId)
 	}
 }

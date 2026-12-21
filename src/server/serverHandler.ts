@@ -1,13 +1,9 @@
-import { ComponentStore } from 'src/shared/components/componentStore'
-import { ServerData } from 'src/shared/components/definitions/server.data'
 import { isAdmin } from 'src/shared/data/admins'
-import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { IS_DEV } from 'src/shared/settings'
 import type { ShopStation } from 'src/shared/shop'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload, RequestAdminActionPayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload, RequestAdminActionPayload } from 'src/shared/types/shared-types'
 
-import { GameStateManager } from 'src/server/gameStates/gameStateManager'
 import { AdminManager } from 'src/server/managers/adminManager'
 import { AscensionManager } from 'src/server/managers/ascensionManager'
 import { BubbleManager } from 'src/server/managers/bubbleManager'
@@ -121,12 +117,6 @@ export namespace serverHandler {
 		net.onMessage(MessageType.REQUEST_BUBBLES_SNAPSHOT, (_data, context) => {
 			handleRequestBubblesSnapshot(context)
 		})
-		net.onMessage(MessageType.REQUEST_GAME_STATE_NEXT, (_data, context) => {
-			handleRequestGameStateNext(context)
-		})
-		net.onMessage(MessageType.REQUEST_GAME_STATE_SET, (data, context) => {
-			handleRequestGameStateSet(data, context)
-		})
 		net.onMessage(MessageType.REQUEST_PLAYER_PREFERENCES_UPDATE, (data, context) => {
 			handleRequestPlayerPreferencesUpdate(data, context)
 		})
@@ -169,7 +159,7 @@ export namespace serverHandler {
 
 	// MARK: assertDebugRequest
 	/**
-	 * Debug-only game-state requests. Rejects missing senders. Outside
+	 * Debug-only requests. Rejects missing senders. Outside
 	 * development, only wallets in `src/shared/data/admins.ts` are allowed.
 	 */
 	function assertDebugRequest(
@@ -523,41 +513,6 @@ export namespace serverHandler {
 	}
 
 
-	// MARK: handleRequestGameStateNext
-	/**
-	 * Advances the match lifecycle. Debug-only.
-	 */
-	export function handleRequestGameStateNext(context: any) {
-		if (!assertDebugRequest(context, 'handleRequestGameStateNext')) return
-
-		const manager = GameStateManager.get()
-		manager.nextState()
-		console.log('serverHandler: handleRequestGameStateNext: status', manager.getStatus())
-	}
-
-
-	// MARK: handleRequestGameStateSet
-	/**
-	 * Jumps the match lifecycle to `data.status`. Debug-only.
-	 */
-	export function handleRequestGameStateSet(
-		data   : RequestGameStateSetPayload,
-		context: any
-	) {
-		if (!assertDebugRequest(context, 'handleRequestGameStateSet')) return
-
-		const status = data?.status
-		if (!Object.values(GameStatus).includes(status)) {
-			console.error('serverHandler: handleRequestGameStateSet: invalid status', status)
-			return
-		}
-
-		const manager = GameStateManager.get()
-		manager.setState(status)
-		console.log('serverHandler: handleRequestGameStateSet: status', manager.getStatus())
-	}
-
-
 	// MARK: handleRequestPlayerPreferencesUpdate
 	/**
 	 * Saves the sender's Settings menu choices. Trust only `context.from`:
@@ -602,11 +557,6 @@ export namespace serverHandler {
 
 		const next = ScoreBoard.applyDelta(userId, delta)
 		if (next === null) return
-
-		const serverData = ComponentStore.getMutableOrNull(ServerData)
-		if (serverData !== null) {
-			serverData.internalCounter += 1
-		}
 
 		console.log('serverHandler: handleRequestPlayerScoreChange: userId', userId, 'delta', delta, 'score', next)
 	}

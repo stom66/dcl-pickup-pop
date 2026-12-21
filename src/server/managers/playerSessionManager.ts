@@ -53,7 +53,7 @@ type SaveTiming = {
  * The one owner of the per-player entity and its stored state.
  *
  * - enter: creates the entity, then loads each store into its components
- * - checkpoint: writes each store (call when a game completes)
+ * - checkpoint: writes each store (called by the autosave tick)
  * - leave: writes each store, then removes the entity
  *
  * The synced components are the live state. Storage is only a checkpoint, so
@@ -271,7 +271,7 @@ export namespace PlayerSessionManager {
 	// MARK: checkpoint
 	/**
 	 * Writes stored state for the given players, or for everyone in the
-	 * scene. Call it when a game completes.
+	 * scene.
 	 */
 	export async function checkpoint(userIds?: string[]): Promise<void> {
 		const keys = userIds

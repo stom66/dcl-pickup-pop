@@ -1,15 +1,11 @@
 import { engine, Schemas } from "@dcl/sdk/ecs"
 
-import { GameStatus } from "src/shared/enums"
 
-
+/** Players in the scene. Clients also find the main entity by this component. */
 export const SharedGameData = engine.defineComponent(
 	'GameData',
 	{
-		status     : Schemas.EnumString<GameStatus>(GameStatus, GameStatus.LOBBY),
-		startTime  : Schemas.Int64,
-		phaseEndsAt: Schemas.Int64,
-		players    : Schemas.Optional(
+		players: Schemas.Optional(
 			Schemas.Array(Schemas.String)
 		)
 	}

@@ -48,8 +48,6 @@ does not need them.
 
 Typical first edits:
 
-- Put round rules in `src/server/gameStates/` (`GameState` subclasses). Tune
-  phase lengths in `GameSettings`. Do not advance the machine from client code.
 - Add component schemas in `src/shared/components/definitions/` and register
   them in `registry.ts`. Pass a string or number key to `ComponentStore` for keyed data.
   Declare a new keyed group (lanes, rooms) in `keyedEntityGroups` in the same file.
@@ -58,8 +56,8 @@ Typical first edits:
 - Add `REQUEST_*` / `NOTIFY_*` messages in `src/shared/net.ts`, send from
   `clientMessaging.ts`, validate in `serverHandler.ts`, and put component owners
   in `src/server/managers/`.
-- Add player stats in `src/shared/metrics/playerStats.ts` and game events in
-  `src/server/metrics/gameMetrics.ts` / `metricEvents.ts`.
+- Add player stats in `src/shared/metrics/playerStats.ts` and event names in
+  `src/server/metrics/metricEvents.ts`.
 - Set `POSTHOG_API_KEY` in `.env` and the scene storage env UI. Do not add a
   PostHog URL variable.
 

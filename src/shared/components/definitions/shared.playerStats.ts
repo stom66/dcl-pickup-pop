@@ -8,11 +8,6 @@ const PlayerStatsEnumSchema = {
 }
 
 
-export const PlayerStatsPerGame = engine.defineComponent(
-	'PlayerStatsPerGame',
-	PlayerStatsEnumSchema
-)
-
 export const PlayerStatsPerSession = engine.defineComponent(
 	'PlayerStatsPerSession',
 	PlayerStatsEnumSchema

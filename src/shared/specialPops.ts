@@ -44,8 +44,6 @@ export const SpecialPopSettings = {
 	COLLECT_TOLERANCE  : 2.5,
 	/** Size of a special pop's ball, in metres. */
 	SIZE               : 0.7,
-	/** How long it takes to fall from a cloud, ms. Christmas uses `getRainFallDuration`. */
-	FALL_MS            : 1400,
 } as const
 
 

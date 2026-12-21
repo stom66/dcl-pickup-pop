@@ -19,14 +19,13 @@ description: Adds PostHog events, person properties, and player stats in this au
 | `helpers.ts` | Distinct ids / stat prefixes | No |
 | `client.ts` | Scene join/leave, identify | Rarely |
 | `metricEvents.ts` | Event name constants | Yes |
-| `gameMetrics.ts` | Game capture calls | Yes |
 | `shared/metrics/playerStats.ts` | Stat keys | Yes |
 
-Add calls from server game code via `Metrics.trackGameCreated(...)` (or add a function in `gameMetrics.ts` and re-export from `Metrics`).
+Call `Metrics` from server code. Add new capture functions to `client.ts` and event names to `metricEvents.ts`.
 
 ## Player stats
 
-`Metrics.incrementPlayerStat` updates the per-game, per-session, and all-time components at once, for a player who is in the scene. All-time stats are written to storage by `PlayerSessionManager` when a game completes and when the player leaves, not on every increment. `PlayerStatsTracker` does not create or remove the player entity.
+`PlayerStatsTracker.increment` updates the per-session and all-time components at once, for a player who is in the scene. All-time stats are written to storage by `PlayerSessionManager` on a timer and when the player leaves, not on every increment. `PlayerStatsTracker` does not create or remove the player entity.
 
 ## Person properties
 

@@ -117,17 +117,6 @@ export function setRoombaKitRank(
 }
 
 
-// MARK: removeRoombaKit
-/**
- * Removes a kit's root and parts.
- */
-export function removeRoombaKit(kit: RoombaKit): void {
-	for (const part of kit.parts) engine.removeEntity(part)
-	kit.parts.length = 0
-	engine.removeEntity(kit.root)
-}
-
-
 // MARK: addBox
 function addBox(
 	kit     : RoombaKit,

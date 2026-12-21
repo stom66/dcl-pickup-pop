@@ -1,7 +1,7 @@
 import { engine } from "@dcl/sdk/ecs"
 
 import { ComponentStore } from "src/shared/components/componentStore"
-import { PlayerStatsAllTime, PlayerStatsPerGame, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
+import { PlayerStatsAllTime, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
 import { PlayerStatsEnum, PlayerStatsRecord } from "src/shared/metrics/playerStats"
 import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
 import { normalizeUserId } from "src/shared/utils/userId"
@@ -11,7 +11,6 @@ export { PlayerStatsEnum as PlayerStats, PlayerStatsRecord } from "src/shared/me
 
 type StatsSession = {
 	userId    : string
-	game      : PlayerStatsRecord | undefined
 	session   : PlayerStatsRecord
 	stored    : PlayerStatsRecord | undefined
 	earned    : PlayerStatsRecord
@@ -23,7 +22,7 @@ type StatsSession = {
 
 
 /**
- * Per-game, per-session, and all-time stats for players in the scene.
+ * Per-session and all-time stats for players in the scene.
  * The synced components are the live values, published at most once per
  * `PUBLISH_INTERVAL` so a stream of pickups does not resend them every
  * tick. Storage holds all-time stats and is written at checkpoints by
@@ -69,7 +68,6 @@ export namespace PlayerStatsTracker {
 		for (const session of sessions.values()) {
 			if (!session.needsSync) continue
 			session.needsSync = false
-			publishGameStats(session)
 			publishSessionStats(session)
 			publishAllTimeStats(session)
 			onPublished?.(session.userId)
@@ -114,12 +112,6 @@ export namespace PlayerStatsTracker {
 	}
 
 
-	// MARK: publishGameStats
-	function publishGameStats(session: StatsSession): void {
-		ComponentStore.createOrReplace(PlayerStatsPerGame, session.game ? { ...session.game } : createEmptyStats(), session.userId)
-	}
-
-
 	// MARK: publishSessionStats
 	function publishSessionStats(session: StatsSession): void {
 		ComponentStore.createOrReplace(PlayerStatsPerSession, { ...session.session }, session.userId)
@@ -136,7 +128,6 @@ export namespace PlayerStatsTracker {
 	function createSession(userId: string): StatsSession {
 		const session: StatsSession = {
 			userId    : userId,
-			game      : createEmptyStats(),
 			session   : createEmptyStats(),
 			stored    : undefined,
 			earned    : createEmptyStats(),
@@ -183,7 +174,6 @@ export namespace PlayerStatsTracker {
 			sessions.set(key, session)
 		}
 
-		publishGameStats(session)
 		publishSessionStats(session)
 		publishAllTimeStats(session)
 
@@ -240,38 +230,9 @@ export namespace PlayerStatsTracker {
 	}
 
 
-	// MARK: gameStart
-	/**
-	 * Starts per-game tracking for a player if they do not already have current game stats.
-	 */
-	export function gameStart(userId: string): void {
-		const session = sessions.get(normalizeUserId(userId))
-		if (!session) return
-
-		session.game ??= createEmptyStats()
-		publishGameStats(session)
-	}
-
-
-	// MARK: gameEnd
-	/**
-	 * Clears per-game tracking for the provided players.
-	 */
-	export function gameEnd(playerIds: string[]): void {
-		for (const playerId of playerIds) {
-			const session = sessions.get(normalizeUserId(playerId))
-			if (!session) continue
-
-			session.game = undefined
-			publishGameStats(session)
-		}
-	}
-
-
 	// MARK: increment
 	/**
-	 * Increments per-game, per-session, and all-time stats for a player in
-	 * the scene. The change is live at once and saved at the next checkpoint.
+	 * Increments per-session and all-time stats for a player in the scene. The change is live at once and saved at the next checkpoint.
 	 */
 	export function increment(
 		userId: string,
@@ -284,9 +245,6 @@ export namespace PlayerStatsTracker {
 			return
 		}
 
-		if (session.game) {
-			session.game[stat] += amount
-		}
 		session.session[stat] += amount
 		session.earned[stat]  += amount
 		session.hasUnsaved     = true
@@ -332,19 +290,9 @@ export namespace PlayerStatsTracker {
 	}
 
 
-	// MARK: getGameStats
-	/**
-	 * Returns the player's current game stats, or an empty record if none exist.
-	 */
-	export function getGameStats(userId: string): PlayerStatsRecord {
-		const session = sessions.get(normalizeUserId(userId))
-		return session?.game ? { ...session.game } : createEmptyStats()
-	}
-
-
 	// MARK: debugReset
 	/**
-	 * Debug: zeroes this player's all-time, session and game stats and
+	 * Debug: zeroes this player's all-time and session stats and
 	 * saves that. No-op until their stored stats have been read, so a wipe
 	 * cannot replace a save that failed to load.
 	 */
@@ -359,11 +307,9 @@ export namespace PlayerStatsTracker {
 		session.stored     = { ...empty }
 		session.earned     = createEmptyStats()
 		session.session    = createEmptyStats()
-		session.game       = session.game ? createEmptyStats() : undefined
 		session.hasUnsaved = true
 		session.needsSync  = true
 		await persist(userId)
-		publishGameStats(session)
 		publishSessionStats(session)
 		publishAllTimeStats(session)
 		console.log('PlayerStatsTracker: debugReset:', userId)

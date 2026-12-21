@@ -1,9 +1,7 @@
 import { Schemas } from '@dcl/sdk/ecs'
 import { registerMessages } from '@dcl/sdk/network'
-import { encodeEvent } from '@dcl/sdk/network/events/protocol'
 import type { EventTypes } from '@dcl/sdk/network/events/registry'
 
-import { GameStatus } from 'src/shared/enums'
 import { ParticleLevel } from 'src/shared/playerPreferences'
 import { UpgradeId } from 'src/shared/upgrades'
 
@@ -19,8 +17,6 @@ export enum MessageType {
 	REQUEST_BUBBLES_SETTINGS = 'requestBubblesSettings',
 	REQUEST_BUBBLES_SNAPSHOT = 'requestBubblesSnapshot',
 
-	REQUEST_GAME_STATE_NEXT = 'requestGameStateNext',
-	REQUEST_GAME_STATE_SET  = 'requestGameStateSet',
 
 	REQUEST_PLAYER_PREFERENCES_UPDATE = 'requestPlayerPreferencesUpdate',
 	REQUEST_PLAYER_UPGRADE_CHOOSE     = 'requestPlayerUpgradeChoose',
@@ -187,12 +183,6 @@ const Messages = {
 
 	[MessageType.REQUEST_BUBBLES_SNAPSHOT]: Schemas.Map({}),
 
-	[MessageType.REQUEST_GAME_STATE_NEXT]: Schemas.Map({}),
-
-	[MessageType.REQUEST_GAME_STATE_SET]: Schemas.Map({
-		status: Schemas.EnumString<GameStatus>(GameStatus, GameStatus.LOBBY),
-	}),
-
 	[MessageType.REQUEST_PLAYER_PREFERENCES_UPDATE]: Schemas.Map({
 		tooltipsEnabled       : Schemas.Boolean,
 		sfxEnabled            : Schemas.Boolean,
@@ -311,20 +301,4 @@ export const net = registerMessages(Messages)
  */
 export function stampSentAt<T extends object>(payload: T): T & { sentAt: number } {
 	return { ...payload, sentAt: Date.now() }
-}
-
-
-// MARK: getMessagePayloadSizeBytes
-/**
- * Returns the number of bytes a message takes on the wire, to check a
- * large payload against the comms limit while developing. Nothing calls
- * this by default, and it encodes the message a second time, so do not
- * leave it in a hot path.
- */
-export function getMessagePayloadSizeBytes<K extends MessageType>(
-	type   : K,
-	payload: MessagePayloads[K]
-): number {
-	// One extra byte is the comms message type that wraps every event.
-	return encodeEvent(type, payload, Messages).byteLength + 1
 }

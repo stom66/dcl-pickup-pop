@@ -284,18 +284,6 @@ export function getReachedMilestones(stats: PlayerStatsRecord): string[] {
 }
 
 
-// MARK: getMilestoneProgress
-/**
- * How far `stats` is toward a milestone, 0 to 1.
- */
-export function getMilestoneProgress(
-	milestone: MilestoneDef,
-	stats    : PlayerStatsRecord
-): number {
-	return Math.max(0, Math.min(1, (stats[milestone.stat] ?? 0) / milestone.target))
-}
-
-
 // MARK: formatMilestoneProgress
 /**
  * "1,234 / 2,500", or "20 / 60 min" style text for time-based ones.

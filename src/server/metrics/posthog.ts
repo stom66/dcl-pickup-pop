@@ -37,18 +37,6 @@ export namespace Posthog {
 	}
 
 
-	// MARK: ensureReady
-	/**
-	 * Resolves true when a usable API key is loaded.
-	 */
-	export async function ensureReady(): Promise<boolean> {
-		if (readyPromise) {
-			await readyPromise
-		}
-		return Boolean(apiKey)
-	}
-
-
 	// MARK: send
 	function send(
 		event     : string,

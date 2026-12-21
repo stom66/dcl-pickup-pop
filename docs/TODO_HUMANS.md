@@ -15,7 +15,7 @@ Work a person does. During feature development, add items here when a human has 
 - [ ] Listen in-world to the new sounds (`assets/audio/pop_0-5.ogg`, `chime.ogg`, `deposit_0-2.ogg`, the Roomba kick barks `roomba_emote_01.ogg`, `roomba_emote_01b.ogg`, `roomba_emote_02.ogg`, `roomba_emote_04.ogg`, `roomba_emote_09.ogg`, `roomba_emote_10.ogg`, and the Zoop `zoop_launch.ogg` / `zoop_impact.ogg` from Kenney Digital Audio `phaseJump2` and `highDown`, CC0, converted from `assets/audio/src/`) and confirm their licences allow use in a deployed scene.
 - [ ] Stress test the bubble rain: raise the spawn rate and cap from the Debug menu and note the live bubble count at which FPS drops, on desktop and on mobile.
 - [ ] Playtest pickups with two players: rings show around both, other players' pickups fly to them, and the progress meter levels up at 100, 250, 475 total.
-- [ ] Decide whether the bubble count should persist or whether scores reset, and whether the Lobby/Running match cycle is needed for this game (the rain currently ignores it).
+- [ ] Decide whether the bubble count should persist or whether scores reset.
 - [ ] Playtest Auto pulse (bought in the shop, fires by itself): wave and pull-in read clearly, the hotbar ring fills over the 8 s cooldown, and the run speed increase per Speed rank feels right.
 - [ ] Playtest level-up upgrades: are the three choices and their per-rank amounts (`UpgradeSettings`) fun? (Ranks are now saved between sessions.)
 - [ ] Check the hop-and-zip pickup flight feels "excited" enough; tune `ZOOM_HOP_HEIGHT`, `ZOOM_WOBBLE`, `ZOOM_DURATION_MS` in `src/shared/bubbles.ts`.

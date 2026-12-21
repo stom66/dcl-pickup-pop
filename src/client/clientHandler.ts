@@ -1,5 +1,5 @@
 import { MessageType, net } from "src/shared/net"
-import type { NotifyMilestoneUnlockedPayload, NotifySpecialPopCollectedPayload, NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesPipeDrainPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
+import type { NotifyMilestoneUnlockedPayload, NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesPipeDrainPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
 import { clockSync } from "src/shared/utils/clockSync"
 
 import { BubbleField } from "src/client/bubbles/bubbleField"

@@ -124,13 +124,6 @@ export namespace RoombaCounter {
 	}
 
 
-	// MARK: isVisible
-	/** True while the counter is shown for the local player. */
-	export function isVisible(): boolean {
-		return visible
-	}
-
-
 	// MARK: setDisplayVisible
 	/**
 	 * Shows or hides one colour's podium, Roomba and label. A hidden

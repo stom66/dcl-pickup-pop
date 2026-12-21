@@ -1,9 +1,8 @@
-import { GameStatus } from 'src/shared/enums'
 import { AbilityId } from 'src/shared/gadgets'
 import { MessageType, net } from 'src/shared/net'
 import { PlayerPreferencesState } from 'src/shared/playerPreferences'
 import { UpgradeId } from 'src/shared/upgrades'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateNextPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
 
 
 export namespace ClientMessaging {
@@ -313,32 +312,6 @@ export namespace ClientMessaging {
 	export function requestBubblesSnapshot(): void {
 		console.log('ClientMessaging: requestBubblesSnapshot')
 		net.send(MessageType.REQUEST_BUBBLES_SNAPSHOT, {})
-	}
-
-
-	// MARK: requestGameStateNext
-	/**
-	 * Asks the server to advance the match lifecycle to the next phase.
-	 */
-	export function requestGameStateNext(): void {
-		console.log('ClientMessaging: requestGameStateNext')
-
-		const payload: RequestGameStateNextPayload = {}
-		net.send(MessageType.REQUEST_GAME_STATE_NEXT, payload)
-	}
-
-
-	// MARK: requestGameStateSet
-	/**
-	 * Asks the server to jump the match lifecycle to `status`.
-	 */
-	export function requestGameStateSet(status: GameStatus): void {
-		console.log('ClientMessaging: requestGameStateSet: status', status)
-
-		const payload: RequestGameStateSetPayload = {
-			status,
-		}
-		net.send(MessageType.REQUEST_GAME_STATE_SET, payload)
 	}
 
 

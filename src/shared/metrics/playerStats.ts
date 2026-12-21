@@ -1,18 +1,13 @@
 export type PlayerStatsRecord = Record<PlayerStatsEnum, number>
 
 /**
- * PROJECT FILE — player stats. Each one is a number kept per game, per
+ * PROJECT FILE — player stats. Each one is a number kept per
  * session and all time (`PlayerStatsTracker`). All-time values are the
  * stored record plus what this session added, so every stat is a running
  * total. "Highest" stats only ever go up (`PlayerStatsTracker.raiseTo`).
  * Per-colour stats follow `POP_COLORS` order; see `POPS_BY_COLOR_STATS`.
  */
 export enum PlayerStatsEnum {
-	GAMES_CREATED    = "gamesCreated",
-	GAMES_PLAYED     = "gamesPlayed",
-	GAMES_WON        = "gamesWon",
-	GAMES_LEFT_EARLY = "gamesLeftEarly",
-
 	/** Visits to the scene. */
 	PLAY_SESSIONS    = "playSessions",
 	/** Seconds spent in the scene. */

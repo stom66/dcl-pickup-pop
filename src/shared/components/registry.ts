@@ -1,22 +1,19 @@
 import { Entity, MapComponentDefinition } from "@dcl/sdk/ecs"
 
 import { BubbleSettings } from "src/shared/bubbles"
-import { ClientData } from "src/shared/components/definitions/client.data"
-import { ServerData } from "src/shared/components/definitions/server.data"
 import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { SharedGameData, SharedScoreBoard } from "src/shared/components/definitions/shared.gameData"
-import { LeaderboardAllTime, LeaderboardAscensions, LeaderboardPops, LeaderboardWeekly } from "src/shared/components/definitions/shared.leaderboard"
+import { LeaderboardAscensions, LeaderboardPops } from "src/shared/components/definitions/shared.leaderboard"
 import { PlayerBoosts, PlayerRewards } from "src/shared/components/definitions/shared.playerRewards"
 import { PlayerActivity } from "src/shared/components/definitions/shared.playerActivity"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { PlayerIdentity } from "src/shared/components/definitions/shared.playerIdentity"
 import { PlayerMilestones } from "src/shared/components/definitions/shared.playerMilestones"
 import { PlayerPreferences } from "src/shared/components/definitions/shared.playerPreferences"
-import { PlayerStatsAllTime, PlayerStatsPerGame, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
+import { PlayerStatsAllTime, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
 import { SharedSpecialPops } from "src/shared/components/definitions/shared.specialPops"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
-import { GameStatus } from "src/shared/enums"
 import { PlayerStatsEnum, PlayerStatsRecord } from "src/shared/metrics/playerStats"
 import { createDefaultPlayerActivity } from "src/shared/playerActivity"
 import { createDefaultPlayerPreferences } from "src/shared/playerPreferences"
@@ -137,30 +134,11 @@ export const registry: ComponentRegistration[] = [
 		mode       : 'synced',
 		entityGroup: MAIN_GROUP_ID,
 		defaults   : () => ({
-			players    : [],
-			startTime  : 0,
-			phaseEndsAt: 0,
-			status     : GameStatus.LOBBY,
+			players: [],
 		}),
 	},
 	{
 		component  : SharedScoreBoard,
-		mode       : 'synced',
-		entityGroup: MAIN_GROUP_ID,
-		defaults   : () => ({
-			scores: [],
-		}),
-	},
-	{
-		component  : LeaderboardAllTime,
-		mode       : 'synced',
-		entityGroup: MAIN_GROUP_ID,
-		defaults   : () => ({
-			scores: [],
-		}),
-	},
-	{
-		component  : LeaderboardWeekly,
 		mode       : 'synced',
 		entityGroup: MAIN_GROUP_ID,
 		defaults   : () => ({
@@ -223,22 +201,6 @@ export const registry: ComponentRegistration[] = [
 			extraUntil   : [],
 			burstUntil   : 0,
 			stormUntil   : 0,
-		}),
-	},
-	{
-		component  : ClientData,
-		mode       : 'client',
-		entityGroup: MAIN_GROUP_ID,
-		defaults   : () => ({
-			lastInteractionAt: 0,
-		}),
-	},
-	{
-		component  : ServerData,
-		mode       : 'server',
-		entityGroup: MAIN_GROUP_ID,
-		defaults   : () => ({
-			internalCounter: 0,
 		}),
 	},
 	{
@@ -311,12 +273,6 @@ export const registry: ComponentRegistration[] = [
 			xpUntil  : 0,
 			popsUntil: 0,
 		}),
-	},
-	{
-		component  : PlayerStatsPerGame,
-		mode       : 'synced',
-		entityGroup: PLAYERS_GROUP_ID,
-		defaults   : () => emptyPlayerStats(),
 	},
 	{
 		component  : PlayerStatsPerSession,

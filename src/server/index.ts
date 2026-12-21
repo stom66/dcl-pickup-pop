@@ -11,7 +11,6 @@ import { timers } from "src/shared/utils/timers"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 import { userProfileCache } from "src/shared/utils/userProfileCache"
 
-import { GameStateManager } from "src/server/gameStates/gameStateManager"
 import { BubbleManager } from "src/server/managers/bubbleManager"
 import { LeaderboardManager } from "src/server/managers/leaderboardManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
@@ -99,7 +98,6 @@ export async function initServer(): Promise<void> {
 	await Metrics.init()
 
 	ComponentManager.init()
-	GameStateManager.init()
 	LeaderboardManager.init()
 	PlayerStatsTracker.init()
 	PlayerSessionManager.init()
