@@ -27,6 +27,8 @@ type Roomba = {
 	targetZ    : number
 	retargetAt : number
 	kickReadyAt: number
+	/** Accepted kicks so far, synced so clients know a jump is a punt. */
+	kicks      : number
 }
 
 
@@ -65,7 +67,7 @@ export namespace RoombaManager {
 	// MARK: buy
 	/**
 	 * Buys a Roomba of `color` for a player standing at that colour's shop computer:
-	 * takes its price (`getRoombaCost`, doubling with each one owned, of any
+	 * takes its price (`getRoombaCost`, climbing with each one owned of that
 	 * colour) from their backpack and spawns it in front of that colour's tank. Rejected
 	 * for a bad or locked colour, when they are too far away, already own the
 	 * maximum, or carry too few pops.
@@ -99,7 +101,7 @@ export namespace RoombaManager {
 			return
 		}
 
-		const cost = getRoombaCost(owned, color)
+		const cost = getRoombaCost(ownedByColor(userId)[color], color)
 		if (!BubbleManager.spendCarried(userId, cost)) {
 			console.log('RoombaManager: buy: rejected, not enough pops', userId, cost)
 			return
@@ -231,7 +233,7 @@ export namespace RoombaManager {
 		const tank = getTankPosition(color)
 		const x    = tank.x + (Math.random() - 0.5) * 2
 		const z    = tank.z - TankSettings.BASE_RADIUS * getTankScale(color) - 1.5
-		roombas.push({ id: nextId++, owner: userId, color, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0, kickReadyAt: 0 })
+		roombas.push({ id: nextId++, owner: userId, color, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0, kickReadyAt: 0, kicks: 0 })
 		dirty = true
 	}
 
@@ -291,6 +293,7 @@ export namespace RoombaManager {
 		roomba.targetZ     = landing.z
 		roomba.retargetAt  = now
 		roomba.kickReadyAt = now + RS.KICK_COOLDOWN_MS
+		roomba.kicks      += 1
 		dirty = true
 		publish()
 		console.log('RoombaManager: kick:', userId, 'roomba', id, 'to', landing.x, landing.z)
@@ -326,7 +329,7 @@ export namespace RoombaManager {
 
 		simElapsed += dtMs
 		if (simElapsed >= RS.SIM_INTERVAL_MS) {
-			const step = simElapsed / 1000
+			const step = Math.min(simElapsed, RS.SIM_MAX_STEP_MS) / 1000
 			simElapsed = 0
 			for (const roomba of roombas) simulate(roomba, step)
 		}
@@ -411,6 +414,7 @@ export namespace RoombaManager {
 				x      : Math.round(roomba.x * 100) / 100,
 				z      : Math.round(roomba.z * 100) / 100,
 				heading: Math.round(roomba.heading * 100) / 100,
+				kicks  : roomba.kicks,
 			})),
 		})
 	}

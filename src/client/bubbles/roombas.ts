@@ -54,6 +54,8 @@ type RoombaView = {
 	bangUntil     : number
 	/** Height above the floor during a kick. Zero when it is not jumping. */
 	hop           : number
+	/** Last synced kick count. A change means the server accepted a kick. */
+	kicks         : number
 	followFromX   : number
 	followFromZ   : number
 	followFromH   : number
@@ -69,8 +71,6 @@ type PendingKick = {
 	x      : number
 	z      : number
 	heading: number
-	fromX  : number
-	fromZ  : number
 	/** Drop the prediction after this, if the server never confirms it. */
 	until  : number
 	/** Ignore another click until this, matching the server cooldown. */
@@ -115,6 +115,7 @@ type RoombaState = {
 	x      : number
 	z      : number
 	heading: number
+	kicks  : number
 }
 
 
@@ -136,18 +137,12 @@ const LIGHT_BAND_AT   = Vector3.create(0, -BODY_HEIGHT / 2 + 0.05, 0)
 const LIGHT_GLOW      = 3
 /** Centre of the click sphere, above the floor so a standing look hits it. */
 const HIT_LIFT        = 0.9
-/** A synced jump at least this long is a kick, played from where the Roomba is. */
-const KICK_SNAP       = 2.5
 /** How long a full-length kick takes to travel, in milliseconds. */
 const KICK_FLIGHT_MS  = 900
 /** How long the exclamation mark stays up, in milliseconds. */
 const BANG_MS         = 700
 /** Size of the exclamation mark. 1 is the size it was drawn at. */
 const BANG_SCALE      = 1
-/** Server position counts as the predicted landing inside this distance. */
-const KICK_CONFIRM    = 2
-/** And it must have moved at least this far from where the kick started. */
-const KICK_MOVED      = 1.5
 /** How long a local landing waits for the server before giving up. */
 const KICK_PREDICT_MS = 1500
 /** Trail clouds start once the Roomba is this far above its usual height. */
@@ -278,7 +273,7 @@ export namespace Roombas {
 	 * Price of the local player's next Roomba of this colour.
 	 */
 	export function getNextCost(color: number): number {
-		return getRoombaCost(getOwnedCount(), color)
+		return getRoombaCost(getOwnedOfColor(color), color)
 	}
 
 
@@ -310,14 +305,16 @@ export namespace Roombas {
 			seen.add(roomba.id)
 			let view = views.get(roomba.id)
 			if (!view) {
-				view = createRoomba(roomba.owner, roomba.color, roomba.x, roomba.z, roomba.heading)
+				view = createRoomba(roomba.owner, roomba.color, roomba.x, roomba.z, roomba.heading, roomba.kicks)
 				views.set(roomba.id, view)
 			}
+			const kicked = roomba.kicks !== view.kicks
+			view.kicks   = roomba.kicks
 			view.targetX = roomba.x
 			view.targetZ = roomba.z
 			view.targetH = roomba.heading
-			const pending = holdPendingKick(roomba.id, roomba.x, roomba.z, view, now)
-			followKick(view, roomba.id, roomba.x, roomba.z, roomba.heading, pending)
+			const pending = holdPendingKick(roomba.id, kicked, view, now)
+			followKick(view, roomba.id, roomba.x, roomba.z, roomba.heading, pending, kicked)
 			syncKickTarget(view, roomba.id)
 			if (stepKick(view, roomba.id, now)) placeRoomba(view)
 			else followRoomba(view, now)
@@ -482,22 +479,19 @@ export namespace Roombas {
 
 	// MARK: holdPendingKick
 	/**
-	 * Keeps a local kick on its landing until the server position arrives
-	 * there (`confirmed`), or the wait runs out (`rejected`).
+	 * Keeps a local kick on its landing until the server's kick count goes up
+	 * (`confirmed`), or the wait runs out (`rejected`).
 	 */
 	function holdPendingKick(
-		id  : number,
-		x   : number,
-		z   : number,
-		view: RoombaView,
-		now : number
+		id    : number,
+		kicked: boolean,
+		view  : RoombaView,
+		now   : number
 	): 'none' | 'held' | 'confirmed' | 'rejected' {
 		const pending = pendingKicks.get(id)
 		if (!pending) return 'none'
 
-		const arrived = Math.hypot(x - pending.x, z - pending.z)
-		const moved   = Math.hypot(x - pending.fromX, z - pending.fromZ)
-		if (arrived <= KICK_CONFIRM && moved >= KICK_MOVED) {
+		if (kicked) {
 			pendingKicks.delete(id)
 			return 'confirmed'
 		}
@@ -515,8 +509,10 @@ export namespace Roombas {
 
 	// MARK: followKick
 	/**
-	 * Starts a punt from where the Roomba is, or keeps one already playing.
-	 * A rejected local kick slides back without the dust, the mark or the bark.
+	 * Starts a punt from where the Roomba is when the server's kick count went
+	 * up, or keeps one already playing. Any other jump, however long (a lag
+	 * spike, say), is left to the normal follow tween. A rejected local kick
+	 * slides back without the dust, the mark or the bark.
 	 */
 	function followKick(
 		view   : RoombaView,
@@ -524,7 +520,8 @@ export namespace Roombas {
 		x      : number,
 		z      : number,
 		heading: number,
-		pending: 'none' | 'held' | 'confirmed' | 'rejected'
+		pending: 'none' | 'held' | 'confirmed' | 'rejected',
+		kicked : boolean
 	): void {
 		const flight = flights.get(id)
 		if (pending === 'confirmed' && flight) {
@@ -539,8 +536,7 @@ export namespace Roombas {
 		}
 		if (flight) return
 
-		const jump = Math.hypot(view.targetX - view.x, view.targetZ - view.z)
-		if (jump >= KICK_SNAP) aimFlight(view, id, view.targetX, view.targetZ, view.targetH, true)
+		if (kicked && pending === 'none') aimFlight(view, id, x, z, heading, true)
 	}
 
 
@@ -722,8 +718,6 @@ export namespace Roombas {
 			x      : landing.x,
 			z      : landing.z,
 			heading: landing.heading,
-			fromX  : view.x,
-			fromZ  : view.z,
 			until  : now + KICK_PREDICT_MS,
 			readyAt: now + RS.KICK_COOLDOWN_MS,
 		})
@@ -778,7 +772,8 @@ export namespace Roombas {
 		color  : number,
 		x      : number,
 		z      : number,
-		heading: number
+		heading: number,
+		kicks  : number
 	): RoombaView {
 		const accent = popColor(color)
 
@@ -850,7 +845,7 @@ export namespace Roombas {
 		return {
 			root, body, lid, portrait, intake, hit, kit, lights: [],
 			x, z, heading, targetX: x, targetZ: z, targetH: heading,
-			owner, color, kickable: false, bang, bangUntil: 0, hop: 0,
+			owner, color, kickable: false, bang, bangUntil: 0, hop: 0, kicks,
 			followFromX: x, followFromZ: z, followFromH: heading,
 			followToX: x, followToZ: z, followToH: heading,
 			followStarted: 0, followDuration: 0,
@@ -961,7 +956,7 @@ export namespace Roombas {
 
 		shops.forEach((shop, color) => {
 			const colorOwned = getOwnedOfColor(color)
-			const cost       = getRoombaCost(owned, color)
+			const cost       = getRoombaCost(colorOwned, color)
 			updateSell(shop, color, getRoombaRefund(colorOwned, color))
 
 			const name       = POP_COLORS[color].name.toUpperCase()

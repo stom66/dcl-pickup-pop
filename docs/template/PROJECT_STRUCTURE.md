@@ -309,8 +309,8 @@ The game for this scene. Rules and tuning live in
   Roombas have a colour and collect only pops of it. Clicking a colour's computer on
   the shop's east wall (`getRoombaSpot`), whose screen glows in that colour, sends
   `REQUEST_ROOMBAS_BUY` with that colour, once it is unlocked; the Roomba starts in
-  front of that colour's tank. `getRoombaCost` applies the colour tier and total
-  ownership, while `getRoombaRefund` counts only the colour sold.
+  front of that colour's tank. `getRoombaCost` applies the colour tier and how many
+  of that colour are owned (`COST_LADDER`), and `getRoombaRefund` counts only the colour sold.
   [`roombaManager.ts`](../../src/server/managers/roombaManager.ts) takes the cost from the
   backpack (`BubbleManager.spendCarried`), simulates each Roomba, writes positions to
   `SharedRoombas`, and has `BubbleManager.collectForRoomba` put its pickups in the

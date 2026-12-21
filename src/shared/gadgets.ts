@@ -64,7 +64,12 @@ export const MortarSettings = {
 export const RoombaSettings = {
 	/** Red base price and multiplier per colour tier. */
 	BASE_COST        : 100,
-	TIER_MULTIPLIER  : 2.5,
+	TIER_MULTIPLIER  : 2,
+	/**
+	 * Price step for each further Roomba of the same colour: the 2nd costs
+	 * 2x the 1st, the 3rd 1.8x the 2nd, and so on. The last step repeats.
+	 */
+	COST_LADDER      : [2, 1.8, 1.6, 1.4, 1.2],
 	MAX_PER_PLAYER   : 6,
 	/** Metres per second. */
 	SPEED            : 1.6,
@@ -72,6 +77,8 @@ export const RoombaSettings = {
 	SEEK_RADIUS      : 12,
 	RETARGET_MS      : 4000,
 	SIM_INTERVAL_MS  : 100,
+	/** Longest time one sim step may cover, so a server hitch slows Roombas instead of teleporting them. */
+	SIM_MAX_STEP_MS  : 250,
 	SYNC_INTERVAL_MS : 200,
 	/** Keeps Roombas off the hall walls. */
 	EDGE_MARGIN      : 2,
@@ -102,14 +109,19 @@ export const RoombaSettings = {
 
 // MARK: getRoombaCost
 /**
- * Round the colour's base to whole pops before doubling for each Roomba owned.
+ * Price of the next Roomba of `color` when `colorOwned` of that colour are
+ * owned: the colour's base, times each `COST_LADDER` step climbed so far.
+ * Roombas of other colours do not change it.
  */
 export function getRoombaCost(
-	owned: number,
-	color: number
+	colorOwned: number,
+	color     : number
 ): number {
-	const base = Math.round(RoombaSettings.BASE_COST * Math.pow(RoombaSettings.TIER_MULTIPLIER, color))
-	return base * Math.pow(2, Math.max(0, Math.floor(owned)))
+	const ladder = RoombaSettings.COST_LADDER
+	const owned  = Math.max(0, Math.floor(colorOwned) || 0)
+	let price    = RoombaSettings.BASE_COST * Math.pow(RoombaSettings.TIER_MULTIPLIER, color)
+	for (let i = 0; i < owned; i++) price *= ladder[Math.min(i, ladder.length - 1)]
+	return Math.round(price)
 }
 
 
