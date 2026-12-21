@@ -18,6 +18,7 @@ import { clockSync } from 'src/shared/utils/clockSync'
 import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
 
 import { PopAudio } from 'src/client/bubbles/popAudio'
+import { SystemProfiler } from 'src/client/bubbles/systemProfiler'
 import { ClientMessaging } from 'src/client/clientMessaging'
 
 
@@ -29,6 +30,22 @@ type BubbleView = {
 	entity     : Entity | null
 	landed     : boolean
 	fallStartAt: number
+	/** The fall group carrying this pop's entity while it falls, or null. */
+	group      : FallGroup | null
+}
+
+/**
+ * One tweened parent for every pop due in the same `FALL_SLOT_MS` slot. The
+ * Explorer echoes each playing Tween's Transform back to the scene every
+ * renderer frame, so one Tween per pop (hundreds at a time) flooded the
+ * scene tick. Children sit at their ground position; the parent falls from
+ * `FALL_TOP - BUBBLE_Y` above to zero.
+ */
+type FallGroup = {
+	entity : Entity
+	slot   : number
+	startAt: number
+	members: number
 }
 
 type QueuedFall = {
@@ -59,12 +76,6 @@ type Pending = {
 }
 
 
-export type PopRenderSettings = {
-	/** Landed pops further than this (metres) have no entity. 0 draws all. */
-	drawDistance: number
-}
-
-
 // MARK: Vars
 const GRID_CELL          = 2
 const GRID_COLS          = Math.ceil((BS.ARENA_OFFSET + BS.ARENA_SIZE_X) / GRID_CELL)
@@ -75,8 +86,12 @@ const FALL_TOP           = (CHRISTMAS_REINDEER ? ReindeerSettings.HEIGHT + Reind
 const BUBBLE_SCALE       = Vector3.create(BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER)
 const ZOOM_FALLBACK_RISE = 3.0
 const PENDING_CHECK_MS   = 500
-const CULL_INTERVAL_MS   = 200
 const ROOMBA_ZOOM_MS     = 350
+// Pops due within one slot share a fall Tween; 50 ms apart is too little to read as bands
+const FALL_SLOT_MS       = 50
+const FALL_DROP          = Vector3.create(0, FALL_TOP - BUBBLE_Y, 0)
+// Cache key for the local player's predicted stats; user ids never look like this
+const LOCAL_STATS_KEY    = '#local'
 
 // Entity pool. Each colour is pre-built to POOL_WARM_PER_COLOR over the first
 // frames, then grows on demand until the total reaches POOL_LIMIT. Entities
@@ -88,17 +103,13 @@ const POOL_WARM_PER_COLOR = 500
 const POOL_BATCH          = 500
 const POP_GLTF_PREFIX    = 'assets/gltf/pops/pop_'
 
-export const DRAW_DISTANCE_PRESETS: number[] = [0, 40, 28, 16]
-
 
 /**
  * Client view of the bubble rain. Each drawn pop is one pooled entity: a
  * Transform plus the low-poly glTF for its colour (`scripts/gen-pop-mesh.js`
- * bakes the `RAIN_COLORS` values into those files). Falling uses a Tween,
- * removed on landing so the renderer
- * stops evaluating it. Landed pops beyond the draw distance hold no entity
- * at all (debug option; the default draws every pop); the grid still tracks
- * them for pickups. The entity pool is pre-warmed over the
+ * bakes the `RAIN_COLORS` values into those files). Falling pops ride
+ * a shared, tweened parent per 50 ms slot (`FallGroup`) and leave it on landing. The grid
+ * tracks landed pops for pickups. The entity pool is pre-warmed over the
  * first frames after init and grows on demand up to `POOL_LIMIT`; pooled
  * entities are hidden with VisibilityComponent (scaling 25k entities to zero
  * still cost the renderer). Pops beyond the limit are not drawn.
@@ -113,12 +124,15 @@ export namespace BubbleField {
 	const grid         : number[][] = []
 	const pools        : Entity[][] = RAIN_COLORS.map(() => [])
 	const entityColor  = new Map<Entity, number>()
-	const cellShown    : boolean[] = []
 	const fallQueue    : QueuedFall[] = []
 	const landQueue    : { view: BubbleView, landAt: number }[] = []
 	const zoomers      : Zoomer[] = []
 	const pending      = new Map<number, Pending>()
+	const fallGroups   = new Map<number, FallGroup>()
+	const groupPool    : Entity[] = []
+	const fallParents  = new Set<Entity>()
 	const scores       = new Map<string, number>()
+	const statsCache   = new Map<string, { source: unknown, level: number, stats: PlayerStats }>()
 
 	let epoch          = 0
 	let entityCount    = 0
@@ -129,11 +143,8 @@ export namespace BubbleField {
 	let lastPendingAt  = 0
 	let didInit        = false
 	let shownColors    = 0
-	let lastCullAt     = 0
-	let lastCullCell   = -1
 	let poolBuilt      = 0
 	let poolWarned     = false
-	let render         : PopRenderSettings = { drawDistance: 0 }
 
 
 	// MARK: init
@@ -147,7 +158,6 @@ export namespace BubbleField {
 
 		for (let i = 0; i < GRID_COLS * GRID_ROWS; i++) {
 			grid.push([])
-			cellShown.push(true)
 		}
 
 		ComponentStore.onChange(SharedBubbleField, (field) => {
@@ -164,6 +174,9 @@ export namespace BubbleField {
 				scores.set(normalizeUserId(entry.userId), entry.score)
 			}
 		})
+
+		// Pop Tweens never need the SDK's completion tracking (debug A/B switch)
+		SystemProfiler.setSkipFilter((entity) => entityColor.has(entity) || fallParents.has(entity))
 
 		engine.addSystem(update, undefined, 'BubbleField.update')
 	}
@@ -432,7 +445,7 @@ export namespace BubbleField {
 	 * A player's stats from their confirmed score, upgrades and reach bonus.
 	 */
 	export function getStatsFor(userId: string): PlayerStats {
-		return getPlayerStats(getLevelInfo(getScore(userId)).level, getRanks(userId), getReachBonus(userId), getPerks(userId))
+		return getCachedStats(normalizeUserId(userId), userId, getScore(userId))
 	}
 
 
@@ -442,8 +455,30 @@ export namespace BubbleField {
 	 * changes the moment a level is reached.
 	 */
 	export function getLocalStats(): PlayerStats {
-		const userId = getPlayer()?.userId
-		return getPlayerStats(getLevelInfo(getLocalTotal()).level, getRanks(userId), getReachBonus(userId), getPerks(userId))
+		return getCachedStats(LOCAL_STATS_KEY, getPlayer()?.userId, getLocalTotal())
+	}
+
+
+	// MARK: getCachedStats
+	/**
+	 * Stats are read by several systems every frame, for every player.
+	 * They only change with the level or the player's synced stats, and a
+	 * synced update replaces the stats object, so both make a cache key.
+	 * Callers must treat the result as read-only.
+	 */
+	function getCachedStats(
+		key   : string,
+		userId: string | undefined,
+		total : number
+	): PlayerStats {
+		const source = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
+		const level  = getLevelInfo(total).level
+		const hit    = statsCache.get(key)
+		if (hit !== undefined && hit.source === source && hit.level === level) return hit.stats
+
+		const stats = getPlayerStats(level, readRanks(source), source?.reachBonus ?? 0, source?.perks ?? 0)
+		statsCache.set(key, { source, level, stats })
+		return stats
 	}
 
 
@@ -497,6 +532,7 @@ export namespace BubbleField {
 				entity     : null,
 				landed     : false,
 				fallStartAt: 0,
+				group      : null,
 			}
 			views.set(view.id, view)
 			fallQueue.push({ view, dueAt: now + getSpawnStaggerMs(i, count) })
@@ -568,7 +604,6 @@ export namespace BubbleField {
 
 		startDueFalls(now)
 		landDueBubbles(now)
-		updateCulling(now)
 		detectLocalPickups(now)
 		updateZoomers(now)
 
@@ -644,34 +679,111 @@ export namespace BubbleField {
 
 
 	// MARK: startDueFalls
+	/**
+	 * Starts each pop's fall from when it was due, not from this tick, as a
+	 * child of its slot's fall group. A pop that came due during a slow tick
+	 * joins part-way down, so a long tick does not release its pops together
+	 * as one horizontal band. Landing still follows the pop's own due time,
+	 * which is when the server counts it as landed.
+	 */
 	function startDueFalls(now: number): void {
+		const fallMs = getRainFallDuration()
 		while (fallHead < fallQueue.length && fallQueue[fallHead].dueAt <= now) {
-			const { view } = fallQueue[fallHead]
+			const { view, dueAt } = fallQueue[fallHead]
 			fallHead += 1
 			if (views.get(view.id) !== view) continue
 
 			const entity     = acquireEntity(view.color)
+			const group      = entity !== null ? joinFallGroup(dueAt, now, fallMs) : null
 			view.entity      = entity
-			view.fallStartAt = now
-			landQueue.push({ view, landAt: now + getRainFallDuration() })
+			view.group       = group
+			view.fallStartAt = group?.startAt ?? dueAt
+			landQueue.push({ view, landAt: dueAt + fallMs })
 			if (entity === null) continue
 
-			const start = Vector3.create(view.x, FALL_TOP, view.z)
-			const end   = Vector3.create(view.x, BUBBLE_Y, view.z)
 			const transform = Transform.getMutable(entity)
-			transform.position = start
-			transform.scale    = BUBBLE_SCALE
+			transform.scale = BUBBLE_SCALE
+			if (group !== null) {
+				transform.parent   = group.entity
+				transform.position = Vector3.create(view.x, BUBBLE_Y, view.z)
+			} else {
+				// Already down: landDueBubbles settles it this tick
+				transform.position = Vector3.create(view.x, BUBBLE_Y, view.z)
+			}
 			setShown(entity, true)
-
-			Tween.createOrReplace(entity, {
-				mode          : Tween.Mode.Move({ start, end }),
-				duration      : getRainFallDuration(),
-				easingFunction: EasingFunction.EF_EASEINQUAD,
-				currentTime   : 0,
-				playing       : true,
-			})
 		}
 		compactQueue(fallQueue, fallHead, (next) => { fallHead = next })
+	}
+
+
+	// MARK: joinFallGroup
+	/**
+	 * The fall group for `dueAt`'s slot, started part-way if the slot began
+	 * before this tick. Null when the slot's fall is already over.
+	 */
+	function joinFallGroup(
+		dueAt : number,
+		now   : number,
+		fallMs: number
+	): FallGroup | null {
+		const slot    = Math.floor(dueAt / FALL_SLOT_MS)
+		let group     = fallGroups.get(slot)
+		if (group === undefined) {
+			const startAt  = slot * FALL_SLOT_MS
+			const progress = (now - startAt) / fallMs
+			if (progress >= 1) return null
+
+			const entity   = groupPool.pop() ?? createGroupEntity()
+			const transform = Transform.getMutable(entity)
+			transform.position = Vector3.create(0, FALL_DROP.y * (1 - progress * progress), 0)
+			Tween.createOrReplace(entity, {
+				mode          : Tween.Mode.Move({ start: FALL_DROP, end: Vector3.Zero() }),
+				duration      : fallMs,
+				easingFunction: EasingFunction.EF_EASEINQUAD,
+				currentTime   : progress,
+				playing       : true,
+			})
+			group = { entity, slot, startAt, members: 0 }
+			fallGroups.set(slot, group)
+		}
+		group.members += 1
+		return group
+	}
+
+
+	// MARK: createGroupEntity
+	function createGroupEntity(): Entity {
+		const entity = engine.addEntity()
+		Transform.create(entity, { position: FALL_DROP })
+		fallParents.add(entity)
+		return entity
+	}
+
+
+	// MARK: leaveFallGroup
+	/**
+	 * Takes a pop's entity off its fall group, back to world space at
+	 * `y`, and frees the group once its last pop has left.
+	 */
+	function leaveFallGroup(
+		view: BubbleView,
+		y   : number
+	): void {
+		const group = view.group
+		if (group === null) return
+		view.group = null
+
+		if (view.entity !== null) {
+			const transform = Transform.getMutable(view.entity)
+			transform.parent   = undefined
+			transform.position = Vector3.create(view.x, y, view.z)
+		}
+
+		group.members -= 1
+		if (group.members > 0) return
+		Tween.deleteFrom(group.entity)
+		if (fallGroups.get(group.slot) === group) fallGroups.delete(group.slot)
+		groupPool.push(group.entity)
 	}
 
 
@@ -685,15 +797,8 @@ export namespace BubbleField {
 			view.landed = true
 			gridAdd(view)
 
-			// The fall Tween is finished; drop it so the renderer stops evaluating it
-			if (view.entity !== null) {
-				Tween.deleteFrom(view.entity)
-				Transform.getMutable(view.entity).position = Vector3.create(view.x, BUBBLE_Y, view.z)
-				if (!cellShown[gridIndex(view)]) {
-					releaseEntity(view.entity)
-					view.entity = null
-				}
-			}
+			// Off its fall group, so the group's Tween can end once it is empty
+			leaveFallGroup(view, BUBBLE_Y)
 		}
 		compactQueue(landQueue, landHead, (next) => { landHead = next })
 	}
@@ -910,6 +1015,7 @@ export namespace BubbleField {
 		duration: number
 	): void {
 		const startY = getCurrentHeight(view, Date.now())
+		leaveFallGroup(view, startY)
 		const entity = view.entity ?? acquireEntity(view.color)
 		removeView(view, false)
 
@@ -1097,10 +1203,10 @@ export namespace BubbleField {
 		x    : number,
 		z    : number
 	): void {
-		const view: BubbleView = { id, color, x, z, entity: null, landed: true, fallStartAt: 0 }
+		const view: BubbleView = { id, color, x, z, entity: null, landed: true, fallStartAt: 0, group: null }
 		views.set(id, view)
 		gridAdd(view)
-		if (cellShown[gridIndex(view)]) showView(view)
+		showView(view)
 	}
 
 
@@ -1118,74 +1224,6 @@ export namespace BubbleField {
 	}
 
 
-	// MARK: updateCulling
-	/**
-	 * Draw distance. When the player moves into another grid cell (or every
-	 * `CULL_INTERVAL_MS` after a settings change), cells whose nearest point
-	 * is beyond the distance release their pops' entities, and cells coming
-	 * into range get them back. Pickups use the grid, not entities.
-	 */
-	function updateCulling(now: number): void {
-		if (now - lastCullAt < CULL_INTERVAL_MS) return
-		lastCullAt = now
-
-		const player = Transform.getOrNull(engine.PlayerEntity)
-		if (!player) return
-
-		const px   = player.position.x
-		const pz   = player.position.z
-		const cell = Math.floor(px / GRID_CELL) + Math.floor(pz / GRID_CELL) * GRID_COLS
-		if (cell === lastCullCell) return
-		lastCullCell = cell
-
-		const limit = render.drawDistance
-		const limSq = limit * limit
-		for (let cz = 0; cz < GRID_ROWS; cz++) {
-			for (let cx = 0; cx < GRID_COLS; cx++) {
-				const index = cx + cz * GRID_COLS
-				const dx    = Math.max(cx * GRID_CELL - px, 0, px - (cx + 1) * GRID_CELL)
-				const dz    = Math.max(cz * GRID_CELL - pz, 0, pz - (cz + 1) * GRID_CELL)
-				const shown = limit <= 0 || dx * dx + dz * dz <= limSq
-				if (shown === cellShown[index]) continue
-
-				cellShown[index] = shown
-				for (const id of grid[index]) {
-					const view = views.get(id)
-					if (!view) continue
-					if (shown) {
-						showView(view)
-					} else if (view.entity !== null) {
-						releaseEntity(view.entity)
-						view.entity = null
-					}
-				}
-			}
-		}
-	}
-
-
-	// MARK: getRenderSettings
-	/**
-	 * Current draw distance (debug, this client only).
-	 */
-	export function getRenderSettings(): PopRenderSettings {
-		return render
-	}
-
-
-	// MARK: setDrawDistance
-	/**
-	 * Sets the draw distance in metres; 0 draws every pop.
-	 */
-	export function setDrawDistance(metres: number): void {
-		if (render.drawDistance === metres) return
-		render       = { ...render, drawDistance: Math.max(0, metres) }
-		lastCullCell = -1
-		lastCullAt   = 0
-		console.log('BubbleField: setDrawDistance:', metres)
-	}
-
-
 	// MARK: removeView
 	/** Forgets a bubble. Its entity returns to the pool unless the caller keeps it. */
 	function removeView(
@@ -1193,6 +1231,7 @@ export namespace BubbleField {
 		releaseIt: boolean = true
 	): void {
 		views.delete(view.id)
+		leaveFallGroup(view, BUBBLE_Y)
 		if (view.landed) gridRemove(view)
 		if (releaseIt && view.entity !== null) releaseEntity(view.entity)
 		view.entity = null
@@ -1203,6 +1242,7 @@ export namespace BubbleField {
 	// MARK: clearAll
 	function clearAll(): void {
 		for (const view of views.values()) {
+			leaveFallGroup(view, BUBBLE_Y)
 			if (view.entity !== null) releaseEntity(view.entity)
 		}
 		for (const zoomer of zoomers) releaseEntity(zoomer.entity)

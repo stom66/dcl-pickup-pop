@@ -24,7 +24,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { AscensionTerminal } from 'src/client/bubbles/ascensionTerminal'
-import { BubbleField, DRAW_DISTANCE_PRESETS } from 'src/client/bubbles/bubbleField'
+import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { playFactoryTour } from 'src/client/bubbles/factoryTour'
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { GuideArrows } from 'src/client/bubbles/guideArrows'
@@ -632,32 +632,6 @@ export class DebugMenuPanelLayer extends Layer {
 	}
 
 
-	// MARK: renderRows
-	/** Draw distance. Local to this client, for A/B testing frame rate. */
-	private renderRows(): ReactEcs.JSX.Element[] {
-		const theme    = getTheme()
-		const settings = BubbleField.getRenderSettings()
-		const distName = (metres: number) => metres <= 0 ? 'All' : `${metres}m`
-
-		return [
-			menuSectionHeader('debug-header-draw', `DRAW DISTANCE: ${distName(settings.drawDistance)}`),
-			<Row key="debug-draw-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				{DRAW_DISTANCE_PRESETS.map((metres) => (
-					<ButtonText
-						key       = {`debug-draw-${metres}`}
-						id        = {`debug-draw-${metres}`}
-						textLabel = {distName(metres)}
-						cols      = {3}
-						height    = {DEBUG_BUTTON_HEIGHT}
-						fontSize  = {theme.typography.size.small}
-						callback  = {() => BubbleField.setDrawDistance(metres)}
-					/>
-				))}
-			</Row>,
-		]
-	}
-
-
 	// MARK: reachRows
 	/** Pickup reach bonus for the local player. Server accepts it from admins only. */
 	private reachRows(): ReactEcs.JSX.Element[] {
@@ -833,7 +807,6 @@ export class DebugMenuPanelLayer extends Layer {
 				{...menuPanelHeader('debug', this.previews ? 'UNLOCK PREVIEWS' : 'DEBUG', DEBUG_PANEL_PADDING, closeDebugPanel)}
 				{...(this.previews ? this.previewRows() : [
 					...this.bubbleRows(),
-					...this.renderRows(),
 					...this.reachRows(),
 					...this.ascensionRows(),
 					menuSectionHeader('debug-header-admin', 'ADMIN: GAME STATE'),

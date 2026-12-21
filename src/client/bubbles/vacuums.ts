@@ -2,8 +2,11 @@ import { AvatarAnchorPointType, AvatarAttach, Billboard, BillboardMode, engine, 
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { CARRY_SLOTS, RAIN_COLORS } from 'src/shared/bubbles'
+import { CARRY_SLOTS, POP_COLORS, RAIN_COLORS } from 'src/shared/bubbles'
+import { ComponentStore } from 'src/shared/components/componentStore'
+import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
+import { clampUnlocked } from 'src/shared/progression'
 import { sumCounts } from 'src/shared/tanks'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
@@ -24,6 +27,7 @@ type VacuumView = {
 	timeLeft: number
 	counts  : number[]
 	capacity: number
+	tier    : number
 }
 
 
@@ -36,10 +40,10 @@ const FILL_SECONDS   = 0.22
 const PULSE_GAP_MS   = 1000 / 3
 const PULSE_MS       = 200
 const PULSE_SCALE    = 0.1875
-const COUNT_SIZE     = 3.25
-const LIMIT_SIZE     = 1.95
-const COUNT_RIGHT    = 0.65
-const LIMIT_DROP     = 0.24
+const COUNT_SIZE     = 6.5
+const LIMIT_SIZE     = 3.9
+const COUNT_RIGHT    = 1.65
+const LIMIT_DROP     = 0.48
 // Feet to upper spine in the standing pose.
 const SPINE_HEIGHT   = 1.3
 
@@ -183,7 +187,7 @@ export namespace Vacuums {
 		TextShape.create(counter, { ...style, text: '0', fontSize: COUNT_SIZE })
 		TextShape.create(limit, { ...style, text: '', fontSize: LIMIT_SIZE })
 
-		return { spine, pack, pivot, counter, limit, total: -1, pulseAt: -Infinity, layers: new Map(), heights: [], timeLeft: 0, counts: [], capacity: -1 }
+		return { spine, pack, pivot, counter, limit, total: -1, pulseAt: -Infinity, layers: new Map(), heights: [], timeLeft: 0, counts: [], capacity: -1, tier: -1 }
 	}
 
 
@@ -206,6 +210,21 @@ export namespace Vacuums {
 	}
 
 
+	// MARK: updateTierColor
+	/** Tints the count and limit with the player's highest unlocked pop colour, so others can see how far along they are. */
+	function updateTierColor(
+		view   : VacuumView,
+		address: string
+	): void {
+		const tier = clampUnlocked(ComponentStore.getOrNull(PlayerBubbleStats, address)?.unlockedColors) - 1
+		if (tier === view.tier) return
+		view.tier   = tier
+		const color = Color4.fromHexString(`${POP_COLORS[tier].hex}ff`)
+		TextShape.getMutable(view.counter).textColor = color
+		TextShape.getMutable(view.limit).textColor   = color
+	}
+
+
 	// MARK: localTankCenter
 	/** World position for reward and spending particles. */
 	export function localTankCenter(): Vector3 | null {
@@ -225,6 +244,7 @@ export namespace Vacuums {
 			: BubbleField.getCarried(address)
 		const capacity = BubbleField.getStatsFor(address).backpackCapacity
 		updateCounter(view, sumCounts(counts))
+		updateTierColor(view, address)
 		if (capacity !== view.capacity) TextShape.getMutable(view.limit).text = `of ${formatNumber(capacity)}`
 		if (capacity !== view.capacity || counts.some((count, i) => count !== view.counts[i])) {
 			view.counts   = counts
@@ -269,12 +289,17 @@ export namespace Vacuums {
 				})
 			}
 
-			// Restack every frame so adjacent layers always touch.
-			Transform.createOrReplace(layer, {
-				parent  : view.pack,
-				position: Vector3.create(TANK_CENTER.x, bottom + height / 2, TANK_CENTER.z),
-				scale   : Vector3.create(TANK_DIAMETER, height, TANK_DIAMETER),
-			})
+			// Restack every frame so adjacent layers always touch. Written in
+			// place: replacing the whole Transform each frame allocated a new one.
+			const position = Vector3.create(TANK_CENTER.x, bottom + height / 2, TANK_CENTER.z)
+			const scale    = Vector3.create(TANK_DIAMETER, height, TANK_DIAMETER)
+			const current  = Transform.getMutableOrNull(layer)
+			if (current === null) {
+				Transform.create(layer, { parent: view.pack, position, scale })
+			} else {
+				current.position = position
+				current.scale    = scale
+			}
 			bottom += height
 		}
 	}

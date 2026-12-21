@@ -37,6 +37,9 @@ const SHOP_FORWARD      = 1.8
 const FULL_HINT_MS      = 5000
 const ABILITY_HINT_MS   = 4500
 const HIDDEN_SCALE      = Vector3.create(0, 0, 0)
+// How far the trail's start or goal (metres) or facing (unit vector) must move before it is laid out again
+const LAYOUT_EPSILON    = 0.01
+const HEADING_EPSILON   = 0.002
 // Points either side of the shop door; a trail between the hall and the shop passes through both
 const DOOR_HALL         = { x: SHOP_DOOR.x - 3, z: SHOP_DOOR.z }
 const DOOR_SHOP         = { x: SHOP_DOOR.x + 3, z: SHOP_DOOR.z }
@@ -73,6 +76,10 @@ export namespace GuideArrows {
 	const pathSamples: PathSample[] = []
 	const announced  = new Set<AbilityId>()
 	let smoothPlayer : Point | null = null
+	/** Markers that may be visible: indexes at or past this are already hidden. */
+	let shownCount   = 0
+	/** Inputs the trail was last laid out for; the layout is skipped while they hold still. */
+	let laidOut      : { sx: number, sz: number, tx: number, tz: number, hx: number, hz: number, stops: number } | null = null
 	let wasFull      = false
 	let previewBank  = false
 	let didInit      = false
@@ -142,6 +149,14 @@ export namespace GuideArrows {
 		let heading     = facingLen > 0.001 ? { x: facing.x / facingLen, z: facing.z / facingLen } : direction
 		if (heading.x * dx + heading.z * dz < 0.15 * distance) heading = { x: dx / distance, z: dz / distance }
 
+		// Standing still with the same goal and facing: the trail is already in place
+		if (laidOut !== null
+			&& Math.abs(laidOut.sx - start.x) < LAYOUT_EPSILON && Math.abs(laidOut.sz - start.z) < LAYOUT_EPSILON
+			&& Math.abs(laidOut.tx - target.x) < LAYOUT_EPSILON && Math.abs(laidOut.tz - target.z) < LAYOUT_EPSILON
+			&& Math.abs(laidOut.hx - heading.x) < HEADING_EPSILON && Math.abs(laidOut.hz - heading.z) < HEADING_EPSILON
+			&& laidOut.stops === route.length) return
+		laidOut = { sx: start.x, sz: start.z, tx: target.x, tz: target.z, hx: heading.x, hz: heading.z, stops: route.length }
+
 		const side     = { x: -heading.z, z: heading.x }
 		const bend     = Math.max(-1, Math.min(1, side.x * direction.x + side.z * direction.z)) * Math.min(distance * 0.16, 16)
 		const lead     = Math.min(distance * 0.28, 20)
@@ -163,6 +178,7 @@ export namespace GuideArrows {
 			placeMarker(markers[index], sample.x, sample.z, Math.atan2(sample.tx, sample.tz) * 180 / Math.PI)
 		}
 		hideFrom(count)
+		shownCount = count
 	}
 
 
@@ -291,10 +307,13 @@ export namespace GuideArrows {
 
 	// MARK: hideFrom
 	function hideFrom(first: number): void {
-		for (let index = first; index < markers.length; index++) {
-			const transform = Transform.getMutable(markers[index])
-			if (transform.scale.x !== 0) transform.scale = HIDDEN_SCALE
+		// Only markers below shownCount can be visible; reading the rest every frame cost a write each
+		for (let index = first; index < Math.min(shownCount, markers.length); index++) {
+			if (Transform.get(markers[index]).scale.x !== 0) Transform.getMutable(markers[index]).scale = HIDDEN_SCALE
 		}
+		if (first < shownCount) shownCount = first
+		// Hidden markers need a fresh layout when they come back
+		if (first === 0) laidOut = null
 	}
 
 

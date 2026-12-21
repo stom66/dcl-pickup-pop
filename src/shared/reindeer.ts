@@ -52,6 +52,43 @@ export function getExtraReindeerPose(
 }
 
 
+/** Where a reindeer is in its loop: on a straight crossing or turning, and which pass. */
+export type ReindeerLeg = {
+	pass       : number
+	straight   : boolean
+	/** End of the current crossing (only meaningful while `straight`). */
+	endX       : number
+	endZ       : number
+	/** Time left on the current crossing (only meaningful while `straight`). */
+	remainingMs: number
+}
+
+
+// MARK: getBaseReindeerLeg
+/**
+ * The current leg of a colour reindeer. Clients use it to hand each straight
+ * crossing to a renderer Tween instead of moving the model every frame.
+ */
+export function getBaseReindeerLeg(
+	color       : number,
+	lane        : number,
+	serverTimeMs: number
+): ReindeerLeg {
+	return getReindeerLeg(color, lane, serverTimeMs)
+}
+
+
+// MARK: getExtraReindeerLeg
+/** The current leg of a summoned reindeer. */
+export function getExtraReindeerLeg(
+	seed        : number,
+	lane        : number,
+	serverTimeMs: number
+): ReindeerLeg {
+	return getReindeerLeg(getExtraReindeerSource(seed), lane, serverTimeMs)
+}
+
+
 // MARK: getExtraReindeerSource
 /** Returns a stable numeric source id for a summoned extra reindeer. */
 export function getExtraReindeerSource(seed: number): number {
@@ -117,6 +154,35 @@ export function getReindeerDropPose(
 }
 
 
+// MARK: getReindeerClock
+/** Pass number and time into it for a reindeer, shared by its pose and leg. */
+function getReindeerClock(
+	seed        : number,
+	lane        : number,
+	serverTimeMs: number
+): { pass: number, elapsed: number } {
+	const period  = ReindeerSettings.PASS_DURATION_MS + ReindeerSettings.TURN_DURATION_MS
+	const clock   = serverTimeMs + lane * period / ReindeerSettings.LANES_PER_SOURCE + hashPair(seed, 17) % period
+	const pass    = Math.floor(clock / period)
+	return { pass, elapsed: clock - pass * period }
+}
+
+
+// MARK: getReindeerLeg
+function getReindeerLeg(
+	seed        : number,
+	lane        : number,
+	serverTimeMs: number
+): ReindeerLeg {
+	const { pass, elapsed } = getReindeerClock(seed, lane, serverTimeMs)
+	const flight            = ReindeerSettings.PASS_DURATION_MS
+	if (elapsed >= flight) return { pass, straight: false, endX: 0, endZ: 0, remainingMs: 0 }
+
+	const { end } = crossing(seed, lane, pass)
+	return { pass, straight: true, endX: end.x, endZ: end.z, remainingMs: flight - elapsed }
+}
+
+
 // MARK: getReindeerPose
 function getReindeerPose(
 	seed        : number,
@@ -124,10 +190,7 @@ function getReindeerPose(
 	serverTimeMs: number
 ): ReindeerPose {
 	const flight  = ReindeerSettings.PASS_DURATION_MS
-	const period  = flight + ReindeerSettings.TURN_DURATION_MS
-	const clock   = serverTimeMs + lane * period / ReindeerSettings.LANES_PER_SOURCE + hashPair(seed, 17) % period
-	const pass    = Math.floor(clock / period)
-	const elapsed = clock - pass * period
+	const { pass, elapsed } = getReindeerClock(seed, lane, serverTimeMs)
 	const route   = crossing(seed, lane, pass)
 	const { start, end } = route
 

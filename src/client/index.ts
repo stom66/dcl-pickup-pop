@@ -27,6 +27,7 @@ import { ShopDoor } from 'src/client/bubbles/shopDoor'
 import { ShopSigns } from 'src/client/bubbles/shopSigns'
 import { ShopStations } from 'src/client/bubbles/shopStations'
 import { ShopZones } from 'src/client/bubbles/shopZones'
+import { SystemProfiler } from 'src/client/bubbles/systemProfiler'
 import { TankExchange } from 'src/client/bubbles/tankExchange'
 import { TankRangeShop } from 'src/client/bubbles/tankRangeShop'
 import { SpecialPops } from 'src/client/bubbles/specialPops'
@@ -44,6 +45,9 @@ import { ClientPlayerSceneEventPayload, initPlayerLifecycle } from 'src/client/p
  * Boots the client scene, UI, stores, and component sync.
  */
 export async function initClient() {
+
+	// Before any system is added, so the stress readout can time each one
+	SystemProfiler.install()
 
 	setLoadingNow('client init')
 
