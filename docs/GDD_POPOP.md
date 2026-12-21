@@ -14,7 +14,7 @@
 ## 2. Core Gameplay Loop
 
 - **Collect** - Walk or run through the rain. Pops that land inside your pickup ring hop up and zip into your hip vacuum. Each pop is 1 XP.
-- **Fill the backpack** - Pops go into your backpack (50 at first). A full pack stops pickups and shows BACKPACK FULL, with floor arrows to the tank. Reward pops from achievements, login gifts and golden pops still go in, even past capacity, so none are wasted.
+- **Fill the backpack** - Pops go into your backpack (50 at first). A full pack stops pickups and shows BACKPACK FULL, with floor arrows to the tank. Reward pops from milestones, login gifts and golden pops still go in, even past capacity, so none are wasted.
 - **Bank** - Walk onto the pad of the matching colour's tank. Your pops fly into its glass column.
 - **Launch** - Filling a tank (500 pops for red, doubling each colour) launches it: the column drains up its pipe, for bonus XP that doubles each colour (400 for red, 800 for orange, 1,600 for yellow, and so on). If the next tank is unlocked, those pops then feed it at 3 to 1.
 - **Level up** - Each level gives one upgrade point; pick one of three offered upgrades (reach, speed, backpack, and pulse upgrades once you own Auto pulse).
@@ -103,24 +103,24 @@
   - **ABILITIES and UPGRADES** (left wall): Auto pulse, Zoop and Tank range. The Ascension terminal sits in the northeast corner, turned 45 degrees so it faces into the room (section 4.12).
   - **ROOMBAS** (far end): a counter across the room with a podium per colour behind it, and the Roomba upgrade computer just north of the counter. On each podium a display Roomba hovers, bobbing and slowly turning, over a glowing ring, with sparks rising in a shallow cone. Players buy (E) or sell (F) by clicking the display over the counter. Only colours the player has unlocked are shown. The upgrade computer sells six speed ranks, then lights as the seventh (1,600 pops, once): every one of the player's Roombas gets a band round its base glowing in its pop colour (emissive only, no light sources).
   - **WEATHER** (right wall): Boost and Extra cloud.
-  - **LEADERBOARDS and ACHIEVEMENTS** (west wall, facing the main hall).
+  - **LEADERBOARDS and MILESTONES** (west wall, facing the main hall).
 - Each wall's zone is marked on the floor: a softly lit, outlined area with its name (ABILITIES & UPGRADES, ASCENSION, ROOMBAS, WEATHER). A hidden stall also hides its heading and floor zone.
-- On a first run the shop door stays shut until level 3. Inside, only the leaderboards and achievements show. Later levels open the stalls: Roombas at 6, abilities at 10, weather at 15, Roomba upgrades at 20, tank range at 25. The Ascension terminal appears after three purple launches. After the first ascension the door and every stall stay open.
-- When the shop opens for a player, the camera watches the doors slide open ("THE SHOP IS OPEN!"), then flies in through the doorway to the leaderboards and achievements. Each later stall unlock plays a short camera shot of that stall with a "NEW SHOP UNLOCKED!" banner.
+- On a first run the shop and Roomba counter open together at level 5. Later levels unlock abilities at 10, weather at 15, Roomba upgrades at 20, tank range at 25. The Ascension terminal appears after three purple launches. After the first ascension the door and every stall stay open.
+- The camera watches the doors open, flies to the red Roomba, turns to the leaderboards, slides to milestones and returns through the doorway facing the player. Each later stall unlock plays a short camera shot of that stall with a "NEW SHOP UNLOCKED!" banner.
 - Unlocks (a colour, the shop, a shop stall, Roomba lights, Ascension) play a fanfare. A chosen level-up card rises to the middle of the screen, holds for a second, pulses once and bursts into confetti with a sparkle sound, then flies off the top.
 - All prices are paid in pops from the backpack, so bigger purchases also need Backpack ranks.
 
 ### 4.8 Abilities
 
 - **Auto pulse** (800 pops, once): fires by itself when off cooldown, the pack has room and a pop is in range. An expanding ring pulls in every pop inside the pulse radius (6 m, 8 s cooldown at first).
-- **Zoop** (3,200 pops, once): hold F to aim a blast circle on the ground (up to 30 m away), left click to fire a shell. The shell lands in 0.6 s, with a launch sound, a dust trail behind it, and a dust ring and impact sound where it hits. On landing, every pop inside the player's current pickup radius flies back to them, up to the pack's free space. 20 s cooldown, reduced by 3 s per rank at the Zoop computer (5 ranks, 100 pops doubling).
+- **Zoop** (3,200 pops, once). Press F to fire a mint ring straight along the floor in the camera direction. It trails dust and sweeps landed pops back to your backpack at your current pickup radius. It travels at twice your run speed for 2 s. The Zoop computer adds 0.5 s per rank (5 ranks, 100 pops doubling). Base cooldown is 20 s.
 - Floor arrows and a banner announce each ability the first time the ability stall is open and the player's pack can afford it, and lead them to its computer until they buy it.
 
 ### 4.9 Roombas
 
 - Each Roomba has a colour and only collects pops of that colour, sending them to its owner's backpack while there is room. With a full pack it wanders.
-- Bought at that colour's display once the Roomba counter and that colour are unlocked. The first costs 100 pops, and each one after doubles, whatever its colour, up to six in total.
-- Roombas can be sold back at their colour's computer (F) for half the price of the most recent one bought, which lowers the price of the next.
+- Bought at that colour's display once the Roomba counter and that colour are unlocked. Red starts at 100 pops. Each colour tier multiplies the base by 2.5, rounded to whole pops. Each Roomba owned doubles all prices, up to six Roombas in total.
+- Roombas can be sold back at their colour's computer (F) for half the last price calculated using only Roombas of that colour. Selling halves all purchase prices.
 - Each Roomba shows its owner's face on a billboard above its coloured lid.
 - Another player's Roomba can be kicked. Walk up and left-click (a wide invisible target): it is punted 16 m along the way you are looking, arcing about 2.5 m up, with a dust ring at the kick and the landing (facing you, held up off the floor), a few dust clouds left in the air, an exclamation mark, and a random droid bark. Your own Roombas cannot be kicked. Everyone sees the same punt once the server agrees you were close enough.
 - Roombas work only while their owner is in the scene.
@@ -215,7 +215,7 @@ Notes on the proposal:
 - Walk over pops to collect; walk onto a tank pad to bank.
 - 1, 2, 3 (or click) to pick an upgrade card.
 - Point at a shop computer and press E to buy.
-- Zoop: hold F to aim, left click to fire. *No touch or gamepad controls for Zoop yet.*
+- Zoop: press F to fire straight ahead. *No touch or gamepad controls for Zoop yet.*
 - Left-click another player's Roomba, when the Kick prompt shows, to punt it.
 
 ## 7. Art & Style

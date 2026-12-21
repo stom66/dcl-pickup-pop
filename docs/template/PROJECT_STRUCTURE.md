@@ -226,8 +226,8 @@ The game for this scene. Rules and tuning live in
   is applied once. Stats (`getPlayerStats`) come from the ranks plus
   the debug `reachBonus`; clients read them through `BubbleField.getLocalStats` /
   `getStatsFor`. The HUD shows upgrade cards while points are unspent; keys 1-3 or a
-  click pick one. Left on screen and unpicked for 30 seconds, the row moves to the
-  centre of the screen. The client sends the pick again until the rank changes, so a
+  click pick one. The cards pulse in sequence. The pick loses its key badge and
+  shrinks to 60% height as it centres. The client retries until the rank changes, so a
   dropped message does not swallow it.
 - Progress ([`src/shared/playerProgress.ts`](../../src/shared/playerProgress.ts)): score, upgrade ranks,
   abilities bought, backpack, tank fill, colour tallies, tanks held, mortar rank and
@@ -239,8 +239,10 @@ The game for this scene. Rules and tuning live in
   into a backpack (`PlayerBubbleStats.carried`; capacity 50, doubled by each Backpack
   rank).
   A full pack takes nothing; the server caps each collect at the free space. Reward
-  pops from achievements, login gifts and golden pops may overflow that capacity, so
-  none are lost. While the pack is full the HUD shows BACKPACK FULL at the top of
+  pops from milestones, login gifts and golden pops may overflow that capacity, so
+  none are lost. The HUD shows a backpack meter with colour segments and the
+  carried count. The backpack also shows that count in the world, to the player's
+  right. While the pack is full the HUD shows BACKPACK FULL at the top of
   its column, so it stays above the level-up cards and at least a third of the way
   up the screen.
   Every player wears a vacuum on the hip ([`vacuums.ts`](../../src/client/bubbles/vacuums.ts),
@@ -267,7 +269,7 @@ The game for this scene. Rules and tuning live in
   chevrons on the floor to the red tank (the Kaiju scene's guidance trail) and the
   banner tells them to bank. Otherwise, once the ability stall is open, the backpack
   can hold an ability's price (Auto pulse 800, Zoop 3,200) and the player does not own
-  it, the banner announces it once a session and the trail leads to its shop computer,
+  it, a centred popup announces it once a session and the trail leads to its shop computer,
   through the shop door (`SHOP_DOOR`) when the player is in the hall.
 - Tank exchange (`ExchangeSettings` in `tanks.ts`,
   [`tankExchange.ts`](../../src/client/bubbles/tankExchange.ts)): a screen on the
@@ -296,19 +298,19 @@ The game for this scene. Rules and tuning live in
   colours.
 - Mortar and Roombas ([`src/shared/gadgets.ts`](../../src/shared/gadgets.ts)). Mortar,
   called "Zoop" in everything players see
-  ([`mortar.ts`](../../src/client/bubbles/mortar.ts)): F aims a blast circle where the
-  camera meets the ground, left click fires, and the shell lands in `FLIGHT_MS` (600).
-  A launch sound plays from the shooter, dust puffs stay in the air along the arc
-  (the same `sprites-kaiju-dust-puff.png` trail as a kicked Roomba), and on landing
-  the stomp dust ring and an impact sound play, then the blast's pops fly to the
-  shooter through `REQUEST_BUBBLES_MORTAR`. `BubbleManager.collect` (kind `mortar`)
-  checks that the player owns Zoop, the cooldown (20 s, minus 3 s per rank bought at the Zoop shop computer), the range
-  to the blast and each pop's distance from it. The blast radius is the player's current pickup radius.
+  ([`mortar.ts`](../../src/client/bubbles/mortar.ts)): F fires a mint floor ring along the camera heading.
+  It uses the pickup radius and averages twice the player's run speed. The client and
+  server share a sine ease-out (`getZoopDistance`). The ring carries the hotbar's
+  `upgrade` glyph and leaves dust and shrinking sparks. Only the three nearest
+  visible Roomba podiums emit sparks to keep the scene within eight emitters.
+  `REQUEST_BUBBLES_MORTAR` sends the direction and a development-only fallback origin.
+  `BubbleManager.fireZoop` checks ownership and cooldown (20 s before perks).
+  The server sweeps between ticks and queues landed pops through the usual collection path.
   Roombas have a colour and collect only pops of it. Clicking a colour's computer on
   the shop's east wall (`getRoombaSpot`), whose screen glows in that colour, sends
   `REQUEST_ROOMBAS_BUY` with that colour, once it is unlocked; the Roomba starts in
-  front of that colour's tank. The first costs 100 pops and each one after costs double, up to 6 of
-  any colours.
+  front of that colour's tank. `getRoombaCost` applies the colour tier and total
+  ownership, while `getRoombaRefund` counts only the colour sold.
   [`roombaManager.ts`](../../src/server/managers/roombaManager.ts) takes the cost from the
   backpack (`BubbleManager.spendCarried`), simulates each Roomba, writes positions to
   `SharedRoombas`, and has `BubbleManager.collectForRoomba` put its pickups in the
@@ -352,8 +354,8 @@ The game for this scene. Rules and tuning live in
   Zoop (3,200) once each through `REQUEST_ABILITIES_BUY`
   (`BubbleManager.buyAbility`, flags `ownsPulse` and `ownsMortar` on
   `PlayerBubbleStats`); a new player has neither, and the hotbar shows only what they
-  own. Once Zoop is owned its computer (`REQUEST_MORTAR_UPGRADE`) buys the next cooldown
-  rank (100 pops, doubling). [`weatherManager.ts`](../../src/server/managers/weatherManager.ts) owns
+  own. Once Zoop is owned its computer (`REQUEST_MORTAR_UPGRADE`) adds 0.5 s per rank
+  (2 s base, 5 ranks, 100 pops doubling). Saves retain `mortarCooldownRank`. [`weatherManager.ts`](../../src/server/managers/weatherManager.ts) owns
   `SharedWeather`. The Zoop computer goes to `BubbleManager.upgradeMortar`, which owns
   the mortar rank on `PlayerBubbleStats`. Server range checks share
   [`findPlayerPosition`](../../src/server/utils/playerPosition.ts).
@@ -362,19 +364,19 @@ The game for this scene. Rules and tuning live in
   small computer against a wall. Walking in (facing east): abilities, tank range and
   the Ascension terminal are on the left (north) wall, the terminal turned 45 degrees
   into the northeast corner; the Roomba counter and its upgrade computer are on the
-  far (east) wall; weather is on the right (south) wall; leaderboards and achievements
+  far (east) wall; weather is on the right (south) wall; leaderboards and milestones
   are on the west wall, facing the main hall. `ABILITY_SPOTS`,
   `ROOMBA_SPOTS` and `WEATHER_SPOTS` place them between the wall columns; the server
   range checks use the same spots (`isNearShopSpot`). `SHOP_SIGNS` holds the door sign
   and a heading over each wall ([`shopSigns.ts`](../../src/client/bubbles/shopSigns.ts)).
   [`computerScreen.ts`](../../src/client/bubbles/computerScreen.ts) places
   `computer-screen.gltf` with a recolourable screen plate and a billboard label.
-  On a first run the door opens at level 3 (`isShopOpen`) and each stall stays hidden
+  On a first run the door and Roomba counter open at level 5 (`isShopOpen`) and each stall stays hidden
   until its level (`isShopStationOpen` in [`shop.ts`](../../src/shared/shop.ts)):
-  Roombas 6, abilities 10, weather 15, Roomba upgrades 20, tank range 25. The
+  abilities 10, weather 15, Roomba upgrades 20, tank range 25. The
   Ascension terminal appears after three purple launches. After the first ascension
   every stall stays visible. [`shopStations.ts`](../../src/client/bubbles/shopStations.ts)
-  hides locked stalls for the local player and plays a camera shot when one opens.
+  hides locked stalls for the local player and plays a camera shot for each later unlock.
   The server refuses a request made at a locked stall.
 - Auto pulse, once bought, fires itself when off cooldown, with room in the pack and a pop in reach.
   Each level-up offers three upgrades (`getOfferedUpgrades`), picked with keys 1-3. The
@@ -383,10 +385,16 @@ The game for this scene. Rules and tuning live in
   height, then zips into the collector's chest with a wobble.
 - Stats panel ([`ui.playerStats.tsx`](../../src/client/ui/layouts/ui.playerStats.tsx)):
   top-right menu button beside Settings. The Debug button moved one slot left.
-- Auto pulse (no key; bought in the shop): pulls in bubbles within the pulse radius behind an expanding
-  wave. `REQUEST_BUBBLES_PULSE` is checked against the same radius and the cooldown.
+- Auto pulse expands the local pickup ring to the pulse radius and eases it back.
+  Normal pickup reach stays unchanged. The server checks `REQUEST_BUBBLES_PULSE`
+  against the pulse radius and cooldown.
 - HUD ([`ui.hud.tsx`](../../src/client/ui/layouts/ui.hud.tsx)): ability hotbar with a
   radial cooldown (`ProgressBarRadial`), stats line, and level progress meter.
+- During cutscenes, `ScreenStage` hides gameplay UI and publishes `CINEMATIC_ENTER`
+  and `CINEMATIC_EXIT` on the template event bus. [Cinematic bars](../../src/client/ui/layouts/ui.cinematic.tsx)
+  follow those events. Pass an unlock heading and GameIcon ID to `Tanks.showHint`
+  when the shot starts. Debug > Unlock previews replays shots locally without
+  changing progress. Auto Pulse and Zoop previews use the ability stall camera.
 - Debug menu: spawn rate, bubble cap, clear, the local player's reach bonus, and a
   bottom-right stress readout (FPS, slowest frame, server and client counts).
 - Factory set ([`assets/gltf/factory/`](../../assets/gltf/factory)): static models placed in
