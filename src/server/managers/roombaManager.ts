@@ -6,7 +6,7 @@ import { PlayerBubbleStats } from "src/shared/components/definitions/shared.play
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
 import { getRoombaCap, getRoombaCost, getRoombaRefund, getRoombaSpeed, roombaKickLanding, RoombaSettings as RS } from "src/shared/gadgets"
 import { PlayerStatsEnum } from "src/shared/metrics/playerStats"
-import { getRoombaSpot, isNearShopSpot, ShopSettings } from "src/shared/shop"
+import { getRoombaSpot, isNearShopSpot, SHOP_DOOR, ShopSettings } from "src/shared/shop"
 import { avoidTanks, getTankPosition, getTankScale, TankSettings } from "src/shared/tanks"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 
@@ -30,6 +30,11 @@ type Roomba = {
 	/** Accepted kicks so far, synced so clients know a jump is a punt. */
 	kicks      : number
 }
+
+
+// MARK: Vars
+/** Bought Roombas appear at least this far west of the shop door, in the hall. */
+const DOOR_SPAWN_GAP = 4
 
 
 /**
@@ -68,7 +73,8 @@ export namespace RoombaManager {
 	/**
 	 * Buys a Roomba of `color` for a player standing at that colour's shop computer:
 	 * takes its price (`getRoombaCost`, climbing with each one owned of that
-	 * colour) from their backpack and spawns it in front of that colour's tank. Rejected
+	 * colour) from their backpack and spawns it just outside the shop door, where
+	 * the buyer's intro has it dash to. Rejected
 	 * for a bad or locked colour, when they are too far away, already own the
 	 * maximum, or carry too few pops.
 	 */
@@ -107,7 +113,7 @@ export namespace RoombaManager {
 			return
 		}
 
-		spawn(userId, color)
+		spawn(userId, color, true)
 		PlayerStatsTracker.increment(userId, PlayerStatsEnum.ROOMBAS_BOUGHT)
 		console.log('RoombaManager: buy:', userId, 'colour', color, 'now owns', owned + 1, 'paid', cost)
 	}
@@ -225,14 +231,22 @@ export namespace RoombaManager {
 
 
 	// MARK: spawn
-	/** Puts one Roomba of `color` in front of that colour's tank for `userId`. */
+	/**
+	 * Puts one Roomba of `color` for `userId`: just outside the shop door
+	 * when bought there (`atDoor`), else in front of that colour's tank.
+	 */
 	function spawn(
 		userId: string,
-		color : number
+		color : number,
+		atDoor: boolean = false
 	): void {
 		const tank = getTankPosition(color)
-		const x    = tank.x + (Math.random() - 0.5) * 2
-		const z    = tank.z - TankSettings.BASE_RADIUS * getTankScale(color) - 1.5
+		const x    = atDoor
+			? SHOP_DOOR.x - DOOR_SPAWN_GAP - Math.random() * 2
+			: tank.x + (Math.random() - 0.5) * 2
+		const z    = atDoor
+			? SHOP_DOOR.z + (Math.random() - 0.5) * 3
+			: tank.z - TankSettings.BASE_RADIUS * getTankScale(color) - 1.5
 		roombas.push({ id: nextId++, owner: userId, color, x, z, heading: 0, targetX: x, targetZ: z, retargetAt: 0, kickReadyAt: 0, kicks: 0 })
 		dirty = true
 	}

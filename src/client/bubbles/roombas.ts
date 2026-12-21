@@ -82,9 +82,9 @@ type RoombaView = {
 
 /**
  * The local intro for a Roomba the local player just bought: it hops off
- * the counter, waits a moment under a banner, then drives out of the shop
- * door to where the server already has it. Only the buyer sees this; the
- * server and other players have it at its tank all along.
+ * the counter, waits a beat under a banner, then dashes out of the shop
+ * door to where the server already has it, just outside. Only the buyer
+ * sees this; the server and other players have it outside the door.
  */
 type Delivery = {
 	started : number
@@ -95,7 +95,8 @@ type Delivery = {
 	landX   : number
 	landZ   : number
 	landed  : boolean
-	first   : boolean
+	/** When the next dust puff of the trail may appear, in milliseconds. */
+	nextPuff: number
 	label   : Entity | null
 }
 
@@ -209,14 +210,17 @@ const CHEVRON_SIZE    = 2.4
 const DELIVERY_CLAIM_MS = 6000
 const DELIVERY_HOP_MS   = 800
 const DELIVERY_ARC      = 1.2
-const DELIVERY_PAUSE_MS = 2200
-/** Driving speed to the tank, metres per second. */
-const DELIVERY_SPEED    = 14
+const DELIVERY_PAUSE_MS = 500
+/** Dash speed out of the shop, metres per second. */
+const DELIVERY_SPEED    = 16
+const DELIVERY_PUFF_MS  = 60
+const DELIVERY_HINT_MS  = 5000
 const DELIVERY_TURN     = 10
 /** Lands this far in front of the counter, on the shop floor. */
 const DELIVERY_LAND_GAP = 2.2
 const DELIVERY_LABEL_AT = Vector3.create(0, CHEVRON_AT.y + 0.6, 0)
-const DELIVERY_SHOT_MS  = 3500
+/** The doorway shot: hop, beat and dash, about 26 m at `DELIVERY_SPEED`, plus a short hold. */
+const DELIVERY_SHOT_MS  = 3400
 const DELIVERY_CONFETTI = 40
 // Locate beam, from the Roomba tally
 const BEAM_MS         = 5000
@@ -248,8 +252,9 @@ const BEAM_COLOR      = Color4.create(1, 0.79, 0.24, 0.45)
  * Every Roomba shows its owner's name above the portrait; the local
  * player's own also get a gold floor ring and a bobbing gold chevron.
  * When the local player buys one, only they see it hop off the counter
- * under a "Your ... Roomba!" banner and drive out of the shop to its tank
- * (`Delivery`); the first one also gets a short camera shot there.
+ * under a "Your ... Roomba!" banner and dash out of the shop door with a
+ * dust trail (`Delivery`), watched by a short camera shot from the doorway.
+ * The server spawns bought Roombas just outside the door.
  */
 export namespace Roombas {
 
@@ -261,7 +266,7 @@ export namespace Roombas {
 	let speedShop      : SpeedShopView | null = null
 	let counterShown   = true
 	/** The local player's last buy, until its Roomba shows up. */
-	let pendingBuy     : { color: number, at: number, first: boolean } | null = null
+	let pendingBuy     : { color: number, at: number } | null = null
 	let upgradesShown  = true
 	let didInit        = false
 
@@ -1093,19 +1098,19 @@ export namespace Roombas {
 		}
 		if (buy.color !== view.color || isOtherOwner(view.owner)) return
 		pendingBuy = null
-		startDelivery(view, buy.first, now)
+		startDelivery(view, now)
 	}
 
 
 	// MARK: startDelivery
 	/**
 	 * The new Roomba pops off its colour's display on the counter, under a
-	 * "Your ... Roomba!" banner, with the unlock fanfare.
+	 * "Your ... Roomba!" banner, with the unlock fanfare, while a short
+	 * camera shot from the doorway watches it.
 	 */
 	function startDelivery(
-		view : RoombaView,
-		first: boolean,
-		now  : number
+		view: RoombaView,
+		now : number
 	): void {
 		const anchor = shops[view.color]?.display.anchor
 		const restY  = BS.FLOOR_Y + BODY_HEIGHT / 2
@@ -1129,21 +1134,26 @@ export namespace Roombas {
 		Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
 
 		stopFollow(view)
-		view.delivery = { started: now, lastStep: now, fromX, fromY, fromZ, landX, landZ, landed: false, first, label }
+		view.delivery = { started: now, lastStep: now, nextPuff: 0, fromX, fromY, fromZ, landX, landZ, landed: false, label }
 		view.x       = fromX
 		view.z       = fromZ
 		view.hop     = fromY - restY
 		view.heading = -Math.PI / 2
 		placeRoomba(view)
 		PopAudio.playUnlock()
+
+		// Inside the doorway, looking back at the counter, so it zooms toward and past the camera
+		const from = Vector3.create(SHOP_DOOR.x + 4, BS.FLOOR_Y + 2.2, SHOP_DOOR.z + 3)
+		const at   = Vector3.create(landX, BS.FLOOR_Y + 0.8, landZ)
+		UnlockCamera.playShot(from, at, DELIVERY_SHOT_MS)
 	}
 
 
 	// MARK: stepDelivery
 	/**
-	 * Advances the intro: the hop off the counter, a pause on the shop
-	 * floor with a hint, then the drive out of the door, west along the
-	 * hall and up to where the server has the Roomba.
+	 * Advances the intro: the hop off the counter, a beat on the shop
+	 * floor, then a dash out of the door with a dust trail, ending where
+	 * the server has it, just outside the door.
 	 */
 	function stepDelivery(
 		view: RoombaView,
@@ -1174,7 +1184,7 @@ export namespace Roombas {
 			const screen = ScreenParticles.worldToScreen(Vector3.create(d.landX, restY + 0.5, d.landZ))
 			if (screen !== null) ScreenParticles.confetti(screen, DELIVERY_CONFETTI)
 			const name = POP_COLORS[view.color].name.toLowerCase()
-			Tanks.showHint(`It drives itself to the ${name} tank and sends ${name} pops to your backpack`, popColor(view.color), DELIVERY_PAUSE_MS + 3000)
+			Tanks.showHint(`Your Roomba collects ${name} pops and sends them to your backpack`, popColor(view.color), DELIVERY_HINT_MS)
 		}
 
 		if (t < DELIVERY_HOP_MS + DELIVERY_PAUSE_MS) {
@@ -1187,12 +1197,10 @@ export namespace Roombas {
 			d.label = null
 		}
 
-		// Out of the door, west along the hall, then up to the live target
+		// Out of the door to the live target, which the server put just outside it
 		const path = [
 			{ x: d.landX, z: d.landZ },
 			{ x: SHOP_DOOR.x + 2, z: SHOP_DOOR.z },
-			{ x: SHOP_DOOR.x - 3, z: SHOP_DOOR.z },
-			{ x: view.targetX, z: SHOP_DOOR.z },
 			{ x: view.targetX, z: view.targetZ },
 		]
 		let left = ((t - DELIVERY_HOP_MS - DELIVERY_PAUSE_MS) / 1000) * DELIVERY_SPEED
@@ -1210,22 +1218,20 @@ export namespace Roombas {
 			view.z     = a.z + (b.z - a.z) * k
 			const want = Math.atan2(b.x - a.x, b.z - a.z)
 			view.heading += wrapTurn(want - view.heading) * Math.min(1, dt * DELIVERY_TURN)
+			if (now >= d.nextPuff) {
+				d.nextPuff = now + DELIVERY_PUFF_MS
+				DustSprites.playPuff(view.x, BS.FLOOR_Y + 0.15, view.z)
+			}
 			placeRoomba(view)
 			return
 		}
-		finishDelivery(view, d.first)
+		finishDelivery(view)
 	}
 
 
 	// MARK: finishDelivery
-	/**
-	 * Hands the Roomba back to the snapshots where the server has it. On
-	 * the local player's first Roomba, a short shot shows it at work.
-	 */
-	function finishDelivery(
-		view : RoombaView,
-		first: boolean
-	): void {
+	/** Hands the Roomba back to the snapshots where the server has it. */
+	function finishDelivery(view: RoombaView): void {
 		if (view.delivery?.label) engine.removeEntity(view.delivery.label)
 		view.delivery       = null
 		view.x              = view.targetX
@@ -1240,15 +1246,6 @@ export namespace Roombas {
 		view.followToH      = view.targetH
 		view.followDuration = 0
 		placeRoomba(view)
-		DustSprites.playRing(view.x, view.z)
-		if (!first) return
-
-		const name   = POP_COLORS[view.color].name.toLowerCase()
-		const at     = Vector3.create(view.x, BS.FLOOR_Y + 0.4, view.z)
-		const from   = Vector3.create(view.x, BS.FLOOR_Y + 3.5, view.z - 7)
-		UnlockCamera.playShot(from, at, DELIVERY_SHOT_MS, () => {
-			Tanks.showHint(`Roombas collect ${name} pops for you while you play`, OWN_COLOR, DELIVERY_SHOT_MS)
-		})
 	}
 
 
@@ -1464,7 +1461,7 @@ export namespace Roombas {
 			return
 		}
 
-		pendingBuy = { color, at: Date.now(), first: getOwnedCount() === 0 }
+		pendingBuy = { color, at: Date.now() }
 		ClientMessaging.requestRoombasBuy(color)
 		const shop = shops[color]
 		if (shop) ScreenParticles.spendTo(shop.display.anchor, cost)
