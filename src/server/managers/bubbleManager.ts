@@ -293,7 +293,12 @@ export namespace BubbleManager {
 				if (CHRISTMAS_REINDEER) {
 					const source = positions[i]
 					const point  = pickCloudPosition(source % WHITE_POP, extras, release)
-					const drop   = avoidTanks(clampX(point.x), clampZ(point.z))
+					const x      = Number.isFinite(point?.x) ? point.x : BS.ARENA_OFFSET + BS.ARENA_SIZE_X / 2
+					const z      = Number.isFinite(point?.z) ? point.z : BS.ARENA_OFFSET + BS.ARENA_SIZE_Z / 2
+					if (x !== point?.x || z !== point?.z) {
+						console.log('BubbleManager: flushSpawns: missing reindeer drop', source, release)
+					}
+					const drop   = avoidTanks(clampX(x), clampZ(z))
 					positions[i] = packPosition(drop.x, drop.z, Math.min(source, WHITE_POP))
 				}
 				const landAt = (CHRISTMAS_REINDEER ? release : now + getSpawnStaggerMs(start + i, count)) + getRainFallDuration()

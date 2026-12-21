@@ -1,6 +1,5 @@
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { CHRISTMAS_REINDEER } from 'src/shared/settings'
-import { avoidTanks } from 'src/shared/tanks'
 import { hashPair, mulberry32 } from 'src/shared/utils/seededRandom'
 
 
@@ -78,7 +77,9 @@ export function isReindeerOverHall(pose: ReindeerPose): boolean {
 // MARK: getReindeerDropPose
 /**
  * Picks a currently overhead reindeer and applies a small readable trail
- * jitter. The server owns the random choice, clients only need the final pop.
+ * jitter. Always returns a hall point: tank avoidance happens later, and a
+ * missing drop would stop the whole rain batch. The server owns the random
+ * choice, clients only need the final pop.
  */
 export function getReindeerDropPose(
 	seed        : number,
@@ -90,16 +91,29 @@ export function getReindeerDropPose(
 	const maxZ   = BS.ARENA_OFFSET + BS.ARENA_SIZE_Z - margin
 	const side   = (Math.random() * 2 - 1) * ReindeerSettings.TAIL_SPREAD
 	const drops  : { x: number, z: number }[] = []
+	let fallback  : { x: number, z: number } | null = null
+	let fallbackD = Infinity
 	for (let lane = 0; lane < ReindeerSettings.LANES_PER_SOURCE; lane++) {
 		const pose    = getReindeerPose(seed, lane, serverTimeMs)
 		const heading = pose.yaw * Math.PI / 180
 		const x       = pose.x - Math.sin(heading) * ReindeerSettings.TAIL_BACK + Math.cos(heading) * side
 		const z       = pose.z - Math.cos(heading) * ReindeerSettings.TAIL_BACK - Math.sin(heading) * side
-		if (x < min || x > maxX || z < min || z > maxZ) continue
-		// The north tank row can push a landing back towards the wall.
-		if (avoidTanks(x, z).z <= maxZ) drops.push({ x, z })
+		if (x >= min && x <= maxX && z >= min && z <= maxZ) {
+			drops.push({ x, z })
+			continue
+		}
+
+		const clamped = { x: clamp(x, min, maxX), z: clamp(z, min, maxZ) }
+		const dx      = x - clamped.x
+		const dz      = z - clamped.z
+		const dist    = dx * dx + dz * dz
+		if (dist < fallbackD) {
+			fallback  = clamped
+			fallbackD = dist
+		}
 	}
-	return drops[Math.floor(Math.random() * drops.length)]
+	if (drops.length > 0) return drops[Math.floor(Math.random() * drops.length)]
+	return fallback ?? { x: (min + maxX) / 2, z: (min + maxZ) / 2 }
 }
 
 
@@ -161,3 +175,14 @@ function crossing(
 	const last    = acrossX ? { x: high, z: b } : { x: b, z: high }
 	return random() < 0.5 ? { acrossX, start: first, end: last } : { acrossX, start: last, end: first }
 }
+
+
+// MARK: clamp
+function clamp(
+	value: number,
+	min  : number,
+	max  : number
+): number {
+	return Math.max(min, Math.min(max, value))
+}
+
