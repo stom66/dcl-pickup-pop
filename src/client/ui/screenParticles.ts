@@ -6,6 +6,7 @@ import { easingFunctions } from '@stom66/dcl-ui-component-kit'
 import { RAIN_COLORS } from 'src/shared/bubbles'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { Vacuums } from 'src/client/bubbles/vacuums'
 
 
 // MARK: Vars
@@ -48,7 +49,7 @@ type Particle = {
 	/** A fixed end point, or null to follow `toWorld` on screen. */
 	to       : ScreenPoint | null
 	toWorld  : Vector3 | null
-	/** Follow the backpack icon, which the HUD moves. */
+	/** Follow the backpack, as the player moves. */
 	toPack   : boolean
 	/** Sideways bow of the path, in screen heights. */
 	bend     : number
@@ -61,7 +62,7 @@ type Particle = {
 /**
  * Short-lived on-screen particles, drawn by `ParticlesLayer`: celebration
  * sparks bursting from a point, pops streaming from a point into the
- * backpack icon, and pops flying from the backpack bar to a point in the
+ * backpack, and pops flying from the backpack to a point in the
  * world when pops are spent. Positions are fractions of the screen, so
  * they do not depend on the UI's virtual pixel size.
  */
@@ -69,29 +70,10 @@ export namespace ScreenParticles {
 
 	const live: Particle[] = []
 	let nextId = 1
-	// Where the HUD draws the backpack bar; the HUD sets it each frame
-	let pack = { centerY: 0.92, halfWidth: 0.14, iconX: 0.42 }
-
-
-	// MARK: setPackAnchor
-	/**
-	 * Tells the particles where the HUD's backpack is, in the HUD's virtual
-	 * pixels: the bar's middle height above the bottom of the screen, the
-	 * row's width, the virtual canvas height, and the backpack icon's
-	 * centre measured from the left of that row.
-	 */
-	export function setPackAnchor(
-		bottomPx      : number,
-		widthPx       : number,
-		canvasHeightPx: number,
-		iconCenterPx  : number
-	): void {
-		const canvasW = canvasHeightPx * getAspect()
-		pack = {
-			centerY  : 1 - bottomPx / canvasHeightPx,
-			halfWidth: (widthPx / 2) / canvasW,
-			iconX    : 0.5 + (iconCenterPx - widthPx / 2) / canvasW,
-		}
+	// MARK: packPosition
+	function packPosition(): ScreenPoint {
+		const center = Vacuums.localTankCenter()
+		return (center && worldToScreen(center)) ?? { x: 0.5, y: 0.9 }
 	}
 
 
@@ -171,7 +153,7 @@ export namespace ScreenParticles {
 
 	// MARK: spendTo
 	/**
-	 * Pops leaving the backpack bar and flying into `target` (a world
+	 * Pops leaving the backpack and flying into `target` (a world
 	 * position, such as a shop computer) on screen. More pops for bigger
 	 * prices, coloured like the pops the player carries.
 	 */
@@ -182,6 +164,7 @@ export namespace ScreenParticles {
 		const now   = Date.now()
 		const count = Math.max(6, Math.min(24, Math.round(Math.sqrt(cost))))
 		const tints = carriedTints()
+		const pack  = packPosition()
 
 		for (let i = 0; i < count; i++) {
 			add({
@@ -190,7 +173,7 @@ export namespace ScreenParticles {
 				size    : 48 + Math.random() * 30,
 				startAt : now + i * 35,
 				duration: 560 + Math.random() * 200,
-				from    : { x: 0.5 + (Math.random() * 2 - 1) * pack.halfWidth, y: pack.centerY },
+				from    : pack,
 				to      : null,
 				toWorld : target,
 				toPack  : false,
@@ -204,9 +187,9 @@ export namespace ScreenParticles {
 
 	// MARK: streamToPack
 	/**
-	 * A guided stream of pops from `from` into the backpack icon. They share
-	 * one curved path and leave one after another, following the icon if the
-	 * HUD moves. `pops` only decides how many are drawn.
+	 * A guided stream of pops from `from` into the backpack. They share
+	 * one curved path and leave one after another, following the player as
+	 * they move. `pops` only decides how many are drawn.
 	 */
 	export function streamToPack(
 		from : ScreenPoint,
@@ -245,6 +228,7 @@ export namespace ScreenParticles {
 	export function sample(): ScreenParticle[] {
 		const now = Date.now()
 		const out: ScreenParticle[] = []
+		let pack: ScreenPoint | undefined
 
 		for (let i = live.length - 1; i >= 0; i--) {
 			const particle = live[i]
@@ -256,7 +240,7 @@ export namespace ScreenParticles {
 			if (t < 0) continue
 
 			const end = particle.toPack
-				? { x: pack.iconX, y: pack.centerY }
+				? (pack ??= packPosition())
 				: particle.to ?? (particle.toWorld ? worldToScreen(particle.toWorld) : null) ?? particle.from
 			const point = particle.kind === 'spark'
 				? lerpPoint(particle.from, end, easingFunctions.easeOutCubic(t))

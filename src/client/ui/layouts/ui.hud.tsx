@@ -5,14 +5,12 @@ import ReactEcs, { UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
 import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getTheme, resolveTypographySize, scaleThemeFontSize, tweenValue } from '@stom66/dcl-ui-component-kit'
 
 import { getLevelInfo, RAIN_COLORS } from 'src/shared/bubbles'
-import { sumCounts } from 'src/shared/tanks'
 import { UpgradeId } from 'src/shared/upgrades'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, UpgradePick } from 'src/client/bubbles/playerAbilities'
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
-import { ScreenParticles } from 'src/client/ui/screenParticles'
 import { ScreenStage } from 'src/client/ui/screenStage'
 import { upgradeCardRestCenter, upgradeCardSize } from 'src/client/ui/upgradeCardPlace'
 
@@ -36,9 +34,6 @@ const PANEL_ALPHA    = 0.82
 const ACCENT         = Color4.fromHexString('#7fd8ff')
 const GOLD           = Color4.fromHexString('#ffd257')
 const FULL_RED       = Color4.fromHexString('#ff4d4d')
-const PACK_HEIGHT    = 34
-const PACK_BAR       = 12
-const PACK_ICON      = 40
 const ROOT_MARGIN    = 18
 const FULL_HEIGHT    = 52
 const FULL_GAP       = 16
@@ -50,7 +45,7 @@ const VIRTUAL_CANVAS = {
 const SEGMENT_COLORS = RAIN_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
 
 
-// Use the same six colours as the backpack meter.
+// Use the same six colours as the pops.
 const UPGRADE_ICON_COLORS: Record<UpgradeId, Color4> = {
 	[UpgradeId.REACH]         : SEGMENT_COLORS[0],
 	[UpgradeId.SPEED]         : SEGMENT_COLORS[2],
@@ -405,7 +400,7 @@ function upgradePanel(
 /**
  * Bottom-centre HUD, top to bottom: BACKPACK FULL (while the pack is full,
  * kept at least a third of the way up the screen), the tank launch banner, the ability hotbar with
- * radial cooldowns, the backpack meter (filled by colour), and the level
+ * radial cooldowns, and the level
  * progress bar with a level badge. Reads the local predicted total so the
  * bar moves the moment a pop is collected.
  */
@@ -499,86 +494,6 @@ export class HudLayer extends Layer {
 				uiBackground = {{ color: alpha(theme.colors.dark, 0.9) }}
 			>
 				{strokedText('hud-full-text', 'BACKPACK FULL', fitFontSize(24), FULL_RED)}
-			</UiEntity>
-		)
-	}
-
-
-	// MARK: packRow
-	/**
-	 * Backpack: an icon, a bar split into colour segments for what the server
-	 * says is carried, and the count. Turns red with a prompt when that
-	 * confirmed total fills the pack. Predicted pickups are left out, so a
-	 * pickup the server rejects cannot mark an empty bar as full.
-	 *
-	 * Segments sit in a row, each as wide as its share of the pack. A stacked
-	 * bar would let an empty front segment cover the colours behind it.
-	 */
-	private packRow(): ReactEcs.JSX.Element {
-		const theme     = getTheme()
-		const carried   = BubbleField.getCarried(getPlayer()?.userId)
-		const held      = sumCounts(carried)
-		const capacity  = Math.max(1, BubbleField.getLocalStats().backpackCapacity)
-		const full      = BubbleField.isLocalPackFull()
-		const scale     = held > capacity ? capacity / held : 1
-		const segments: ReactEcs.JSX.Element[] = []
-
-		for (let i = 0; i < SEGMENT_COLORS.length; i++) {
-			const count = carried[i] ?? 0
-			if (count <= 0) continue
-			const share = (count * scale / capacity) * 100
-			segments.push(
-				<UiEntity
-					key          = {`hud-pack-seg-${i}`}
-					uiTransform  = {{ width: `${share}%`, height: '100%' }}
-					uiBackground = {{ color: SEGMENT_COLORS[i] }}
-				/>
-			)
-		}
-
-		return (
-			<UiEntity
-				key         = "hud-pack"
-				uiTransform = {{ width: HUD_WIDTH, height: PACK_HEIGHT, flexDirection: 'row', alignItems: 'center', margin: { bottom: 6 } }}
-			>
-				<UiEntity
-					key          = "hud-pack-icon"
-					uiTransform  = {{ width: PACK_ICON, height: PACK_ICON, borderRadius: PACK_ICON / 2, borderWidth: 2, borderColor: full ? FULL_RED : theme.colors.light, alignItems: 'center', justifyContent: 'center', margin: { right: 8 } }}
-					uiBackground = {{ color: theme.colors.body }}
-				>
-					<GameIcon key="hud-pack-glyph" icon="backpack" fontSize={22} fontColor={full ? FULL_RED : theme.colors.light} />
-				</UiEntity>
-				<UiEntity
-					key          = "hud-pack-panel"
-					uiTransform  = {{ height: PACK_HEIGHT, flexGrow: 1, flexDirection: 'column', justifyContent: 'center', padding: { left: 12, right: 12 }, borderRadius: PACK_HEIGHT / 2, borderWidth: full ? 2 : 0, borderColor: FULL_RED }}
-					uiBackground = {{ color: alpha(theme.colors.dark, PANEL_ALPHA) }}
-				>
-					<UiEntity key="hud-pack-labels" uiTransform={{ width: '100%', height: 14, flexDirection: 'row', margin: { bottom: 2 } }}>
-						<Text
-							key         = "hud-pack-title"
-							uiTransform = {{ width: '60%', height: '100%', minHeight: 0, alignSelf: 'center' }}
-							value       = {full ? 'PACK FULL - bank at the tanks' : 'BACKPACK'}
-							fontSize    = {fitFontSize(11)}
-							fontColor   = {full ? FULL_RED : theme.colors.tertiary}
-							textAlign   = "middle-left"
-						/>
-						<Text
-							key         = "hud-pack-count"
-							uiTransform = {{ width: '40%', height: '100%', minHeight: 0, alignSelf: 'center' }}
-							value       = {`${formatNumber(held)} / ${formatNumber(capacity)}`}
-							fontSize    = {fitFontSize(11)}
-							fontColor   = {theme.colors.light}
-							textAlign   = "middle-right"
-						/>
-					</UiEntity>
-					<UiEntity
-						key          = "hud-pack-track"
-						uiTransform  = {{ width: '100%', height: PACK_BAR, flexDirection: 'row', borderRadius: PACK_BAR / 2, overflow: 'hidden' }}
-						uiBackground = {{ color: alpha(theme.colors.light, 0.12) }}
-					>
-						{segments}
-					</UiEntity>
-				</UiEntity>
 			</UiEntity>
 		)
 	}
@@ -686,7 +601,6 @@ export class HudLayer extends Layer {
 		// Keeps BACKPACK FULL about a third of the way up, higher when the stack is taller
 		const minimum = Math.round(canvas / 3) - ROOT_MARGIN - FULL_GAP
 		const slots   = PlayerAbilities.getSlots()
-		ScreenParticles.setPackAnchor(ROOT_MARGIN + BADGE_SIZE + PACK_HEIGHT / 2, HUD_WIDTH, canvas, PACK_ICON / 2)
 
 		return [
 			<UiEntity
@@ -705,7 +619,6 @@ export class HudLayer extends Layer {
 					>
 						{slots.map((slot) => this.hotbarSlot(slot))}
 					</UiEntity>
-					{this.packRow()}
 					{this.progressRow(total)}
 				</UiEntity>
 			</UiEntity>,
