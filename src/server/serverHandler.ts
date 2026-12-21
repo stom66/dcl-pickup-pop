@@ -5,9 +5,10 @@ import { GameStatus } from 'src/shared/enums'
 import { MessageType, net } from 'src/shared/net'
 import { IS_DEV } from 'src/shared/settings'
 import type { ShopStation } from 'src/shared/shop'
-import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload } from 'src/shared/types/shared-types'
+import { RequestBubblesBankPayload, RequestBubblesCollectPayload, RequestBubblesMortarPayload, RequestBubblesReachPayload, RequestBubblesSettingsPayload, RequestGameStateSetPayload, RequestPlayerPreferencesUpdatePayload, RequestPlayerScoreChangePayload, RequestPlayerUpgradeChoosePayload, RequestRoombasBuyPayload, RequestRoombasKickPayload, RequestRoombasSellPayload, RequestAbilitiesBuyPayload, RequestAscensionPerkPayload, RequestTanksTradePayload, RequestAdminActionPayload } from 'src/shared/types/shared-types'
 
 import { GameStateManager } from 'src/server/gameStates/gameStateManager'
+import { AdminManager } from 'src/server/managers/adminManager'
 import { AscensionManager } from 'src/server/managers/ascensionManager'
 import { BubbleManager } from 'src/server/managers/bubbleManager'
 import { PlayerPreferencesManager } from 'src/server/managers/playerPreferencesManager'
@@ -160,6 +161,9 @@ export namespace serverHandler {
 		net.onMessage(MessageType.REQUEST_PLAYER_PROGRESS_RESET_ALL, (_data, context) => {
 			handleRequestPlayerProgressResetAll(context)
 		})
+		net.onMessage(MessageType.REQUEST_ADMIN_ACTION, (data, context) => {
+			handleRequestAdminAction(data, context)
+		})
 	}
 
 
@@ -182,6 +186,20 @@ export namespace serverHandler {
 			return false
 		}
 		return true
+	}
+
+
+	// MARK: handleRequestAdminAction
+	/**
+	 * Admin menu: gifts and scene treats. Admin wallets only (any sender in
+	 * development, as for debug requests).
+	 */
+	export function handleRequestAdminAction(
+		data   : RequestAdminActionPayload,
+		context: any
+	) {
+		if (!assertDebugRequest(context, 'handleRequestAdminAction')) return
+		AdminManager.run(getUserId(context), String(data?.action ?? ''), String(data?.target ?? ''), Number(data?.amount ?? 0))
 	}
 
 

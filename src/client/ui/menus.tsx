@@ -2,6 +2,8 @@ import { isMobile } from '@dcl/sdk/platform'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { FontAwesome, Layer, Text, Toggle, getTheme } from '@stom66/dcl-ui-component-kit'
 
+import { fitFontSize } from 'src/client/ui/fitFontSize'
+
 
 // MARK: Vars
 export const MENU_BUTTON_SIZE  = 72
@@ -11,6 +13,7 @@ export const MENU_BUTTON_GAP   = 8
 export const MENU_PANEL_TOP    = MENU_BUTTON_TOP + MENU_BUTTON_SIZE + 8
 export const MENU_CLOSE_SIZE   = 36
 export const MENU_ROW_HEIGHT   = 44
+export const MENU_ROW_COMPACT  = 28
 
 const MENU_ICON_SIZE  = 32
 const MENU_LABEL_SIZE = 11
@@ -163,6 +166,7 @@ export function menuPanelHeader(
 	title  : string,
 	padding: number,
 	onClose: () => void,
+	fontSize: number = 20,
 ): ReactEcs.JSX.Element[] {
 	const theme = getTheme()
 
@@ -170,7 +174,7 @@ export function menuPanelHeader(
 		<Text
 			key         = {`${key}-title`}
 			value       = {title}
-			fontSize    = {20}
+			fontSize    = {fontSize}
 			fontColor   = {theme.colors.primary}
 			textAlign   = "middle-left"
 			textWrap    = "nowrap"
@@ -227,25 +231,29 @@ export function menuSectionHeader(
 // MARK: menuToggleRow
 /**
  * A label on the left and an on/off toggle on the right. `onChange` runs
- * only for a press that started on this toggle.
+ * only for a press that started on this toggle. `compact` is the short
+ * row the debug menu uses.
  */
 export function menuToggleRow(
 	id      : string,
 	label   : string,
 	enabled : boolean,
 	onChange: (value: boolean) => void,
+	compact : boolean = false,
 ): ReactEcs.JSX.Element {
-	const theme = getTheme()
+	const theme        = getTheme()
+	const rowHeight    = compact ? MENU_ROW_COMPACT : MENU_ROW_HEIGHT
+	const toggleHeight = compact ? 20 : 30
 
 	return (
 		<UiEntity
 			key          = {`menu-toggle-${id}`}
-			uiTransform  = {{ width: '100%', height: MENU_ROW_HEIGHT, positionType: 'relative', borderRadius: 6 }}
+			uiTransform  = {{ width: '100%', height: rowHeight, positionType: 'relative', borderRadius: 6 }}
 			uiBackground = {{ color: theme.colors.dark }}
 		>
 			<Text
 				value       = {label}
-				fontSize    = {15}
+				fontSize    = {compact ? fitFontSize(12) : 15}
 				fontColor   = {theme.colors.light}
 				textWrap    = "nowrap"
 				uiTransform = {{ positionType: 'absolute', position: { left: 12, top: 0 }, width: '70%', height: '100%', justifyContent: 'center' }}
@@ -253,13 +261,13 @@ export function menuToggleRow(
 			<Toggle
 				id              = {`menu-toggle-${id}`}
 				value           = {enabled}
-				height          = {30}
+				height          = {toggleHeight}
 				backgroundColor = {enabled ? theme.colors.primary : theme.colors.light}
 				toggleColor     = {enabled ? theme.colors.light : theme.colors.dark}
 				borderColor     = {enabled ? theme.colors.primary : theme.colors.dark}
 				borderWidth     = {1}
-				borderRadius    = {15}
-				uiTransform     = {{ positionType: 'absolute', position: { right: 8, top: (MENU_ROW_HEIGHT - 30) / 2 } }}
+				borderRadius    = {toggleHeight / 2}
+				uiTransform     = {{ positionType: 'absolute', position: { right: 8, top: (rowHeight - toggleHeight) / 2 } }}
 				onMouseDown     = {() => { pressedToggle = id }}
 				onMouseUp       = {() => { pressedToggle = null }}
 				onChange        = {(value) => { if (isMobile() || pressedToggle === id) onChange(value) }}

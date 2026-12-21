@@ -6,7 +6,7 @@ import { ButtonText, Column, FontAwesome, Layer, Row, Text, ZoneType, getTheme }
 import { POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerRewards } from 'src/shared/components/definitions/shared.playerRewards'
-import { getRewardXp, RewardKind, RewardSettings } from 'src/shared/rewards'
+import { getRewardXp, RewardKind, RewardOffer, RewardSettings } from 'src/shared/rewards'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -31,13 +31,34 @@ const ICONS: Record<string, string> = {
 	[RewardKind.UPDATE] : 'star',
 	[RewardKind.OFFLINE]: 'robot',
 	[RewardKind.GIFT]   : 'gift',
+	[RewardKind.ADMIN]  : 'gift',
+}
+
+/** Stand-in reward for Debug > UI tests. Claiming it sends nothing to the server. */
+const PREVIEW_OFFER: RewardOffer = {
+	id     : 'preview',
+	kind   : RewardKind.DAILY,
+	title  : 'Daily reward',
+	message: 'Preview only: claiming this gives nothing.',
+	xpShare: RewardSettings.XP_SHARE,
+	xp     : 0,
+	pops   : POP_COLORS.map((_, index) => index === 0 ? 100 : 0),
+}
+
+let rewardsLayer: RewardsLayer | null = null
+
+
+// MARK: previewReward
+/** Shows the reward popup with a stand-in reward. Debug > UI tests calls this. */
+export function previewReward(): void {
+	rewardsLayer?.preview()
 }
 
 
 /**
  * The reward popup: one pending reward at a time from the local player's
  * `PlayerRewards` queue (daily login, streak, update, offline Roombas,
- * playtime gifts), with what it gives and a Claim button. Claiming bursts
+ * playtime gifts, admin gifts), with what it gives and a Claim button. Claiming bursts
  * confetti and plays the fanfare; the server grants it. Waits a few
  * seconds after joining so it does not cover the loading view, and stays
  * hidden during a cinematic. While any reward is still unclaimed, upgrade
@@ -49,18 +70,28 @@ export class RewardsLayer extends Layer {
 	private claimedId : string | null = null
 	private claimedAt = 0
 	private showAfter = 0
+	private previewing = false
 
 
 	// MARK: constructor
 	constructor() {
 		super({ id: 'rewards', zone: ZoneType.None, zIndex: 1500 })
+		rewardsLayer = this
 		ScreenStage.setRewardOccupier(() => this.hasPending())
+	}
+
+
+	// MARK: preview
+	/** Shows the stand-in reward until it is claimed. */
+	preview(): void {
+		this.previewing = true
 	}
 
 
 	// MARK: hasPending
 	/** True while the local player still has a reward waiting to be claimed. */
 	private hasPending(): boolean {
+		if (this.previewing) return true
 		const userId  = getPlayer()?.userId
 		const pending = userId ? ComponentStore.getOrNull(PlayerRewards, userId)?.pending : undefined
 		return (pending?.length ?? 0) > 0
@@ -75,10 +106,12 @@ export class RewardsLayer extends Layer {
 		if (now - this.joinedAt < RewardSettings.FIRST_POPUP_DELAY_MS || now < this.showAfter) return []
 
 		const userId = getPlayer()?.userId
-		const offer  = userId ? ComponentStore.getOrNull(PlayerRewards, userId)?.pending[0] : undefined
+		const offer  = this.previewing
+			? PREVIEW_OFFER
+			: userId ? ComponentStore.getOrNull(PlayerRewards, userId)?.pending[0] : undefined
 		if (!offer) return []
 		// Shown again if the server has not taken it off the queue after a while (a lost message)
-		if (offer.id === this.claimedId && now - this.claimedAt < 5000) return []
+		if (!this.previewing && offer.id === this.claimedId && now - this.claimedAt < 5000) return []
 
 		const theme  = getTheme()
 		const xp     = getRewardXp(offer, BubbleField.getLocalTotal())
@@ -98,6 +131,8 @@ export class RewardsLayer extends Layer {
 				/>
 			)
 		}
+		const ascensions = offer.ascensions ?? 0
+		if (ascensions > 0) lines.push(this.grantLine('reward-ascensions', 'star', GOLD, `+${formatNumber(ascensions)} ${ascensions === 1 ? 'ascension' : 'ascensions'}`))
 		offer.pops.forEach((count, color) => {
 			if (count > 0) lines.push(this.grantLine(`reward-pops-${color}`, 'circle', SWATCHES[color], `+${formatNumber(count)} ${POP_COLORS[color].name.toLowerCase()} pops`))
 		})
@@ -166,11 +201,15 @@ export class RewardsLayer extends Layer {
 	 * server has taken the reward off the queue, then the next one can show.
 	 */
 	private claim(id: string): void {
-		if (this.claimedId === id && Date.now() - this.claimedAt < 5000) return
-		this.claimedId = id
-		this.claimedAt = Date.now()
+		if (this.previewing) {
+			this.previewing = false
+		} else {
+			if (this.claimedId === id && Date.now() - this.claimedAt < 5000) return
+			this.claimedId = id
+			this.claimedAt = Date.now()
+			ClientMessaging.requestRewardClaim(id)
+		}
 		this.showAfter = Date.now() + BETWEEN_MS
-		ClientMessaging.requestRewardClaim(id)
 		PopAudio.playUnlock()
 		ScreenParticles.confetti({ x: 0.5, y: 0.45 }, 64)
 	}

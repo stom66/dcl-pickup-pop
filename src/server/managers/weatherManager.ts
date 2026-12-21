@@ -123,6 +123,29 @@ export namespace WeatherManager {
 	}
 
 
+	// MARK: adminCloud
+	/**
+	 * Admin: adds one free cloud for `CLOUD_MS`, wherever the admin is.
+	 * Still limited to `MAX_EXTRA_CLOUDS`. Returns false when the sky is full.
+	 */
+	export function adminCloud(): boolean {
+		const now   = Date.now()
+		const state = read()
+		state.extraUntil = state.extraUntil.filter((until) => until > now)
+		if (state.extraUntil.length >= WS.MAX_EXTRA_CLOUDS) {
+			console.log('WeatherManager: adminCloud: rejected, sky full')
+			return false
+		}
+
+		let until = now + WS.CLOUD_MS
+		while (state.extraUntil.indexOf(until) !== -1) until += 1
+		state.extraUntil.push(until)
+		write(state)
+		console.log('WeatherManager: adminCloud: until', until)
+		return true
+	}
+
+
 	// MARK: tick
 	function tick(dt: number): void {
 		elapsed += dt

@@ -4,6 +4,7 @@ import { Layer, SetupUiComponentKit, ZoneType, hideTooltip, particleHostLayer, t
 import { DYNAPUFF_FONT } from 'src/shared/fonts'
 
 import { upgradeConfettiHost } from 'src/client/bubbles/playerAbilities'
+import { AdminMenuLayer, AdminMenuPanelLayer } from 'src/client/ui/layouts/ui.admin'
 import { AscensionLayer } from 'src/client/ui/layouts/ui.ascension'
 import { BoostsLayer } from 'src/client/ui/layouts/ui.boosts'
 import { CinematicBarsLayer, UnlockHintLayer } from 'src/client/ui/layouts/ui.cinematic'
@@ -66,6 +67,8 @@ export function SetupUI() {
 		new PlayerStatsLayer(),
 		new PlayerStatsPanelLayer(),
 		new AscensionLayer(),
+		new AdminMenuLayer(),
+		new AdminMenuPanelLayer(),
 		new DebugMenuLayer(),
 		new DebugMenuPanelLayer(),
 		new DebugComponentsLayer(),

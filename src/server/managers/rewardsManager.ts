@@ -1,8 +1,10 @@
 import { POP_COLORS } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
+import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { PlayerRewards } from "src/shared/components/definitions/shared.playerRewards"
 import { VERSION } from "src/shared/data/version"
 import { getRoombaSpeed } from "src/shared/gadgets"
+import { PlayerStatsEnum } from "src/shared/metrics/playerStats"
 import { formatDuration, getNextGiftMinutes, getOfflinePops, getRewardXp, giftOfferId, isHourGift, isReturningReward, maxGiftAccrualSeconds, RewardKind, RewardOffer, RewardSettings, utcDay } from "src/shared/rewards"
 import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
 import { formatNumber } from "src/shared/utils/formatNumber"
@@ -12,6 +14,7 @@ import { BubbleManager } from "src/server/managers/bubbleManager"
 import { PlayerActivityManager } from "src/server/managers/playerActivityManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
+import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 
 
 /** Saved per player under `playerRewards`. */
@@ -65,6 +68,7 @@ export namespace RewardsManager {
 	const STORAGE_KEY = 'playerRewards'
 	const sessions    = new Map<string, RewardsSession>()
 	let onClaimed     : ((userId: string) => void) | null = null
+	let adminGiftCount = 0
 
 
 	// MARK: setOnClaimed
@@ -115,6 +119,7 @@ export namespace RewardsManager {
 					xpShare: Math.min(5, readNumber(offer.xpShare)),
 					xp     : readNumber(offer.xp),
 					pops   : POP_COLORS.map((_c, i) => Array.isArray(offer.pops) ? readNumber(offer.pops[i]) : 0),
+					ascensions: Math.min(100, Math.max(0, Math.floor(readNumber(offer.ascensions)))),
 				})
 			}
 		}
@@ -167,7 +172,7 @@ export namespace RewardsManager {
 		const nextGift = next === null ? 0 : Date.now() + Math.max(0, next * 60 - played) * 1000
 
 		ComponentStore.createOrReplace(PlayerRewards, {
-			pending    : state.pending.map((offer) => ({ ...offer, pops: [...offer.pops] })),
+			pending    : state.pending.map((offer) => ({ ...offer, pops: [...offer.pops], ascensions: offer.ascensions ?? 0 })),
 			nextGiftAt : nextGift,
 			restLeaveBy: state.restLeaveBy,
 		}, session.userId)
@@ -573,8 +578,61 @@ export namespace RewardsManager {
 		offer.pops.forEach((count, color) => {
 			if (count > 0) added += BubbleManager.addCarried(userId, color, count)
 		})
-		console.log('RewardsManager: claim:', userId, id, 'xp', xp, 'pops', added)
+		const ascensions = grantAscensions(userId, offer.ascensions ?? 0)
+		console.log('RewardsManager: claim:', userId, id, 'xp', xp, 'pops', added, 'ascensions', ascensions)
 		onClaimed?.(userId)
+	}
+
+
+	// MARK: grantAscensions
+	/**
+	 * Adds ascensions to a player's count (perk points, star badge and the
+	 * ascensions board follow it). Returns how many were added.
+	 */
+	function grantAscensions(
+		userId: string,
+		count : number
+	): number {
+		const add = Math.max(0, Math.floor(count))
+		if (add <= 0) return 0
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats === null) return 0
+		stats.ascensions = (stats.ascensions ?? 0) + add
+		PlayerStatsTracker.raiseTo(userId, PlayerStatsEnum.ASCENSIONS, stats.ascensions)
+		return add
+	}
+
+
+	// MARK: offerAdminGift
+	/**
+	 * Queues an admin gift for a player in the scene: flat XP and
+	 * ascensions, shown in the reward popup and granted when they claim it.
+	 * Returns false when their rewards are not loaded yet.
+	 */
+	export function offerAdminGift(
+		userId    : string,
+		xp        : number,
+		ascensions: number
+	): boolean {
+		const session = sessions.get(normalizeUserId(userId))
+		if (!session?.backed.isLoaded()) {
+			console.log('RewardsManager: offerAdminGift: rejected, rewards not loaded', userId)
+			return false
+		}
+
+		const offer: RewardOffer = {
+			id        : `admin-${Date.now()}-${adminGiftCount++}`,
+			kind      : RewardKind.ADMIN,
+			title     : 'You\'ve received an admin gift!',
+			message   : 'Either you did something very right, or he did something very wrong. Either way, congratulations.',
+			xpShare   : 0,
+			xp        : Math.max(0, Math.round(xp)),
+			pops      : POP_COLORS.map(() => 0),
+			ascensions: Math.max(0, Math.floor(ascensions)),
+		}
+		session.backed.update((state) => stripClaimed(session, { ...state, pending: [...state.pending, offer] }))
+		console.log('RewardsManager: offerAdminGift:', userId, offer.id, 'xp', offer.xp, 'ascensions', offer.ascensions)
+		return true
 	}
 
 

@@ -1,5 +1,6 @@
 import { engine } from "@dcl/sdk/ecs"
 
+import { AdminSettings } from "src/shared/admin"
 import { BubbleSettings as BS, clampX, clampZ, getCloudPosition, getLevelInfo } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
@@ -42,6 +43,8 @@ export namespace SpecialPopManager {
 
 	const live   : SpecialPop[] = []
 	const nextAt = new Map<SpecialPopKind, number>()
+	/** Server time an admin rush of each kind ends. */
+	const rushUntil = new Map<SpecialPopKind, number>()
 	let nextId   = 1
 	let elapsed  = 0
 
@@ -61,6 +64,30 @@ export namespace SpecialPopManager {
 	}
 
 
+	// MARK: nextGap
+	/** Wait before the next pop of `kind`, shorter while an admin rush runs. */
+	function nextGap(
+		kind: SpecialPopKind,
+		now : number
+	): number {
+		const gap = randomGap(kind === SpecialPopKind.GOLDEN ? SP.GOLDEN_GAP_S : SP.LUCKY_GAP_S)
+		return (rushUntil.get(kind) ?? 0) > now ? gap / AdminSettings.RUSH_MULTIPLIER : gap
+	}
+
+
+	// MARK: startRush
+	/**
+	 * Admin: `kind` pops fall `RUSH_MULTIPLIER` times as often for
+	 * `RUSH_MS` (a running rush restarts). The next one is brought forward.
+	 */
+	export function startRush(kind: SpecialPopKind): void {
+		const now = Date.now()
+		rushUntil.set(kind, now + AdminSettings.RUSH_MS)
+		nextAt.set(kind, Math.min(nextAt.get(kind) ?? now, now + nextGap(kind, now)))
+		console.log('SpecialPopManager: startRush:', kind, 'until', now + AdminSettings.RUSH_MS)
+	}
+
+
 	// MARK: tick
 	function tick(dt: number): void {
 		elapsed += dt
@@ -77,7 +104,7 @@ export namespace SpecialPopManager {
 		const anyone = engine.getEntitiesWith(PlayerBubbleStats)[Symbol.iterator]().next().done !== true
 		for (const kind of [SpecialPopKind.GOLDEN, SpecialPopKind.LUCKY]) {
 			if ((nextAt.get(kind) ?? 0) > now) continue
-			nextAt.set(kind, now + randomGap(kind === SpecialPopKind.GOLDEN ? SP.GOLDEN_GAP_S : SP.LUCKY_GAP_S))
+			nextAt.set(kind, now + nextGap(kind, now))
 			if (!anyone || live.length >= SP.MAX_ACTIVE) continue
 			spawn(kind, now)
 			changed = true

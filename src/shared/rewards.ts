@@ -50,6 +50,8 @@ export enum RewardKind {
 	UPDATE  = 'update',
 	OFFLINE = 'offline',
 	GIFT    = 'gift',
+	/** Sent by an admin from the admin menu. */
+	ADMIN   = 'admin',
 }
 
 
@@ -65,6 +67,8 @@ export type RewardOffer = {
 	xp     : number
 	/** Pops per `POP_COLORS` index put in the backpack on claim, up to its room. */
 	pops   : number[]
+	/** Ascensions given back on claim (admin gifts); missing means 0. */
+	ascensions?: number
 }
 
 
@@ -79,6 +83,26 @@ export function getRewardXp(
 ): number {
 	const share = Math.max(0, offer.xpShare) * getLevelInfo(score).levelTarget
 	return Math.max(0, Math.round(share + Math.max(0, offer.xp)))
+}
+
+
+// MARK: getLevelsXp
+/**
+ * XP that takes a player with `score` XP up exactly `levels` levels: the
+ * requirement of their current level and of each level after it.
+ */
+export function getLevelsXp(
+	score : number,
+	levels: number
+): number {
+	let total = 0
+	let at    = Math.max(0, Math.floor(score))
+	for (let i = 0; i < Math.max(0, Math.floor(levels)); i++) {
+		const step = getLevelInfo(at).levelTarget
+		total += step
+		at    += step
+	}
+	return total
 }
 
 

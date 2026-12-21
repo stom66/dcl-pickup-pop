@@ -44,6 +44,7 @@ export enum MessageType {
 	REQUEST_ASCENSION_UNLOCK = 'requestAscensionUnlock',
 
 	REQUEST_REWARD_CLAIM         = 'requestRewardClaim',
+	REQUEST_ADMIN_ACTION         = 'requestAdminAction',
 	REQUEST_SPECIAL_POP_COLLECT  = 'requestSpecialPopCollect',
 
 	REQUEST_MORTAR_UPGRADE = 'requestMortarUpgrade',
@@ -262,6 +263,13 @@ const Messages = {
 	// Claims the reward at the head of the sender's queue
 	[MessageType.REQUEST_REWARD_CLAIM]: Schemas.Map({
 		id: Schemas.String,
+	}),
+
+	// Admin menu request (`src/shared/admin.ts`); the server checks the sender is an admin
+	[MessageType.REQUEST_ADMIN_ACTION]: Schemas.Map({
+		action: Schemas.String,
+		target: Schemas.String,
+		amount: Schemas.Int,
 	}),
 
 	// The sender reached a golden or lucky pop

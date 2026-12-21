@@ -18,6 +18,8 @@ export const PlayerRewards = engine.defineComponent(
 			xpShare: Schemas.Number,
 			xp     : Schemas.Int,
 			pops   : Schemas.Array(Schemas.Int),
+			/** Ascensions given back on claim (admin gifts). */
+			ascensions: Schemas.Int,
 		})),
 		/** Server time the next playtime gift arrives if the player keeps playing; 0 when none is left today. */
 		nextGiftAt : Schemas.Int64,

@@ -139,6 +139,21 @@ export namespace ClientMessaging {
 	}
 
 
+	// MARK: requestAdminAction
+	/**
+	 * Sends an admin menu request. The server ignores it unless the sender
+	 * is an admin.
+	 */
+	export function requestAdminAction(
+		action: string,
+		target: string = '',
+		amount: number = 0
+	): void {
+		console.log('ClientMessaging: requestAdminAction:', action, target, amount)
+		net.send(MessageType.REQUEST_ADMIN_ACTION, { action, target, amount })
+	}
+
+
 	// MARK: requestWeatherCloud
 	/**
 	 * Asks the server to summon an extra cloud.

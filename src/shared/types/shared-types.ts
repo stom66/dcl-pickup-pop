@@ -204,3 +204,12 @@ export type GameDataSnapshot = {
 	phaseEndsAt: number
 	status     : GameStatus
 }
+
+
+// MARK: RequestAdminActionPayload
+export type RequestAdminActionPayload = {
+	action: string
+	/** A user id, or `ADMIN_TARGET_EVERYONE`; empty for scene actions. */
+	target: string
+	amount: number
+}
