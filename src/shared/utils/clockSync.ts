@@ -80,15 +80,6 @@ const createClockSync = () => {
 			if (offsetSamples.length > MAX_SAMPLES) offsetSamples.shift()
 
 			clockOffset = averageOffset(offsetSamples)
-
-			console.log(
-				'clockSync: updateOffset: clock offset updated:',
-				Math.round(clockOffset),
-				'ms (',
-				Math.round(clockOffset / 1000),
-				's) - samples:',
-				offsetSamples.length
-			)
 			notifyListeners()
 		},
 

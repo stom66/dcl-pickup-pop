@@ -6,11 +6,11 @@ import { ServerData } from "src/shared/components/definitions/server.data"
 import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { SharedGameData, SharedScoreBoard } from "src/shared/components/definitions/shared.gameData"
 import { LeaderboardAllTime, LeaderboardAscensions, LeaderboardPops, LeaderboardWeekly } from "src/shared/components/definitions/shared.leaderboard"
-import { PlayerAchievements } from "src/shared/components/definitions/shared.playerAchievements"
 import { PlayerBoosts, PlayerRewards } from "src/shared/components/definitions/shared.playerRewards"
 import { PlayerActivity } from "src/shared/components/definitions/shared.playerActivity"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { PlayerIdentity } from "src/shared/components/definitions/shared.playerIdentity"
+import { PlayerMilestones } from "src/shared/components/definitions/shared.playerMilestones"
 import { PlayerPreferences } from "src/shared/components/definitions/shared.playerPreferences"
 import { PlayerStatsAllTime, PlayerStatsPerGame, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
@@ -284,7 +284,7 @@ export const registry: ComponentRegistration[] = [
 		defaults   : () => createDefaultPlayerPreferences(),
 	},
 	{
-		component  : PlayerAchievements,
+		component  : PlayerMilestones,
 		mode       : 'synced',
 		entityGroup: PLAYERS_GROUP_ID,
 		defaults   : () => ({

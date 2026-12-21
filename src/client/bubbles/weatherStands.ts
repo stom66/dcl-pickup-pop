@@ -93,7 +93,8 @@ export namespace WeatherStands {
 
 	// MARK: createStand
 	function createStand(id: StandId): StandView {
-		const computer = createShopComputer(WEATHER_SPOTS[id], COLORS[id])
+		const icon     = id === 'boost' ? 'raining' : CHRISTMAS_REINDEER ? 'stag-head' : 'fluffy-cloud'
+		const computer = createShopComputer(WEATHER_SPOTS[id], COLORS[id], icon)
 		setComputerScreenColor(computer, COLORS[id], SCREEN_GLOW)
 		return { id, computer, shown: '' }
 	}

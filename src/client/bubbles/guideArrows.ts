@@ -8,6 +8,8 @@ import { ABILITY_SPOTS, getShopSpotFront, isInShop, SHOP_DOOR } from 'src/shared
 import { getTankPosition, TankSettings as TS } from 'src/shared/tanks'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { Mortar } from 'src/client/bubbles/mortar'
+import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { ShopDoor } from 'src/client/bubbles/shopDoor'
 import { ShopStations } from 'src/client/bubbles/shopStations'
 import { Tanks } from 'src/client/bubbles/tanks'
@@ -33,15 +35,15 @@ const TARGET_FORWARD    = TS.RADIUS + 1.5
 // An ability trail ends where the player stands to use the computer
 const SHOP_FORWARD      = 1.8
 const FULL_HINT_MS      = 5000
-const ABILITY_HINT_MS   = 21000
+const ABILITY_HINT_MS   = 4500
 const HIDDEN_SCALE      = Vector3.create(0, 0, 0)
 // Points either side of the shop door; a trail between the hall and the shop passes through both
 const DOOR_HALL         = { x: SHOP_DOOR.x - 3, z: SHOP_DOOR.z }
 const DOOR_SHOP         = { x: SHOP_DOOR.x + 3, z: SHOP_DOOR.z }
 const ABILITY_ORDER     : AbilityId[] = ['pulse', 'mortar']
 const ABILITY_HINTS     : Record<AbilityId, string> = {
-	pulse : "YOU'VE UNLOCKED YOUR FIRST ABILITY: AUTO PULSE!   FOLLOW THE ARROWS TO THE SHOP",
-	mortar: "YOU'VE UNLOCKED ZOOP!   FOLLOW THE ARROWS TO THE SHOP",
+	pulse : 'AUTO PULSE UNLOCKED!',
+	mortar: 'ZOOP UNLOCKED!',
 }
 const ABILITY_COLORS    : Record<AbilityId, Color4> = {
 	pulse : Color4.fromHexString('#7fe7ffff'),
@@ -186,12 +188,27 @@ export namespace GuideArrows {
 	// MARK: announceAbilities
 	/** Shows the banner for an ability the first time this session it becomes affordable. */
 	function announceAbilities(): void {
+		if (!PlayerAbilities.canShowAbilityHint() || Tanks.getBanner()?.unlock) return
 		for (const id of ABILITY_ORDER) {
 			if (announced.has(id) || !isAbilityDue(id)) continue
 			announced.add(id)
-			Tanks.showHint(ABILITY_HINTS[id], ABILITY_COLORS[id], ABILITY_HINT_MS)
+			showAbilityHint(id)
 			return
 		}
+	}
+
+
+	// MARK: showAbilityHint
+	/** Show the same ability glyph as the hotbar, including during previews. */
+	export function showAbilityHint(
+		id       : AbilityId,
+		cinematic: boolean = false,
+	): void {
+		Tanks.showHint('Follow the arrows to buy it in the shop.', ABILITY_COLORS[id], ABILITY_HINT_MS, {
+			title: ABILITY_HINTS[id],
+			icon : id === 'pulse' ? PlayerAbilities.PULSE_ICON : Mortar.ICON,
+			cinematic,
+		})
 	}
 
 

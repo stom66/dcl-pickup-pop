@@ -4,6 +4,7 @@ import { Column, GameIcon, H2, Layer, Row, Text, ZoneType, easingFunctions, getT
 
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 
+import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ScreenStage } from 'src/client/ui/screenStage'
 
@@ -65,6 +66,7 @@ export class UnlockHintLayer extends Layer {
 	protected body() {
 		const hint = Tanks.getBanner()
 		if (!hint?.unlock || hint.unlock.cinematic !== ScreenStage.isCinematic()) return null
+		if (!hint.unlock.cinematic && !PlayerAbilities.canShowAbilityHint()) return null
 
 		const theme     = getTheme()
 		const titleOnly = !hint.text

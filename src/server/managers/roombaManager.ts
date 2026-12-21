@@ -99,7 +99,7 @@ export namespace RoombaManager {
 			return
 		}
 
-		const cost = getRoombaCost(owned)
+		const cost = getRoombaCost(owned, color)
 		if (!BubbleManager.spendCarried(userId, cost)) {
 			console.log('RoombaManager: buy: rejected, not enough pops', userId, cost)
 			return
@@ -150,8 +150,7 @@ export namespace RoombaManager {
 			return
 		}
 
-		const owned  = ownedCount(userId)
-		const refund = getRoombaRefund(owned)
+		const refund = getRoombaRefund(ownedByColor(userId)[color], color)
 		if (!BubbleManager.refundCarried(userId, color, refund)) {
 			console.log('RoombaManager: sell: rejected, no room for the refund', userId, refund)
 			return
@@ -160,7 +159,7 @@ export namespace RoombaManager {
 		roombas.splice(index, 1)
 		dirty = true
 		PlayerStatsTracker.increment(userId, PlayerStatsEnum.ROOMBAS_SOLD)
-		console.log('RoombaManager: sell:', userId, 'colour', color, 'now owns', owned - 1, 'refunded', refund)
+		console.log('RoombaManager: sell:', userId, 'colour', color, 'now owns', ownedCount(userId), 'refunded', refund)
 	}
 
 

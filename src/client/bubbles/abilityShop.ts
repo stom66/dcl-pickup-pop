@@ -4,13 +4,15 @@ import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
-import { AbilityId, getAbilityCost, getMortarCooldownMs, getMortarUpgradeCost, MortarSettings as MS } from 'src/shared/gadgets'
+import { AbilityId, getAbilityCost, getMortarDurationMs, getMortarUpgradeCost, MortarSettings as MS } from 'src/shared/gadgets'
 import { ABILITY_SPOTS, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, setShopComputerVisible, ShopComputer } from 'src/client/bubbles/computerScreen'
+import { Mortar } from 'src/client/bubbles/mortar'
+import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
@@ -40,7 +42,7 @@ const NAMES: Record<AbilityId, string> = {
 
 /**
  * The ability computers on the shop's north wall: one sells Auto pulse,
- * the other Zoop and then its cooldown ranks. Prices come from the
+ * the other Zoop and then its duration ranks. Prices come from the
  * backpack; the server checks the distance, ownership and the cost.
  */
 export namespace AbilityShop {
@@ -93,7 +95,8 @@ export namespace AbilityShop {
 
 	// MARK: createShop
 	function createShop(id: AbilityId): ShopView {
-		return { id, computer: createShopComputer(ABILITY_SPOTS[id], COLORS[id]), shown: '' }
+		const icon = id === 'pulse' ? PlayerAbilities.PULSE_ICON : Mortar.ICON
+		return { id, computer: createShopComputer(ABILITY_SPOTS[id], COLORS[id], icon), shown: '' }
 	}
 
 
@@ -141,15 +144,15 @@ export namespace AbilityShop {
 
 		ClientMessaging.requestAbilitiesBuy(id)
 		spendAt(id, cost)
-		Tanks.showHint(id === 'pulse' ? 'Auto pulse bought! It pulls in nearby pops by itself' : 'Zoop bought! Press F to aim, click to fire', OK_COLOR)
+		Tanks.showHint(id === 'pulse' ? 'Auto pulse bought! It pulls in nearby pops by itself' : 'Zoop bought! Press F to fire straight ahead', OK_COLOR)
 	}
 
 
 	// MARK: tryMortar
 	function tryMortar(): void {
 		const rank = mortarRank()
-		if (rank >= MS.MAX_COOLDOWN_RANK) {
-			Tanks.showHint('Zoop cooldown is already as short as it gets', HINT_COLOR)
+		if (rank >= MS.MAX_DURATION_RANK) {
+			Tanks.showHint('Zoop duration is maxed', HINT_COLOR)
 			return
 		}
 
@@ -162,7 +165,7 @@ export namespace AbilityShop {
 
 		ClientMessaging.requestMortarUpgrade()
 		spendAt('mortar', cost)
-		Tanks.showHint(`Zoop cooldown is now ${seconds(getMortarCooldownMs(rank + 1, BubbleField.getPerks(getPlayer()?.userId)))}`, OK_COLOR)
+		Tanks.showHint(`Zoop now lasts ${seconds(getMortarDurationMs(rank + 1))}`, OK_COLOR)
 	}
 
 
@@ -172,10 +175,10 @@ export namespace AbilityShop {
 		if (!BubbleField.localOwns('mortar')) return `ZOOP\n${formatNumber(getAbilityCost('mortar'))} pops`
 
 		const rank = mortarRank()
-		const now  = seconds(getMortarCooldownMs(rank, BubbleField.getPerks(getPlayer()?.userId)))
-		if (rank >= MS.MAX_COOLDOWN_RANK) return `ZOOP COOLDOWN\n${now}\nmaxed`
-		const next = seconds(getMortarCooldownMs(rank + 1, BubbleField.getPerks(getPlayer()?.userId)))
-		return `ZOOP COOLDOWN\n${now} > ${next}\n${formatNumber(getMortarUpgradeCost(rank))} pops`
+		const now  = seconds(getMortarDurationMs(rank))
+		if (rank >= MS.MAX_DURATION_RANK) return `ZOOP DURATION\n${now}\nmaxed`
+		const next = seconds(getMortarDurationMs(rank + 1))
+		return `ZOOP DURATION\n${now} > ${next}\n${formatNumber(getMortarUpgradeCost(rank))} pops`
 	}
 
 

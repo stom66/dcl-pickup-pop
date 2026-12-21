@@ -10,7 +10,7 @@ import type { StandId } from 'src/shared/weather'
  * and the Ascension terminal are on the left (north) wall, the terminal
  * turned into the northeast corner; the Roomba counter and the Roomba
  * upgrade computer are across the far (east) end; weather is on the right
- * (south) wall. Leaderboards and achievements are on the west wall, which
+ * (south) wall. Leaderboards and milestones are on the west wall, which
  * faces the main hall. Computers sit between the wall columns.
  */
 export type ShopSpot = {
@@ -39,10 +39,8 @@ export const ShopSettings = {
 	RANGE               : 4,
 	/** Extra metres the server allows for latency. */
 	TOLERANCE           : 3,
-	/** Level that opens the shop door on a first run. */
-	OPEN_LEVEL          : 3,
-	/** Level that shows the Roomba counter on a first run. */
-	ROOMBA_LEVEL        : 6,
+	/** Level that opens the shop and Roomba counter on a first run. */
+	OPEN_LEVEL          : 5,
 	/** Level that shows the ability computers on a first run. */
 	ABILITY_LEVEL       : 10,
 	/** Level that shows the weather computers on a first run. */
@@ -241,7 +239,7 @@ export function isShopStationOpen(
 ): boolean {
 	if (ascensions > 0) return true
 	if (!isShopOpen(level, ascensions)) return false
-	if (station === 'roombas')        return level >= ShopSettings.ROOMBA_LEVEL
+	if (station === 'roombas')        return true
 	if (station === 'abilities')      return level >= ShopSettings.ABILITY_LEVEL
 	if (station === 'weather')        return level >= ShopSettings.WEATHER_LEVEL
 	if (station === 'roombaUpgrades') return level >= ShopSettings.ROOMBA_UPGRADE_LEVEL
@@ -264,12 +262,12 @@ export function isAscensionTerminalVisible(
 
 
 /**
- * The achievements wall: the shop's west wall south of the door, facing
- * east into the room. One tile per achievement, in `ACHIEVEMENTS` order,
+ * The milestones wall: the shop's west wall south of the door, facing
+ * east into the room. One tile per milestone, in `MILESTONES` order,
  * left to right then down. Centre of its face on the ground, in metres.
  * `LIFT` raises the whole board above the shared wall-board height.
  */
-export const AchievementWallSettings = {
+export const MilestoneWallSettings = {
 	X       : 159.8,
 	CENTER_Z: 54,
 	LIFT    : 0.75,

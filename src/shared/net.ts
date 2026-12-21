@@ -59,7 +59,7 @@ export enum MessageType {
 
 	NOTIFY_ROOMBAS_COLLECT = 'notifyRoombasCollect',
 
-	NOTIFY_ACHIEVEMENT_UNLOCKED = 'notifyAchievementUnlocked',
+	NOTIFY_MILESTONE_UNLOCKED = 'notifyMilestoneUnlocked',
 	NOTIFY_SPECIAL_POP_COLLECTED = 'notifySpecialPopCollected',
 
 	NOTIFY_SERVER_TIME = "notifyServerTime",
@@ -97,12 +97,13 @@ const Messages = {
 	}),
 
 	// Bubbles pulled in by the pulse ability; checked against the pulse radius and cooldown
-	// Mortar blast: where it landed and the pops it caught
+	// Origin is a development fallback when preview lacks a player transform.
 	[MessageType.REQUEST_BUBBLES_MORTAR]: Schemas.Map({
-		epoch: Schemas.Int,
-		x    : Schemas.Number,
-		z    : Schemas.Number,
-		ids  : Schemas.Array(Schemas.Int),
+		epoch  : Schemas.Int,
+		x      : Schemas.Number,
+		z      : Schemas.Number,
+		originX: Schemas.Number,
+		originZ: Schemas.Number,
 	}),
 
 	// Buys a Roomba of one colour with pops from the sender's backpack
@@ -152,7 +153,7 @@ const Messages = {
 	// Roomba lights, the seventh Roomba upgrade, paid from the backpack at the same computer
 	[MessageType.REQUEST_ROOMBAS_LIGHTS]: Schemas.Map({}),
 
-	// Next mortar cooldown rank, paid from the backpack at the Zoop shop computer
+	// Next Zoop duration rank, paid from the backpack at the Zoop shop computer
 	[MessageType.REQUEST_MORTAR_UPGRADE]: Schemas.Map({}),
 
 	// Doubles the shared rain for a short time
@@ -278,9 +279,9 @@ const Messages = {
 		pops  : Schemas.Int,
 	}),
 
-	// A player reached an achievement; only that player shows the toast.
-	// `pops` is how many of `color` went into the backpack. Reward pops may overflow it.
-	[MessageType.NOTIFY_ACHIEVEMENT_UNLOCKED]: notifySchema({
+	// A player reached a milestone; only that player shows the toast.
+	// `pops` is how many of `color` fit in their backpack.
+	[MessageType.NOTIFY_MILESTONE_UNLOCKED]: notifySchema({
 		userId: Schemas.String,
 		id    : Schemas.String,
 		pops  : Schemas.Int,

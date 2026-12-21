@@ -7,14 +7,15 @@ import { SharedBubbleField } from "src/shared/components/definitions/shared.bubb
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
-import { AbilityId, getAbilityCost, getMortarBlastRadius, getMortarCooldownMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
+import { AbilityId, getAbilityCost, getMortarCooldownMs, getMortarDurationMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, getZoopDistance, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
 import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/shared/metrics/playerStats"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
 import { getExtraReindeerSource, getRainFallDuration, getReindeerDropPose } from "src/shared/reindeer"
-import { CHRISTMAS_REINDEER } from "src/shared/settings"
+import { CHRISTMAS_REINDEER, IS_DEV } from "src/shared/settings"
 import { ABILITY_SPOTS, isAscensionTerminalVisible, isNearShopSpot, isShopOpen, isShopStationOpen, ROOMBA_SPEED_SPOT, ShopSettings, ShopStation, TANK_RANGE_SPOT } from "src/shared/shop"
 import { avoidTanks, convertLaunch, ExchangeSettings, getTankCapacity, getTankLaunchXp, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, sumCounts, TankSettings } from "src/shared/tanks"
+import type { RequestBubblesMortarPayload } from "src/shared/types/shared-types"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 import { activeExtraUntil, getEffectiveSpawnRate, getRainScale, getRateWander, getStormSpawnRate, perCloudRate } from "src/shared/weather"
@@ -50,8 +51,22 @@ type RunStats = {
 }
 
 
-/** How a pickup request was made; decides its reach and cooldown. */
-export type CollectKind = 'pickup' | 'pulse' | 'mortar'
+/** Launch stats stay fixed while the ring travels. */
+type Zoop = {
+	userId   : string
+	x        : number
+	z        : number
+	dx       : number
+	dz       : number
+	speed    : number
+	radius   : number
+	startedAt: number
+	duration : number
+	distance : number
+}
+
+
+export type CollectKind = 'pickup' | 'pulse'
 
 
 /**
@@ -67,6 +82,7 @@ export namespace BubbleManager {
 	const pendingCollect   = new Map<string, PendingCollect>()
 	const missingTransform = new Set<string>()
 	const lastPulseAt      = new Map<string, number>()
+	const zoops            = new Map<string, Zoop>()
 	const lastMortarAt     = new Map<string, number>()
 	// Fractions of XP owed from the XP perks, and pickups toward the next bonus pop
 	const xpCarry          = new Map<string, number>()
@@ -138,6 +154,7 @@ export namespace BubbleManager {
 		}
 
 		accumulateSpawns(dt)
+		updateZoops()
 
 		batchElapsedMs += dtMs
 		if (batchElapsedMs >= BS.SPAWN_BATCH_INTERVAL_MS) {
@@ -687,6 +704,7 @@ export namespace BubbleManager {
 		pendingCollect.delete(key)
 		lastPulseAt.delete(key)
 		lastMortarAt.delete(key)
+		zoops.delete(key)
 		xpCarry.delete(key)
 		bonusCount.delete(key)
 	}
@@ -816,6 +834,90 @@ export namespace BubbleManager {
 	}
 
 
+	// MARK: fireZoop
+	/** Launches a ring from the sender's server position with their current stats. */
+	export function fireZoop(
+		userId: string,
+		data  : RequestBubblesMortarPayload
+	): void {
+		if (data?.epoch !== epoch || !progressReady(userId) || !ownsAbility(userId, 'mortar')) return
+		const { x, z } = data
+		const length   = Math.hypot(x, z)
+		const position = findPlayerPosition(userId) ?? (IS_DEV ? { x: data.originX, z: data.originZ } : null)
+		if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return
+		if (!Number.isFinite(length) || length <= 0) return
+
+		const key      = normalizeUserId(userId)
+		const now      = Date.now()
+		const value    = ComponentStore.getOrNull(PlayerBubbleStats, userId)
+		const cooldown = getMortarCooldownMs(value?.perks ?? 0)
+		if (now - (lastMortarAt.get(key) ?? -Infinity) < cooldown - MortarSettings.EARLY_MS) return
+
+		const stats = getStatsFor(userId)
+		lastMortarAt.set(key, now)
+		zoops.set(key, {
+			userId,
+			x        : position.x,
+			z        : position.z,
+			dx       : x / length,
+			dz       : z / length,
+			speed    : stats.runSpeed * MortarSettings.SPEED_MULTIPLIER,
+			radius   : stats.pickupDiameter / 2,
+			startedAt: now,
+			duration : getMortarDurationMs(value?.mortarCooldownRank ?? 0),
+			distance : 0,
+		})
+	}
+
+
+	// MARK: updateZoops
+	function updateZoops(): void {
+		const now = Date.now()
+		for (const [key, shot] of zoops) {
+			const age = Math.min(now - shot.startedAt, shot.duration)
+			const end = getZoopDistance(shot.speed, shot.duration, age)
+			if (end > shot.distance) sweepZoop(shot, end)
+			shot.distance = end
+			if (age >= shot.duration) zoops.delete(key)
+		}
+	}
+
+
+	// MARK: sweepZoop
+	/** Search around the segment midpoint, then test the closest point on the path. */
+	function sweepZoop(
+		shot: Zoop,
+		end : number
+	): void {
+		const room = getBackpackRoom(shot.userId)
+		if (room <= 0) return
+
+		const mid      = (shot.distance + end) / 2
+		const x        = shot.x + shot.dx * mid
+		const z        = shot.z + shot.dz * mid
+		const unlocked = getUnlockedColors(shot.userId)
+		const ids      : number[] = []
+		const colors   : number[] = []
+		forEachLandedNear(x, z, shot.radius + end - mid, null, (id, bx, bz) => {
+			const rx     = bx - shot.x
+			const rz     = bz - shot.z
+			const along  = Math.min(end, Math.max(shot.distance, rx * shot.dx + rz * shot.dz))
+			const offset = Math.hypot(rx - along * shot.dx, rz - along * shot.dz)
+			if (offset > shot.radius) return true
+
+			const bubble = bubbles.get(id)
+			if (!bubble) return true
+			const color = unpackColor(bubble.packed)
+			if (!canCollectColor(color, unlocked)) return true
+			removeBubble(id)
+			ids.push(id)
+			colors.push(color)
+			return ids.length < room
+		})
+		queueCollect(shot.userId, ids, colors)
+	}
+
+
 	// MARK: collect
 	/**
 	 * Validates a player's pickup request and queues the accepted bubbles,
@@ -824,8 +926,6 @@ export namespace BubbleManager {
 	 * - `pickup`: the pickup circle around the player.
 	 * - `pulse`: the pulse radius around the player; once per cooldown, with
 	 *   follow-up chunks within `PULSE_WINDOW_MS`.
-	 * - `mortar`: the blast circle around `blast`, which must lie within the
-	 *   mortar's range of the player; once per cooldown, chunks likewise.
 	 * When the server has no transform for the player, the checks against the
 	 * player's position are skipped and logged once.
 	 */
@@ -833,8 +933,7 @@ export namespace BubbleManager {
 		userId     : string,
 		clientEpoch: number,
 		ids        : number[],
-		kind       : CollectKind,
-		blast?     : { x: number, z: number }
+		kind       : CollectKind
 	): void {
 		if (clientEpoch !== epoch) return
 		if (!Array.isArray(ids) || ids.length === 0) return
@@ -843,14 +942,11 @@ export namespace BubbleManager {
 		const key   = normalizeUserId(userId)
 		const now   = Date.now()
 		const stats = getStatsFor(userId)
-		const value          = ComponentStore.getOrNull(PlayerBubbleStats, userId)
-		const mortarCooldown = getMortarCooldownMs(value?.mortarCooldownRank ?? 0, value?.perks ?? 0)
 		if (kind !== 'pickup' && !ownsAbility(userId, kind)) {
 			console.log('BubbleManager: collect: rejected, ability not owned', userId, kind)
 			return
 		}
 		if (kind === 'pulse' && !acceptAbility(lastPulseAt, key, now, stats.pulseCooldownMs, BS.PULSE_EARLY_MS, BS.PULSE_WINDOW_MS)) return
-		if (kind === 'mortar' && !acceptAbility(lastMortarAt, key, now, mortarCooldown, MortarSettings.EARLY_MS, MortarSettings.WINDOW_MS)) return
 
 		const position = findPlayerPosition(userId)
 		if (position === null && !missingTransform.has(key)) {
@@ -858,30 +954,10 @@ export namespace BubbleManager {
 			console.log('BubbleManager: collect: no server transform for player, skipping range check', userId)
 		}
 
-		// The blast must land within range of the shooter
-		if (kind === 'mortar') {
-			if (!blast || !Number.isFinite(blast.x) || !Number.isFinite(blast.z)) return
-			if (position !== null) {
-				const reach = MortarSettings.RANGE + MortarSettings.RANGE_TOLERANCE
-				const dx    = blast.x - position.x
-				const dz    = blast.z - position.z
-				if (dx * dx + dz * dz > reach * reach) {
-					console.log('BubbleManager: collect: mortar rejected, out of range', userId)
-					return
-				}
-			}
-		}
-
-		// A full backpack takes nothing until it is banked
-		const queued   = pendingCollect.get(key)?.ids.length ?? 0
-		const carried  = sumCounts(ComponentStore.getOrNull(PlayerBubbleStats, userId)?.carried ?? [])
-		let room       = stats.backpackCapacity - carried - queued
+		let room = getBackpackRoom(userId)
 		if (room <= 0) return
 
-		const origin   = kind === 'mortar' ? blast ?? null : position
-		const reach    = kind === 'mortar'
-			? getMortarBlastRadius(stats.pickupDiameter) + MortarSettings.BLAST_TOLERANCE
-			: (kind === 'pulse' ? stats.pulseRadius : stats.pickupDiameter / 2) + BS.COLLECT_TOLERANCE
+		const reach    = (kind === 'pulse' ? stats.pulseRadius : stats.pickupDiameter / 2) + BS.COLLECT_TOLERANCE
 		const reachSq  = reach * reach
 		const unlocked = getUnlockedColors(userId)
 		const accepted : number[] = []
@@ -896,9 +972,9 @@ export namespace BubbleManager {
 			const color = unpackColor(bubble.packed)
 			if (!canCollectColor(color, unlocked)) continue
 
-			if (origin !== null) {
-				const dx = unpackX(bubble.packed) - origin.x
-				const dz = unpackZ(bubble.packed) - origin.z
+			if (position !== null) {
+				const dx = unpackX(bubble.packed) - position.x
+				const dz = unpackZ(bubble.packed) - position.z
 				if (dx * dx + dz * dz > reachSq) continue
 			}
 
@@ -908,8 +984,19 @@ export namespace BubbleManager {
 			room -= 1
 		}
 
+		queueCollect(userId, accepted, colors)
+	}
+
+
+	// MARK: queueCollect
+	function queueCollect(
+		userId  : string,
+		accepted: number[],
+		colors  : number[]
+	): void {
 		if (accepted.length === 0) return
 
+		const key = normalizeUserId(userId)
 		totalCollected += accepted.length
 		const entry = pendingCollect.get(key)
 		if (entry) {
@@ -966,14 +1053,14 @@ export namespace BubbleManager {
 
 	// MARK: forEachLandedNear
 	/**
-	 * Calls `visit` for every landed bubble of `color` within `radius` of
+	 * Calls `visit` for every landed bubble of `color` (null matches all) within `radius` of
 	 * (x, z), until it returns false.
 	 */
 	function forEachLandedNear(
 		x     : number,
 		z     : number,
 		radius: number,
-		color : number,
+		color : number | null,
 		visit : (id: number, bx: number, bz: number, distSq: number) => boolean
 	): void {
 		const now  = Date.now()
@@ -988,7 +1075,7 @@ export namespace BubbleManager {
 				for (const id of grid[cx + cz * GRID_COLS]) {
 					const bubble = bubbles.get(id)
 					if (!bubble || now < bubble.landAt) continue
-					if (unpackColor(bubble.packed) !== color) continue
+					if (color !== null && unpackColor(bubble.packed) !== color) continue
 					const bx = unpackX(bubble.packed)
 					const bz = unpackZ(bubble.packed)
 					const dx = bx - x
@@ -1204,7 +1291,7 @@ export namespace BubbleManager {
 
 	// MARK: upgradeMortar
 	/**
-	 * Buys the next Zoop (mortar) cooldown rank with pops from the backpack,
+	 * Buys the next Zoop duration rank with pops from the backpack,
 	 * for a player at the Zoop shop computer. The range check is skipped when the
 	 * server has no transform for them. Rejected when the rank is maxed or the
 	 * backpack is short.
@@ -1226,7 +1313,7 @@ export namespace BubbleManager {
 			return
 		}
 		const rank = stats.mortarCooldownRank ?? 0
-		if (rank >= MortarSettings.MAX_COOLDOWN_RANK) {
+		if (rank >= MortarSettings.MAX_DURATION_RANK) {
 			console.log('BubbleManager: upgradeMortar: rejected, at max rank', userId)
 			return
 		}
@@ -1236,7 +1323,7 @@ export namespace BubbleManager {
 		}
 
 		stats.mortarCooldownRank = rank + 1
-		console.log('BubbleManager: upgradeMortar:', userId, 'rank', rank + 1, 'cooldown', getMortarCooldownMs(rank + 1))
+		console.log('BubbleManager: upgradeMortar:', userId, 'rank', rank + 1, 'duration', getMortarDurationMs(rank + 1))
 	}
 
 
@@ -1534,6 +1621,7 @@ export namespace BubbleManager {
 		missingTransform.delete(key)
 		lastPulseAt.delete(key)
 		lastMortarAt.delete(key)
+		zoops.delete(key)
 		xpCarry.delete(key)
 		bonusCount.delete(key)
 	}
@@ -1547,6 +1635,7 @@ export namespace BubbleManager {
 		bubbles.clear()
 		for (const cell of grid) cell.clear()
 		pendingSpawn.length = 0
+		zoops.clear()
 		pendingCollect.clear()
 		spawnAccum = 0
 		void net.send(MessageType.NOTIFY_BUBBLES_CLEAR, stampSentAt({ epoch }))

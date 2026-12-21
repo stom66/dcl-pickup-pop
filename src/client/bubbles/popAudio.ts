@@ -4,7 +4,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { getLocalPlayerPreferences } from 'src/client/playerPreferences'
 
 
-type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'achievement' | 'golden' | 'lucky' | 'kick' | 'zoopLaunch' | 'zoopImpact'
+type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'milestone' | 'golden' | 'lucky' | 'kick' | 'zoopLaunch' | 'pulse'
 
 
 type Sound = {
@@ -19,8 +19,9 @@ type Sound = {
 
 
 // MARK: Vars
-const POOL_SIZE    = 12
-const SPATIAL_POOL = 4
+const POOL_SIZE     = 12
+const ABILITY_SLOTS = 2
+const SPATIAL_POOL  = 4
 const SOUNDS: Record<SoundKind, Sound> = {
 	pop: {
 		clips      : [0, 1, 2, 3, 4, 5].map((i) => `assets/audio/pop_${i}.ogg`),
@@ -67,8 +68,8 @@ const SOUNDS: Record<SoundKind, Sound> = {
 		lastPlay   : 0,
 		lastClip   : -1,
 	},
-	// Placeholder: the upgrade sparkle, pitched up, until an achievement clip is chosen
-	achievement: {
+	// Placeholder: the upgrade sparkle, pitched up, until a milestone clip is chosen
+	milestone: {
 		clips      : ['assets/audio/celebrate_upgrade.ogg'],
 		minInterval: 400,
 		volume     : 0.9,
@@ -113,7 +114,7 @@ const SOUNDS: Record<SoundKind, Sound> = {
 		lastClip   : -1,
 	},
 	zoopLaunch: {
-		clips      : ['assets/audio/zoop_launch.ogg'],
+		clips      : ['assets/audio/swoosh_20.ogg'],
 		minInterval: 0,
 		volume     : 0.7,
 		pitchMin   : 0.98,
@@ -121,10 +122,10 @@ const SOUNDS: Record<SoundKind, Sound> = {
 		lastPlay   : 0,
 		lastClip   : -1,
 	},
-	zoopImpact: {
-		clips      : ['assets/audio/zoop_impact.ogg'],
+	pulse: {
+		clips      : ['assets/audio/kick_zapper.ogg'],
 		minInterval: 0,
-		volume     : 0.7,
+		volume     : 0.22,
 		pitchMin   : 0.98,
 		pitchMax   : 1.03,
 		lastPlay   : 0,
@@ -139,8 +140,7 @@ const SOUNDS: Record<SoundKind, Sound> = {
  * fanfare when something unlocks (a colour, the shop, the Roomba counter,
  * Ascension), a sparkle when a chosen upgrade card bursts into confetti,
  * a success sting when a golden or lucky pop is collected, a random
- * droid bark when a Roomba is kicked, and a launch and an impact when a
- * Zoop shell is fired.
+ * droid bark when a Roomba is kicked, and local Zoop and Auto Pulse cues.
  * One round-robin voice pool lets sounds overlap; each sound has a minimum
  * interval so a big sweep cannot stack dozens of plays in one frame, and a
  * variant is never picked twice in a row.
@@ -170,7 +170,7 @@ export namespace PopAudio {
 		const loader = engine.addEntity()
 		AssetLoad.create(loader, { assets: clips })
 
-		for (let i = 0; i < POOL_SIZE; i++) {
+		for (let i = 0; i < POOL_SIZE + ABILITY_SLOTS; i++) {
 			const entity = engine.addEntity()
 			Transform.create(entity)
 			AudioSource.create(entity, { audioClipUrl: clips[0], playing: false, global: true, volume: 1 })
@@ -213,12 +213,12 @@ export namespace PopAudio {
 	}
 
 
-	// MARK: playAchievement
+	// MARK: playMilestone
 	/**
-	 * Plays the celebration for an achievement toast.
+	 * Plays the celebration for a milestone toast.
 	 */
-	export function playAchievement(): void {
-		playSound(SOUNDS.achievement)
+	export function playMilestone(): void {
+		playSound(SOUNDS.milestone)
 	}
 
 
@@ -273,35 +273,22 @@ export namespace PopAudio {
 
 
 	// MARK: playZoopLaunch
-	/**
-	 * Plays the Zoop launch at a world position, so it comes from the shell.
-	 */
-	export function playZoopLaunch(
-		x: number,
-		y: number,
-		z: number
-	): void {
-		playSpatial(SOUNDS.zoopLaunch, x, y, z)
+	/** Play the swoosh once per local Zoop launch. */
+	export function playZoopLaunch(): void {
+		playSound(SOUNDS.zoopLaunch)
 	}
 
 
-	// MARK: playZoopImpact
-	/**
-	 * Plays the Zoop impact at a world position, so it comes from the landing.
-	 */
-	export function playZoopImpact(
-		x: number,
-		y: number,
-		z: number
-	): void {
-		playSpatial(SOUNDS.zoopImpact, x, y, z)
+	// MARK: playPulse
+	/** Play the zap once per Auto Pulse. */
+	export function playPulse(): void {
+		playSound(SOUNDS.pulse)
 	}
 
 
 	// MARK: playSpatial
 	/**
-	 * Plays a sound at a world position. Voices are shared by kicks and Zoop
-	 * shots, which are rare enough that they do not need their own pools.
+	 * Plays a sound at a world position.
 	 */
 	function playSpatial(
 		sound: Sound,
@@ -352,8 +339,10 @@ export namespace PopAudio {
 		init()
 		sound.lastPlay = now
 
-		const entity = sources[nextIndex % sources.length]
-		nextIndex += 1
+		// A rapid string of pickups must not cut off either ability cue.
+		const entity = sound === SOUNDS.zoopLaunch ? sources[POOL_SIZE]
+			: sound === SOUNDS.pulse ? sources[POOL_SIZE + 1]
+			: sources[nextIndex++ % POOL_SIZE]
 
 		const source  = AudioSource.getMutable(entity)
 		source.volume = preferences.sfxVolume * sound.volume

@@ -1,6 +1,7 @@
 import { engine } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
+import type { GameIconId } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -34,12 +35,19 @@ type StationShot = {
 // MARK: Vars
 const SETTLE_MS     = 4000
 const SHOT_HOLD_MS  = 4500
-const BANNER_MS     = 5000
-const STATION_ORDER : ShopStation[] = ['roombas', 'abilities', 'weather', 'roombaUpgrades', 'tankRange']
+// The door tour covers Roombas. Only later stalls get separate shots.
+const STATION_ORDER : ShopStation[] = ['abilities', 'weather', 'roombaUpgrades', 'tankRange']
 const ROOMBA_COLOR  = Color4.fromHexString('#7cf27cff')
 const ABILITY_COLOR = Color4.fromHexString('#7fe7ffff')
 const WEATHER_COLOR = Color4.fromHexString('#9fa8ffff')
 const UPGRADE_COLOR = Color4.fromHexString('#5cffb0ff')
+const STATION_ICONS: Record<ShopStation, GameIconId> = {
+	roombas       : 'vacuum-cleaner',
+	abilities     : 'echo-ripples',
+	weather       : 'raining',
+	roombaUpgrades: 'gears',
+	tankRange     : 'radar-sweep',
+}
 
 
 /**
@@ -125,12 +133,12 @@ export namespace ShopStations {
 	// MARK: applyVisibility
 	/** Shows or hides each stall, heading and floor zone for the local player. */
 	function applyVisibility(progress: { level: number, ascensions: number, launchesByColor: readonly number[] }): void {
-		const roombas        = isShopStationOpen('roombas', progress.level, progress.ascensions)
-		const abilities      = isShopStationOpen('abilities', progress.level, progress.ascensions)
-		const weather        = isShopStationOpen('weather', progress.level, progress.ascensions)
-		const roombaUpgrades = isShopStationOpen('roombaUpgrades', progress.level, progress.ascensions)
-		const tankRange      = isShopStationOpen('tankRange', progress.level, progress.ascensions)
-		const ascension      = isAscensionTerminalVisible(progress.ascensions, progress.launchesByColor)
+		const roombas        = ShopDoor.isTouring() || UnlockCamera.isPreviewing('roombas') || isShopStationOpen('roombas', progress.level, progress.ascensions)
+		const abilities      = UnlockCamera.isPreviewing('abilities') || isShopStationOpen('abilities', progress.level, progress.ascensions)
+		const weather        = UnlockCamera.isPreviewing('weather') || isShopStationOpen('weather', progress.level, progress.ascensions)
+		const roombaUpgrades = UnlockCamera.isPreviewing('roombaUpgrades') || isShopStationOpen('roombaUpgrades', progress.level, progress.ascensions)
+		const tankRange      = UnlockCamera.isPreviewing('tankRange') || isShopStationOpen('tankRange', progress.level, progress.ascensions)
+		const ascension      = UnlockCamera.isPreviewing('ascension') || isAscensionTerminalVisible(progress.ascensions, progress.launchesByColor)
 
 		Roombas.setCounterVisible(roombas)
 		Roombas.setUpgradeVisible(roombaUpgrades)
@@ -162,11 +170,31 @@ export namespace ShopStations {
 		while (pendingShots.length > 0) {
 			const shot = pendingShots.shift()
 			if (shot === undefined) return
-			UnlockCamera.playShot(shot.from, shot.at, SHOT_HOLD_MS, () => {
-				PopAudio.playUnlock()
-				Tanks.showHint(shot.banner, shot.color, BANNER_MS)
-			})
+			playShot(shot)
 		}
+	}
+
+
+	// MARK: preview
+	/** Replay a stall shot with its own hint or an ability hint. */
+	export function preview(
+		station: ShopStation,
+		hint?  : () => void,
+	): void {
+		UnlockCamera.preview(station, () => playShot(shotFor(station), hint))
+	}
+
+
+	// MARK: playShot
+	function playShot(
+		shot : StationShot,
+		hint?: () => void,
+	): void {
+		UnlockCamera.playShot(shot.from, shot.at, SHOT_HOLD_MS, () => {
+			PopAudio.playUnlock()
+			if (hint) hint()
+			else Tanks.showHint(shot.banner, shot.color, SHOT_HOLD_MS, { title: 'NEW SHOP UNLOCKED!', icon: STATION_ICONS[shot.station], cinematic: true })
+		})
 	}
 
 
@@ -174,14 +202,14 @@ export namespace ShopStations {
 	function shotFor(station: ShopStation): StationShot {
 		if (station === 'roombas') {
 			const shot = RoombaCounter.getShot()
-			return { station, from: shot.from, at: shot.at, banner: 'NEW SHOP UNLOCKED!   YOU CAN NOW BUY ROOMBAS', color: ROOMBA_COLOR }
+			return { station, from: shot.from, at: shot.at, banner: 'Buy Roombas here to collect pops for you.', color: ROOMBA_COLOR }
 		}
 		if (station === 'abilities') {
 			return {
 				station,
 				from  : Vector3.create(171, BS.FLOOR_Y + 2.6, 78.8),
 				at    : Vector3.create(171, BS.FLOOR_Y + 1.6, 85.1),
-				banner: 'NEW SHOP UNLOCKED!   YOU CAN NOW BUY AUTO PULSE AND ZOOP',
+				banner: 'You can now buy Auto Pulse and Zoop here.',
 				color : ABILITY_COLOR,
 			}
 		}
@@ -190,7 +218,7 @@ export namespace ShopStations {
 				station,
 				from  : Vector3.create(171, BS.FLOOR_Y + 2.6, 49.2),
 				at    : Vector3.create(171, BS.FLOOR_Y + 1.6, 42.9),
-				banner: 'NEW SHOP UNLOCKED!   YOU CAN NOW INFLUENCE THE WEATHER',
+				banner: 'Spend pops here to change the weather.',
 				color : WEATHER_COLOR,
 			}
 		}
@@ -199,7 +227,7 @@ export namespace ShopStations {
 				station,
 				from  : Vector3.create(ROOMBA_SPEED_SPOT.x - 6.5, BS.FLOOR_Y + 2.6, ROOMBA_SPEED_SPOT.z),
 				at    : Vector3.create(ROOMBA_SPEED_SPOT.x, BS.FLOOR_Y + 1.6, ROOMBA_SPEED_SPOT.z),
-				banner: 'NEW SHOP UNLOCKED!   YOU CAN NOW UPGRADE YOUR ROOMBAS',
+				banner: 'Upgrade your Roombas here.',
 				color : ROOMBA_COLOR,
 			}
 		}
@@ -207,7 +235,7 @@ export namespace ShopStations {
 			station,
 			from  : Vector3.create(TANK_RANGE_SPOT.x, BS.FLOOR_Y + 2.6, TANK_RANGE_SPOT.z - 6.2),
 			at    : Vector3.create(TANK_RANGE_SPOT.x, BS.FLOOR_Y + 1.6, TANK_RANGE_SPOT.z),
-			banner: 'NEW SHOP UNLOCKED!   YOU CAN NOW UPGRADE TANK RANGE',
+			banner: 'Upgrade your tank range here.',
 			color : UPGRADE_COLOR,
 		}
 	}

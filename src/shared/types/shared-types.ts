@@ -5,10 +5,11 @@ import { UpgradeId } from "src/shared/upgrades"
 
 // MARK: RequestBubblesMortarPayload
 export type RequestBubblesMortarPayload = {
-	epoch: number
-	x    : number
-	z    : number
-	ids  : number[]
+	epoch  : number
+	x      : number
+	z      : number
+	originX: number
+	originZ: number
 }
 
 
@@ -21,8 +22,8 @@ export type NotifyRoombasCollectPayload = {
 }
 
 
-// MARK: NotifyAchievementUnlockedPayload
-export type NotifyAchievementUnlockedPayload = {
+// MARK: NotifyMilestoneUnlockedPayload
+export type NotifyMilestoneUnlockedPayload = {
 	userId: string
 	id    : string
 	/** Pops that fit in the backpack. 0 when it was full. */

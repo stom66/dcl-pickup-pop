@@ -10,12 +10,12 @@ import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
  * The first-login letter comes first. A cinematic comes next: a
  * colour-unlock shot, a pipe or terminal shot, or the shop opening. A
  * reward popup comes after that. The rest prompt after the 60-minute gift
- * comes next. The level-up upgrade choice and achievement toasts share
+ * comes next. The level-up upgrade choice and milestone toasts share
  * the last place, so they may show together, and both wait while the
  * letter, a cinematic, a reward, or the rest prompt is up.
  *
  * A moment that cannot show yet stays with its owner (the reward queue,
- * unspent upgrade points, the achievement toast queue) and appears when
+ * unspent upgrade points, the milestone toast queue) and appears when
  * the higher moment ends.
  */
 export namespace ScreenStage {
@@ -93,7 +93,7 @@ export namespace ScreenStage {
 
 	// MARK: allowsNotices
 	/**
-	 * True when the upgrade choice and achievement toasts may draw. They
+	 * True when the upgrade choice and milestone toasts may draw. They
 	 * wait through the letter, a cinematic, a reward popup, and the rest
 	 * prompt.
 	 */

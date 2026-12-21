@@ -1,6 +1,6 @@
-import { ACHIEVEMENTS_BY_ID, getAchievementPops, getReachedAchievements } from "src/shared/achievements"
 import { ComponentStore } from "src/shared/components/componentStore"
-import { PlayerAchievements } from "src/shared/components/definitions/shared.playerAchievements"
+import { PlayerMilestones } from "src/shared/components/definitions/shared.playerMilestones"
+import { MILESTONES_BY_ID, getMilestonePops, getReachedMilestones } from "src/shared/milestones"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { PlayerBackedState } from "src/shared/storage/player.storageBackedState"
 import { normalizeUserId } from "src/shared/utils/userId"
@@ -9,40 +9,41 @@ import { BubbleManager } from "src/server/managers/bubbleManager"
 import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 
 
-/** Unlocked achievement ids, each with the server time it was unlocked. */
-export type PlayerAchievementsState = {
+/** Unlocked milestone ids, each with the server time it was unlocked. */
+export type PlayerMilestonesState = {
 	unlocked: Record<string, number>
 }
 
 
-type AchievementSession = {
+type MilestoneSession = {
 	userId: string
-	backed: PlayerBackedState<PlayerAchievementsState>
+	backed: PlayerBackedState<PlayerMilestonesState>
 	/** Ids unlocked, kept in step at once; the stored state catches up when its queued update runs. */
 	known : Set<string> | null
 }
 
 
 /**
- * Per-player achievements (`src/shared/achievements.ts`). They are checked
+ * Per-player milestones (`src/shared/milestones.ts`). They are checked
  * against the player's all-time stats each time `PlayerStatsTracker`
- * publishes them. A new one is added to the synced `PlayerAchievements`
+ * publishes them. A new one is added to the synced `PlayerMilestones`
  * component, its pop reward goes into the backpack, a toast message goes
  * to the player, and an early save is asked for. Storage is written at
  * checkpoints by `PlayerSessionManager`.
  * Nothing is checked until both stores have been read, so a slow load
  * cannot replay old toasts.
  */
-export namespace AchievementManager {
+export namespace MilestoneManager {
 
-	const STORAGE_KEY = 'playerAchievements'
-	const sessions    = new Map<string, AchievementSession>()
+	const STORAGE_KEY = 'playerMilestones'
+	const LEGACY_KEY  = 'playerAchievements'
+	const sessions    = new Map<string, MilestoneSession>()
 	let onUnlocked    : ((userId: string) => void) | null = null
 
 
 	// MARK: init
 	/**
-	 * Checks achievements whenever a player's stats are published.
+	 * Checks milestones whenever a player's stats are published.
 	 */
 	export function init(): void {
 		PlayerStatsTracker.setOnPublished((userId) => check(userId))
@@ -51,7 +52,7 @@ export namespace AchievementManager {
 
 	// MARK: setOnUnlocked
 	/**
-	 * Called after a player unlocks an achievement, so their save can be
+	 * Called after a player unlocks a milestone, so their save can be
 	 * brought forward without this module importing the session manager.
 	 */
 	export function setOnUnlocked(listener: (userId: string) => void): void {
@@ -60,7 +61,7 @@ export namespace AchievementManager {
 
 
 	// MARK: createDefault
-	function createDefault(): PlayerAchievementsState {
+	function createDefault(): PlayerMilestonesState {
 		return { unlocked: {} }
 	}
 
@@ -69,7 +70,7 @@ export namespace AchievementManager {
 	/**
 	 * Keeps known ids with a finite time. Ids that no longer exist are dropped.
 	 */
-	function normalize(raw: unknown): PlayerAchievementsState {
+	function normalize(raw: unknown): PlayerMilestonesState {
 		const state = createDefault()
 		if (!raw || typeof raw !== 'object') return state
 
@@ -77,7 +78,7 @@ export namespace AchievementManager {
 		if (!unlocked || typeof unlocked !== 'object') return state
 
 		for (const [id, at] of Object.entries(unlocked as Record<string, unknown>)) {
-			if (!ACHIEVEMENTS_BY_ID.has(id)) continue
+			if (!MILESTONES_BY_ID.has(id)) continue
 			state.unlocked[id] = typeof at === 'number' && Number.isFinite(at) ? at : 0
 		}
 		return state
@@ -87,12 +88,12 @@ export namespace AchievementManager {
 	// MARK: publish
 	function publish(
 		userId: string,
-		state : PlayerAchievementsState
+		state : PlayerMilestonesState
 	): void {
-		if (ComponentStore.getOrNull(PlayerAchievements, userId) === null) return
+		if (ComponentStore.getOrNull(PlayerMilestones, userId) === null) return
 
 		const entries = Object.entries(state.unlocked).sort((a, b) => a[1] - b[1])
-		ComponentStore.createOrReplace(PlayerAchievements, {
+		ComponentStore.createOrReplace(PlayerMilestones, {
 			ids       : entries.map(([id]) => id),
 			unlockedAt: entries.map(([, at]) => at),
 		}, userId)
@@ -100,16 +101,17 @@ export namespace AchievementManager {
 
 
 	// MARK: createSession
-	function createSession(userId: string): AchievementSession {
+	function createSession(userId: string): MilestoneSession {
 		const key = normalizeUserId(userId)
-		const session: AchievementSession = {
+		const session: MilestoneSession = {
 			userId,
-			backed: undefined as unknown as PlayerBackedState<PlayerAchievementsState>,
+			backed: undefined as unknown as PlayerBackedState<PlayerMilestonesState>,
 			known : null,
 		}
-		session.backed = new PlayerBackedState<PlayerAchievementsState>({
+		session.backed = new PlayerBackedState<PlayerMilestonesState>({
 			userId,
 			key          : STORAGE_KEY,
+			legacyKey    : LEGACY_KEY,
 			createDefault: createDefault,
 			normalize    : normalize,
 			writeOnUpdate: false,
@@ -124,7 +126,7 @@ export namespace AchievementManager {
 
 	// MARK: sessionStart
 	/**
-	 * Loads the player's achievements and publishes them. The player entity
+	 * Loads the player's milestones and publishes them. The player entity
 	 * must already exist.
 	 */
 	export async function sessionStart(userId: string): Promise<void> {
@@ -144,7 +146,7 @@ export namespace AchievementManager {
 
 	// MARK: check
 	/**
-	 * Unlocks every achievement the player's all-time stats now reach.
+	 * Unlocks every milestone the player's all-time stats now reach.
 	 */
 	function check(userId: string): void {
 		const session = sessions.get(normalizeUserId(userId))
@@ -154,7 +156,7 @@ export namespace AchievementManager {
 
 		session.known ??= new Set(Object.keys(session.backed.get().unlocked))
 		const known = session.known
-		const fresh = getReachedAchievements(PlayerStatsTracker.getAllTimeStats(userId)).filter((id) => !known.has(id))
+		const fresh = getReachedMilestones(PlayerStatsTracker.getAllTimeStats(userId)).filter((id) => !known.has(id))
 		if (fresh.length === 0) return
 		for (const id of fresh) known.add(id)
 
@@ -168,18 +170,18 @@ export namespace AchievementManager {
 		const color = Math.max(0, BubbleManager.getUnlockedColors(userId) - 1)
 		const paid  : string[] = []
 		for (const id of fresh) {
-			const pops = BubbleManager.addCarried(userId, color, getAchievementPops(ACHIEVEMENTS_BY_ID.get(id)?.target ?? 1))
+			const pops = BubbleManager.addCarried(userId, color, getMilestonePops(id))
 			paid.push(`${id}:${pops}`)
-			void net.send(MessageType.NOTIFY_ACHIEVEMENT_UNLOCKED, stampSentAt({ userId, id, pops, color }))
+			void net.send(MessageType.NOTIFY_MILESTONE_UNLOCKED, stampSentAt({ userId, id, pops, color }))
 		}
-		console.log('AchievementManager: check: unlocked', userId, paid.join(', '))
+		console.log('MilestoneManager: check: unlocked', userId, paid.join(', '))
 		onUnlocked?.(userId)
 	}
 
 
 	// MARK: persist
 	/**
-	 * Writes the player's achievements to storage if they changed.
+	 * Writes the player's milestones to storage if they changed.
 	 */
 	export async function persist(userId: string): Promise<void> {
 		await sessions.get(normalizeUserId(userId))?.backed.persist()
@@ -188,7 +190,7 @@ export namespace AchievementManager {
 
 	// MARK: sessionEnd
 	/**
-	 * Writes the player's achievements and stops tracking them.
+	 * Writes the player's milestones and stops tracking them.
 	 */
 	export async function sessionEnd(userId: string): Promise<void> {
 		const key     = normalizeUserId(userId)
@@ -199,3 +201,4 @@ export namespace AchievementManager {
 		if (sessions.get(key) === session) sessions.delete(key)
 	}
 }
+

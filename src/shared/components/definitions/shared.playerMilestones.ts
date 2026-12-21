@@ -2,14 +2,15 @@ import { engine, Schemas } from "@dcl/sdk/ecs"
 
 
 /**
- * A player's unlocked achievements (`src/shared/achievements.ts`): ids, and
+ * A player's unlocked milestones (`src/shared/milestones.ts`): ids, and
  * the server time each was unlocked, in the same order. Only the server
  * writes it. Saved per player and restored on the next visit.
  */
-export const PlayerAchievements = engine.defineComponent(
-	'PlayerAchievements',
+export const PlayerMilestones = engine.defineComponent(
+	'PlayerMilestones',
 	{
 		ids       : Schemas.Array(Schemas.String),
 		unlockedAt: Schemas.Array(Schemas.Int64),
 	}
 )
+

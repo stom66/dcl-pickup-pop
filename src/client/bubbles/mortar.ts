@@ -1,27 +1,29 @@
-import { EasingFunction, engine, Entity, InputAction, inputSystem, Material, MeshRenderer, PointerEvents, PointerEventType, Transform, Tween } from '@dcl/sdk/ecs'
-import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
+import { engine, Entity, Font, InputAction, inputSystem, MeshRenderer, ParticleSystem, PBParticleSystem_SimulationSpace, PointerEvents, PointerEventType, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
+import { resolveGameIcon } from '@stom66/dcl-ui-component-kit'
 
-import { BubbleSettings as BS, clampX, clampZ } from 'src/shared/bubbles'
+import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
-import { getMortarBlastRadius, getMortarCooldownMs, MortarSettings as MS } from 'src/shared/gadgets'
-import { timers } from 'src/shared/utils/timers'
+import { TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
+import { getMortarDurationMs, getMortarCooldownMs, getZoopDistance, MortarSettings as MS } from 'src/shared/gadgets'
+import { ParticleLevel } from 'src/shared/playerPreferences'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { DustSprites } from 'src/client/bubbles/dustSprites'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
+import { getLocalPlayerPreferences } from 'src/client/playerPreferences'
 
 
-type Shell = {
-	fromX    : number
-	fromY    : number
-	fromZ    : number
-	toX      : number
-	toZ      : number
-	startedAt: number
-	/** When the next trail cloud may appear, in milliseconds. */
+type Shot = {
+	x        : number
+	z        : number
+	dx       : number
+	dz       : number
+	speed    : number
+	duration : number
 	nextPuff : number
 }
 
@@ -29,79 +31,63 @@ type Shell = {
 export type MortarSlot = {
 	readiness  : number
 	secondsLeft: number
-	aiming     : boolean
 }
 
 
-// MARK: Vars
-const AIM_COLOR     = Color4.fromHexString('#ff7a3dff')
-const BLAST_COLOR   = Color4.fromHexString('#ffd257ff')
-const SHELL_COLOR   = Color4.fromHexString('#ff7a3dff')
-const SHELL_SIZE    = 0.6
-const GROUND_Y      = BS.FLOOR_Y + 0.07
-const HIDDEN_SCALE  = Vector3.create(0, 0, 0)
+const GROUND_Y     = BS.FLOOR_Y + 0.07
+const HIDDEN_SCALE = Vector3.create(0, 0, 0)
+const MINT         = Color4.fromHexString('#70ffe1ff')
 
 
-/**
- * The mortar ability. F starts aiming: a blast circle follows the point on
- * the ground the camera looks at, up to `RANGE` from the player. Left click
- * fires; F again cancels. The shell arcs over, leaving dust puffs behind it,
- * and on landing a dust ring plays, an impact sound comes from the spot, and
- * every pop in the blast flies back to the player (`BubbleField.mortarBlast`).
- * The server checks the cooldown (shorter after a stand upgrade), the range
- * and the blast.
- */
 export namespace Mortar {
 
-	let aiming      = false
-	let readyAt     = 0
-	let firedAt     = 0
-	let shell       : Shell | null = null
-	let aimX        = 0
-	let aimZ        = 0
-	let crosshair   : Entity | null = null
-	let shellEntity : Entity | null = null
-	let blastEntity : Entity | null = null
-	let didInit     = false
+	export const ICON = 'upgrade'
+
+	let root    : Entity | null = null
+	let emitter : Entity
+	let shot    : Shot | null   = null
+	let readyAt = 0
+	let firedAt = 0
 
 
 	// MARK: init
-	/**
-	 * Creates the crosshair, shell and blast entities and starts the system.
-	 */
+	/** Creates a reusable floor ring for the local player's Zoop. */
 	export function init(): void {
-		if (didInit) return
-		didInit = true
+		if (root !== null) return
+		root = engine.addEntity()
+		Transform.create(root, { scale: HIDDEN_SCALE })
 
-		DustSprites.init()
+		const ring = engine.addEntity()
+		Transform.create(ring, { parent: root, rotation: RING_ROTATION })
+		MeshRenderer.setPlane(ring)
+		applyRingMaterial(ring, MINT, 1.5)
 
-		crosshair = engine.addEntity()
-		Transform.create(crosshair, { rotation: RING_ROTATION, scale: HIDDEN_SCALE })
-		MeshRenderer.setPlane(crosshair)
-		applyRingMaterial(crosshair, AIM_COLOR, 2)
-
-		blastEntity = engine.addEntity()
-		Transform.create(blastEntity, { rotation: RING_ROTATION, scale: HIDDEN_SCALE })
-		MeshRenderer.setPlane(blastEntity)
-		applyRingMaterial(blastEntity, BLAST_COLOR, 3)
-
-		shellEntity = engine.addEntity()
-		Transform.create(shellEntity, { scale: HIDDEN_SCALE })
-		MeshRenderer.setSphere(shellEntity)
-		Material.setPbrMaterial(shellEntity, {
-			albedoColor      : SHELL_COLOR,
-			emissiveColor    : Color3.create(SHELL_COLOR.r, SHELL_COLOR.g, SHELL_COLOR.b),
-			emissiveIntensity: 1.5,
-			castShadows      : false,
+		const icon  = resolveGameIcon(ICON)!
+		const glyph = engine.addEntity()
+		Transform.create(glyph, {
+			parent  : root,
+			position: Vector3.create(0, 0.01, 0),
+			rotation: Quaternion.fromEulerDegrees(-90, 180, 0),
+		})
+		TextShape.create(glyph, {
+			text        : icon.glyph,
+			font        : Font.F_SANS_SERIF,
+			fontSrc     : icon.fontSrc,
+			fontSize    : 5,
+			textColor   : MINT,
+			outlineWidth: TEXT_OUTLINE_WIDTH,
+			outlineColor: Color3.Black(),
 		})
 
+		emitter = engine.addEntity()
+		Transform.create(emitter, { parent: root, rotation: Quaternion.fromEulerDegrees(-90, 0, 0) })
 		engine.addSystem(update, undefined, 'Mortar.update')
 	}
 
 
 	// MARK: getSlot
 	/**
-	 * Hotbar state: cooldown progress and whether the player is aiming.
+	 * Returns the hotbar cooldown progress.
 	 */
 	export function getSlot(): MortarSlot {
 		const now      = Date.now()
@@ -110,7 +96,6 @@ export namespace Mortar {
 		return {
 			readiness  : left === 0 ? 1 : 1 - left / duration,
 			secondsLeft: Math.ceil(left / 1000),
-			aiming,
 		}
 	}
 
@@ -119,17 +104,28 @@ export namespace Mortar {
 	function update(): void {
 		const now = Date.now()
 
-		if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN) && !pressedOnSecondaryTarget()) {
-			if (aiming) setAiming(false)
-			else if (now >= readyAt && shell === null && BubbleField.localOwns('mortar')) setAiming(true)
+		if (root === null) return
+		if (now >= readyAt && inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)
+			&& !pressedOnSecondaryTarget() && BubbleField.localOwns('mortar')) fire(now, root)
+
+		if (!shot) return
+		const elapsed   = now - firedAt
+		const transform = Transform.getMutable(root)
+		if (elapsed >= shot.duration) {
+			transform.scale = HIDDEN_SCALE
+			if (ParticleSystem.has(emitter)) ParticleSystem.getMutable(emitter).active = false
+			shot = null
+			return
 		}
 
-		if (aiming) {
-			updateAim()
-			if (inputSystem.isTriggered(InputAction.IA_POINTER, PointerEventType.PET_DOWN)) fire(now)
+		const distance = getZoopDistance(shot.speed, shot.duration, elapsed)
+		const x        = shot.x + shot.dx * distance
+		const z        = shot.z + shot.dz * distance
+		transform.position = Vector3.create(x, GROUND_Y, z)
+		if (now >= shot.nextPuff) {
+			DustSprites.playPuff(x, GROUND_Y + 0.15, z)
+			shot.nextPuff = now + 60
 		}
-
-		if (shell !== null) updateShell(now)
 	}
 
 
@@ -137,7 +133,7 @@ export namespace Mortar {
 	/**
 	 * True when this frame's F press landed on an entity that uses F itself
 	 * (such as selling at the Roomba counter) within its reach, so the press
-	 * belongs to that entity and does not aim the Zoop.
+	 * belongs to that entity and does not fire the Zoop.
 	 */
 	function pressedOnSecondaryTarget(): boolean {
 		const command = inputSystem.getInputCommand(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)
@@ -153,143 +149,62 @@ export namespace Mortar {
 	}
 
 
-	// MARK: setAiming
-	function setAiming(on: boolean): void {
-		aiming = on
-		if (!on && crosshair !== null) Transform.getMutable(crosshair).scale = HIDDEN_SCALE
-	}
-
-
-	// MARK: updateAim
-	/**
-	 * Puts the crosshair where the camera's view meets the ground, pulled in
-	 * to the mortar's range and the play area. Looking at or above the
-	 * horizon aims at full range straight ahead.
-	 */
-	function updateAim(): void {
+	// MARK: fire
+	function fire(
+		now   : number,
+		entity: Entity
+	): void {
 		const camera = Transform.getOrNull(engine.CameraEntity)
 		const player = Transform.getOrNull(engine.PlayerEntity)
-		if (!camera || !player || crosshair === null) return
+		if (!camera || !player) return
 
-		const forward = Vector3.rotate(Vector3.Forward(), camera.rotation)
-		let x: number
-		let z: number
-		if (forward.y < -0.02) {
-			const t = (camera.position.y - GROUND_Y) / -forward.y
-			x = camera.position.x + forward.x * t
-			z = camera.position.z + forward.z * t
-		} else {
-			const flat = Math.hypot(forward.x, forward.z) || 1
-			x = player.position.x + (forward.x / flat) * MS.RANGE
-			z = player.position.z + (forward.z / flat) * MS.RANGE
-		}
+		let forward = Vector3.rotate(Vector3.Forward(), camera.rotation)
+		if (Math.hypot(forward.x, forward.z) < 0.0001) forward = Vector3.rotate(Vector3.Forward(), player.rotation)
+		const length = Math.hypot(forward.x, forward.z)
+		if (!length || !BubbleField.fireZoop(forward, player.position)) return
 
-		// Clamp to range from the player, then to the play area
-		const dx   = x - player.position.x
-		const dz   = z - player.position.z
-		const dist = Math.hypot(dx, dz)
-		if (dist > MS.RANGE) {
-			x = player.position.x + (dx / dist) * MS.RANGE
-			z = player.position.z + (dz / dist) * MS.RANGE
-		}
-		aimX = clampX(x)
-		aimZ = clampZ(z)
-
-		const diameter  = getMortarBlastRadius(BubbleField.getLocalStats().pickupDiameter) * 2
-		const transform = Transform.getMutable(crosshair)
-		transform.position = Vector3.create(aimX, GROUND_Y, aimZ)
-		transform.scale    = Vector3.create(diameter, diameter, 1)
-	}
-
-
-	// MARK: cooldownMs
-	/** The local player's mortar cooldown, including stand upgrades. */
-	function cooldownMs(): number {
-		const userId = getPlayer()?.userId
-		const rank   = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0 : 0
-		return getMortarCooldownMs(rank, BubbleField.getPerks(userId))
-	}
-
-
-	// MARK: fire
-	function fire(now: number): void {
-		const player = Transform.getOrNull(engine.PlayerEntity)
-		if (!player) return
-
-		setAiming(false)
+		const userId   = getPlayer()?.userId
+		const rank     = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0 : 0
+		const stats    = BubbleField.getLocalStats()
+		const heading  = Math.atan2(forward.x, forward.z) * 180 / Math.PI
+		const diameter = stats.pickupDiameter
 		firedAt = now
-		readyAt = now + cooldownMs()
-		shell   = {
-			fromX    : player.position.x,
-			fromY    : player.position.y + 1.5,
-			fromZ    : player.position.z,
-			toX      : aimX,
-			toZ      : aimZ,
-			startedAt: now,
-			nextPuff : now,
+		readyAt = now + getMortarCooldownMs(BubbleField.getPerks(userId))
+		shot = {
+			x       : player.position.x,
+			z       : player.position.z,
+			dx      : forward.x / length,
+			dz      : forward.z / length,
+			speed   : stats.runSpeed * MS.SPEED_MULTIPLIER,
+			duration: getMortarDurationMs(rank),
+			nextPuff: now,
 		}
-		PopAudio.playZoopLaunch(shell.fromX, shell.fromY, shell.fromZ)
-		console.log('Mortar: fire: at', aimX.toFixed(1), aimZ.toFixed(1))
+		const transform = Transform.getMutable(entity)
+		transform.scale    = Vector3.create(diameter, diameter, diameter)
+		transform.rotation = Quaternion.fromEulerDegrees(0, heading, 0)
+		startSparks(diameter / 2)
+		PopAudio.playZoopLaunch()
 	}
 
 
-	// MARK: updateShell
-	/** Moves the shell along its arc, leaving dust puffs; on landing, sets off the blast. */
-	function updateShell(now: number): void {
-		if (shell === null || shellEntity === null) return
+	// MARK: startSparks
+	/** Emit across the entire disk. World space lets the last sparks finish behind the ring. */
+	function startSparks(radius: number): void {
+		const level = getLocalPlayerPreferences().particles
+		if (level === ParticleLevel.DISABLED) return
 
-		const t = Math.min(1, (now - shell.startedAt) / MS.FLIGHT_MS)
-		if (t >= 1) {
-			Transform.getMutable(shellEntity).scale = HIDDEN_SCALE
-			DustSprites.playRing(shell.toX, shell.toZ)
-			PopAudio.playZoopImpact(shell.toX, GROUND_Y, shell.toZ)
-			const caught = BubbleField.mortarBlast(shell.toX, shell.toZ)
-			showBlast(shell.toX, shell.toZ)
-			console.log('Mortar: updateShell: blast caught', caught)
-			shell = null
-			return
-		}
-
-		const x = shell.fromX + (shell.toX - shell.fromX) * t
-		const z = shell.fromZ + (shell.toZ - shell.fromZ) * t
-		const y = shell.fromY + (GROUND_Y - shell.fromY) * t + MS.ARC_HEIGHT * 4 * t * (1 - t)
-
-		const transform = Transform.getMutable(shellEntity)
-		transform.position = Vector3.create(x, y, z)
-		transform.scale    = Vector3.create(SHELL_SIZE, SHELL_SIZE, SHELL_SIZE)
-
-		if (now >= shell.nextPuff) {
-			shell.nextPuff = now + DustSprites.PUFF_EVERY_MS
-			DustSprites.playPuff(x, y, z)
-		}
-	}
-
-
-	// MARK: showBlast
-	/** Blast ring that expands at the speed the pops start flying. */
-	function showBlast(
-		x: number,
-		z: number
-	): void {
-		if (blastEntity === null) return
-
-		const radius   = getMortarBlastRadius(BubbleField.getLocalStats().pickupDiameter)
-		const diameter = radius * 2
-		const duration = (radius / MS.BLAST_WAVE_SPEED) * 1000 + 150
-
-		Transform.getMutable(blastEntity).position = Vector3.create(x, GROUND_Y + 0.01, z)
-		Tween.createOrReplace(blastEntity, {
-			mode          : Tween.Mode.Scale({ start: Vector3.create(1, 1, 1), end: Vector3.create(diameter, diameter, 1) }),
-			duration,
-			easingFunction: EasingFunction.EF_EASEOUTQUAD,
-			currentTime   : 0,
-			playing       : true,
+		ParticleSystem.createOrReplace(emitter, {
+			active              : true,
+			rate                : level === ParticleLevel.REDUCED ? 45 : 90,
+			maxParticles        : 48,
+			lifetime            : 0.5,
+			initialSize         : { start: 0.06, end: 0.12 },
+			sizeOverTime        : { start: 1, end: 0 },
+			initialVelocitySpeed: { start: 2.5, end: 2.9 },
+			initialColor        : { start: MINT, end: Color4.White() },
+			gravity             : 0,
+			simulationSpace     : PBParticleSystem_SimulationSpace.PSS_WORLD,
+			shape               : ParticleSystem.Shape.Cone({ angle: 30, radius }),
 		})
-
-		const entity = blastEntity
-		timers.setTimeout(() => {
-			Tween.deleteFrom(entity)
-			Transform.getMutable(entity).scale = HIDDEN_SCALE
-		}, duration + 250)
 	}
 }

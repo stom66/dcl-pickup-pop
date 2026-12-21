@@ -233,8 +233,7 @@ export namespace serverHandler {
 
 	// MARK: handleRequestBubblesMortar
 	/**
-	 * A mortar blast's catch. Trust only `context.from`; the manager checks
-	 * the cooldown, the range to the blast and each pop's distance from it.
+	 * Requests a Zoop for the sender. The server resolves all pickups.
 	 */
 	export function handleRequestBubblesMortar(
 		data   : RequestBubblesMortarPayload,
@@ -245,7 +244,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestBubblesMortar: missing sender')
 			return
 		}
-		BubbleManager.collect(userId, data?.epoch, data?.ids, 'mortar', { x: data?.x, z: data?.z })
+		BubbleManager.fireZoop(userId, data)
 	}
 
 
@@ -400,7 +399,7 @@ export namespace serverHandler {
 
 	// MARK: handleRequestMortarUpgrade
 	/**
-	 * Buys the sender's next mortar cooldown rank. The manager checks the
+	 * Buys the sender's next Zoop duration rank. The manager checks the
 	 * stand distance, the rank cap and the cost.
 	 */
 	export function handleRequestMortarUpgrade(context: any) {

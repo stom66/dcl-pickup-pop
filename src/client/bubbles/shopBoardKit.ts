@@ -6,9 +6,11 @@ import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { DYNAPUFF_FONT, FONT_AWESOME_SOLID, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { SHOP_DOOR } from 'src/shared/shop'
 
+import { ShopDoor } from 'src/client/bubbles/shopDoor'
+
 
 /**
- * Shared pieces for the boards on the shop's west wall (achievements wall
+ * Shared pieces for the boards on the shop's west wall (milestones wall
  * and leaderboards): a dark backing panel, text and icon glyphs, and
  * hiding everything while the local player is outside the shop.
  *
@@ -171,10 +173,11 @@ export function setTextIfChanged(
 
 // MARK: isLocalPlayerInShop
 /**
- * True while the local player stands inside the shop, with a little slack
+ * True during the opening tour or while the player stands inside the shop, with a little slack
  * at the door so the boards are ready as they walk in.
  */
 export function isLocalPlayerInShop(): boolean {
+	if (ShopDoor.isTouring()) return true
 	const position = Transform.getOrNull(engine.PlayerEntity)?.position
 	return position !== undefined && position.x > SHOP_DOOR.x - 3
 }

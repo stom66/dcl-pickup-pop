@@ -13,7 +13,7 @@ export const ReindeerSettings = {
 	DROP_MARGIN         : BS.EDGE_MARGIN + 2,
 	TAIL_BACK           : 1,
 	TAIL_LIFT           : 1.5,
-	TAIL_SPREAD         : 0.4,
+	TAIL_SPREAD         : 1.2,
 } as const
 
 

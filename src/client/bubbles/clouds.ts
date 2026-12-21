@@ -9,6 +9,7 @@ import { clockSync } from 'src/shared/utils/clockSync'
 import { activeExtraUntil } from 'src/shared/weather'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 
 
 // Puffs that make up one cloud: offset and scale, relative to the cloud centre
@@ -77,6 +78,7 @@ export namespace Clouds {
 	 * follow. Null before `init`.
 	 */
 	export function getBaseCloud(color: number): Entity | null {
+		if (UnlockCamera.isPreviewing(color) && bases[color]) bases[color].shown = false
 		return bases[color]?.parent ?? null
 	}
 
@@ -87,7 +89,7 @@ export namespace Clouds {
 		const serverNow = now - clockSync.getOffset()
 		const unlocked  = BubbleField.getLocalUnlocked()
 		for (let i = 0; i < bases.length; i++) {
-			updateBase(bases[i], i < unlocked, getCloudPosition(i, serverNow), now)
+			updateBase(bases[i], i < unlocked || UnlockCamera.isPreviewing(i), getCloudPosition(i, serverNow), now)
 		}
 
 		const weather = ComponentStore.getOrNull(SharedWeather)

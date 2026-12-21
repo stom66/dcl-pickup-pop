@@ -275,10 +275,10 @@ export namespace Roombas {
 
 	// MARK: getNextCost
 	/**
-	 * Price of the local player's next Roomba.
+	 * Price of the local player's next Roomba of this colour.
 	 */
-	export function getNextCost(): number {
-		return getRoombaCost(getOwnedCount())
+	export function getNextCost(color: number): number {
+		return getRoombaCost(getOwnedCount(), color)
 	}
 
 
@@ -958,11 +958,11 @@ export namespace Roombas {
 		const cap      = getLocalCap()
 		const unlocked = BubbleField.getLocalUnlocked()
 		const soldOut  = owned >= cap
-		const cost     = getRoombaCost(owned)
-		const refund   = getRoombaRefund(owned)
 
 		shops.forEach((shop, color) => {
-			updateSell(shop, color, refund)
+			const colorOwned = getOwnedOfColor(color)
+			const cost       = getRoombaCost(owned, color)
+			updateSell(shop, color, getRoombaRefund(colorOwned, color))
 
 			const name       = POP_COLORS[color].name.toUpperCase()
 			const lower      = POP_COLORS[color].name.toLowerCase()
@@ -973,7 +973,6 @@ export namespace Roombas {
 				shop.hoverText = ''
 				return
 			}
-			const colorOwned = getOwnedOfColor(color)
 			const canSell    = colorOwned > 0
 			const sell       = canSell ? '\nPress F to sell' : ''
 			const title      = `${name} ROOMBA`
@@ -1064,7 +1063,7 @@ export namespace Roombas {
 			return
 		}
 
-		const cost    = getNextCost()
+		const cost    = getNextCost(color)
 		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
 		if (carried < cost) {
 			Tanks.showHint(`A Roomba costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
@@ -1087,7 +1086,7 @@ export namespace Roombas {
 			return
 		}
 
-		const refund = getRoombaRefund(getOwnedCount())
+		const refund = getRoombaRefund(getOwnedOfColor(color), color)
 		if (BubbleField.getLocalRoom() < refund) {
 			Tanks.showHint(`Make room in your backpack first - selling gives ${formatNumber(refund)} pops`, HINT_COLOR)
 			return

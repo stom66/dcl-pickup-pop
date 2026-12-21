@@ -7,7 +7,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
-import { AbilityId, getMortarBlastRadius, MortarSettings } from 'src/shared/gadgets'
+import { AbilityId } from 'src/shared/gadgets'
 import { clampUnlocked } from 'src/shared/progression'
 import { getRainFallDuration, ReindeerSettings } from 'src/shared/reindeer'
 import { CHRISTMAS_REINDEER } from 'src/shared/settings'
@@ -760,24 +760,21 @@ export namespace BubbleField {
 	}
 
 
-	// MARK: mortarBlast
-	/**
-	 * A mortar shell landed at (x, z): every landed pop in the blast flies to
-	 * the local player, starting as the blast wave reaches it, up to the free
-	 * space in the backpack. Reports the catch to the server. Returns how many.
-	 */
-	export function mortarBlast(
-		x: number,
-		z: number
-	): number {
-		const room = getLocalRoom()
-		if (epoch === 0 || room <= 0) return 0
-
-		const ids = claimWithin(x, z, getMortarBlastRadius(getLocalStats().pickupDiameter), Date.now(), [], MortarSettings.BLAST_WAVE_SPEED, MortarSettings.ZOOM_DURATION_MS, room)
-		for (let start = 0; start < ids.length; start += BS.COLLECT_CHUNK_SIZE) {
-			ClientMessaging.requestBubblesMortar(epoch, x, z, ids.slice(start, start + BS.COLLECT_CHUNK_SIZE))
-		}
-		return ids.length
+	// MARK: fireZoop
+	/** Requests a Zoop in the current field once the snapshot is available. */
+	export function fireZoop(
+		direction: Vector3,
+		origin   : Vector3
+	): boolean {
+		if (epoch === 0) return false
+		ClientMessaging.requestBubblesMortar({
+			epoch,
+			x      : direction.x,
+			z      : direction.z,
+			originX: origin.x,
+			originZ: origin.z,
+		})
+		return true
 	}
 
 
@@ -967,8 +964,17 @@ export namespace BubbleField {
 	): number {
 		if (view.landed || view.fallStartAt === 0) return BUBBLE_Y
 
-		const t   = Math.min(1, (now - view.fallStartAt) / getRainFallDuration())
-		return FALL_TOP + (BUBBLE_Y - FALL_TOP) * t * t
+		return fallHeight(FALL_TOP, (now - view.fallStartAt) / getRainFallDuration())
+	}
+
+
+	// MARK: fallHeight
+	function fallHeight(
+		top     : number,
+		progress: number
+	): number {
+		const t = Math.min(1, progress)
+		return top + (BUBBLE_Y - top) * t * t
 	}
 
 
@@ -983,8 +989,7 @@ export namespace BubbleField {
 			const zoomer = zoomers[i]
 			if (now < zoomer.startedAt) {
 				if (zoomer.preview && now >= zoomer.preview.dropAt) {
-					const t         = Math.min(1, (now - zoomer.preview.dropAt) / zoomer.preview.fallMs)
-					const y         = zoomer.preview.dropTop + (BUBBLE_Y - zoomer.preview.dropTop) * t * t
+					const y         = fallHeight(zoomer.preview.dropTop, (now - zoomer.preview.dropAt) / zoomer.preview.fallMs)
 					const transform = Transform.getMutable(zoomer.entity)
 					transform.position = Vector3.create(zoomer.startX, y, zoomer.startZ)
 					transform.scale    = BUBBLE_SCALE

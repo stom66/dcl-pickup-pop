@@ -4,8 +4,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { ButtonText, Code, Column, H5, Header, Layer, PropsController, Row, Text, ZoneType, getTheme, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
-import { ACHIEVEMENTS } from 'src/shared/achievements'
-import { BubbleSettings } from 'src/shared/bubbles'
+import { BubbleSettings, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentManager } from 'src/shared/components/componentManager'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { ClientData } from 'src/shared/components/definitions/client.data'
@@ -16,6 +15,7 @@ import { PlayerPreferences } from 'src/shared/components/definitions/shared.play
 import { EntityKey } from 'src/shared/components/registry'
 import { isAdmin } from 'src/shared/data/admins'
 import { GameStatus } from 'src/shared/enums'
+import { MILESTONES } from 'src/shared/milestones'
 import { IS_DEV } from 'src/shared/settings'
 import { UpgradeSettings } from 'src/shared/upgrades'
 import { clockSync } from 'src/shared/utils/clockSync'
@@ -23,11 +23,18 @@ import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId } from 'src/shared/utils/userId'
 
-import { AchievementToasts } from 'src/client/achievementToasts'
+import { AscensionTerminal } from 'src/client/bubbles/ascensionTerminal'
 import { BubbleField, DRAW_DISTANCE_PRESETS, POP_MESHES, PopMesh } from 'src/client/bubbles/bubbleField'
 import { playFactoryTour } from 'src/client/bubbles/factoryTour'
 import { FrameRate } from 'src/client/bubbles/frameRate'
+import { GuideArrows } from 'src/client/bubbles/guideArrows'
+import { Pipes } from 'src/client/bubbles/pipes'
+import { ShopDoor } from 'src/client/bubbles/shopDoor'
+import { ShopStations } from 'src/client/bubbles/shopStations'
+import { Tanks } from 'src/client/bubbles/tanks'
+import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { MilestoneToasts } from 'src/client/milestoneToasts'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
 import { showWelcomeLetter } from 'src/client/ui/layouts/ui.welcome'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
@@ -53,6 +60,22 @@ const DEBUG_PANEL_PADDING       = 16
 const DEBUG_COMPONENTS_WIDTH_VW = 20
 const DEBUG_BUTTON_HEIGHT       = 28
 const DEBUG_STACK_GAP           = 4
+const UNLOCK_PREVIEWS: { label: string, play: () => void }[] = [
+	...POP_COLORS.map(({ name }, color) => ({
+		label: name,
+		play : () => UnlockCamera.preview(color, () => Tanks.playColourUnlock(color)),
+	})),
+	{ label: 'First pipe',      play: () => UnlockCamera.preview('pipe', Pipes.playUnlock) },
+	{ label: 'Shop opening',    play: () => ShopDoor.previewOpening() },
+	{ label: 'Roombas',         play: () => ShopStations.preview('roombas') },
+	{ label: 'Abilities',       play: () => ShopStations.preview('abilities') },
+	{ label: 'Auto Pulse',      play: () => ShopStations.preview('abilities', () => GuideArrows.showAbilityHint('pulse', true)) },
+	{ label: 'Zoop',            play: () => ShopStations.preview('abilities', () => GuideArrows.showAbilityHint('mortar', true)) },
+	{ label: 'Weather',         play: () => ShopStations.preview('weather') },
+	{ label: 'Roomba upgrades', play: () => ShopStations.preview('roombaUpgrades') },
+	{ label: 'Tank range',      play: () => ShopStations.preview('tankRange') },
+	{ label: 'Ascension',       play: () => UnlockCamera.preview('ascension', AscensionTerminal.playUnlock) },
+]
 const ACTIVITY_TIMESTAMP_FIELDS = new Set([
 	'firstPlayedAt',
 	'lastPlayedAt',
@@ -68,7 +91,7 @@ const GAME_STATE_BUTTONS: { id: string, label: string, status: GameStatus }[] = 
 let componentsLayer: DebugComponentsLayer | null = null
 let stressLayer    : StressStatsLayer | null = null
 
-const STRESS_WIDTH    = 280
+const STRESS_WIDTH    = 344
 const STRESS_FPS_GOOD = 50
 const STRESS_FPS_OK   = 30
 const STRESS_ACCENT   = Color4.fromHexString('#7fd8ff')
@@ -458,6 +481,8 @@ export class DebugMenuLayer extends Layer {
  * client's debug views.
  */
 export class DebugMenuPanelLayer extends Layer {
+	private previews = false
+
 
 	// MARK: constructor
 	constructor() {
@@ -724,28 +749,14 @@ export class DebugMenuPanelLayer extends Layer {
 					callback  = {() => requestAscensionUnlock()}
 				/>
 			</Row>,
-			<Row key="debug-achievement-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+			<Row key="debug-milestone-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
 				<ButtonText
-					id        = "debug-achievement-toast"
-					textLabel = "Preview an achievement toast"
-					cols      = {12}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => AchievementToasts.show(ACHIEVEMENTS[Math.floor(Math.random() * ACHIEVEMENTS.length)])}
-				/>
-			</Row>,
-			<Row key="debug-welcome-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				<ButtonText
-					id        = "debug-welcome-letter"
-					textLabel = "Show welcome letter"
+					id        = "debug-milestone-toast"
+					textLabel = "Milestone toast"
 					cols      = {6}
 					height    = {DEBUG_BUTTON_HEIGHT}
 					fontSize  = {theme.typography.size.small}
-					callback  = {() => {
-						if (!canUseDebug() || ScreenStage.isCinematic()) return
-						closeDebugPanel()
-						showWelcomeLetter()
-					}}
+					callback  = {() => MilestoneToasts.show(MILESTONES[Math.floor(Math.random() * MILESTONES.length)])}
 				/>
 				<ButtonText
 					id        = "debug-factory-tour"
@@ -760,7 +771,56 @@ export class DebugMenuPanelLayer extends Layer {
 					}}
 				/>
 			</Row>,
+			<Row key="debug-welcome-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
+				<ButtonText
+					id        = "debug-welcome-letter"
+					textLabel = "Welcome letter"
+					cols      = {6}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => {
+						if (!canUseDebug() || ScreenStage.isCinematic()) return
+						closeDebugPanel()
+						showWelcomeLetter()
+					}}
+				/>
+				<ButtonText
+					id        = "debug-preview-unlocks"
+					textLabel = "Unlock previews"
+					cols      = {6}
+					height    = {DEBUG_BUTTON_HEIGHT}
+					fontSize  = {theme.typography.size.small}
+					callback  = {() => { this.previews = true }}
+				/>
+			</Row>,
 		]
+	}
+
+
+	// MARK: previewRows
+	/** Keep the picker open between replays for quick iteration. */
+	private previewRows(): ReactEcs.JSX.Element[] {
+		const theme = getTheme()
+		const rows  : ReactEcs.JSX.Element[] = []
+		for (let i = 0; i < UNLOCK_PREVIEWS.length; i += 2) {
+			rows.push(
+				<Row key={`preview-row-${i}`} spacing={DEBUG_STACK_GAP} height={DEBUG_BUTTON_HEIGHT}>
+					{UNLOCK_PREVIEWS.slice(i, i + 2).map(({ label, play }, index) => (
+						<ButtonText
+							key       = {label}
+							id        = {`preview-unlock-${i + index}`}
+							textLabel = {label}
+							cols      = {6}
+							height    = {DEBUG_BUTTON_HEIGHT}
+							fontSize  = {theme.typography.size.small}
+							callback  = {() => { if (canUseDebug() && !ScreenStage.isCinematic()) play() }}
+						/>
+					))}
+				</Row>,
+			)
+		}
+		rows.push(<ButtonText key="preview-back" id="preview-back" textLabel="Back to debug" height={DEBUG_BUTTON_HEIGHT} callback={() => { this.previews = false }} />)
+		return rows
 	}
 
 
@@ -785,18 +845,20 @@ export class DebugMenuPanelLayer extends Layer {
 				borderWidth     = {2}
 				borderRadius    = {12}
 			>
-				{...menuPanelHeader('debug', 'DEBUG', DEBUG_PANEL_PADDING, closeDebugPanel)}
-				{...this.bubbleRows()}
-				{...this.renderRows()}
-				{...this.reachRows()}
-				{...this.ascensionRows()}
-				{menuSectionHeader('debug-header-admin', 'ADMIN: GAME STATE')}
-				{...this.gameStateRows()}
-				{menuSectionHeader('debug-header-score', `POPS (SCORE): ${formatNumber(score)}`)}
-				{this.scoreRow()}
-				{menuSectionHeader('debug-header-local', 'LOCAL')}
-				{menuToggleRow('debug-stress', 'Show stress stats', stressOn, setStressStatsOpen)}
-				{menuToggleRow('debug-components', 'Show component data', componentsOn, setComponentsOpen)}
+				{...menuPanelHeader('debug', this.previews ? 'UNLOCK PREVIEWS' : 'DEBUG', DEBUG_PANEL_PADDING, closeDebugPanel)}
+				{...(this.previews ? this.previewRows() : [
+					...this.bubbleRows(),
+					...this.renderRows(),
+					...this.reachRows(),
+					...this.ascensionRows(),
+					menuSectionHeader('debug-header-admin', 'ADMIN: GAME STATE'),
+					...this.gameStateRows(),
+					menuSectionHeader('debug-header-score', `POPS (SCORE): ${formatNumber(score)}`),
+					this.scoreRow(),
+					menuSectionHeader('debug-header-local', 'LOCAL'),
+					menuToggleRow('debug-stress', 'Show stress stats', stressOn, setStressStatsOpen),
+					menuToggleRow('debug-components', 'Show component data', componentsOn, setComponentsOpen),
+				])}
 			</Column>,
 		]
 	}
@@ -1002,54 +1064,33 @@ export class StressStatsLayer extends Layer {
 
 
 	// MARK: statCell
-	/** A small caption over a value, for the readout's count rows. */
+	/** Centre both lines in the same grid column. */
 	private statCell(
 		key    : string,
 		caption: string,
-		value  : string
+		value  : number,
+		cols   : number,
+		color  : Color4 = getTheme().colors.light
 	): ReactEcs.JSX.Element {
-		const theme = getTheme()
-
 		return (
-			<UiEntity key={key} uiTransform={{ width: '25%', height: 34, flexDirection: 'column' }}>
-				<Text
-					key         = {`${key}-caption`}
-					uiTransform = {{ width: '100%', height: 13, minHeight: 0, alignSelf: 'center' }}
+			<Column key={key} cols={cols} spacing={0} height={48}>
+				<Code
+					uiTransform = {{ width: '100%', height: 23, minHeight: 0 }}
 					value       = {caption}
-					fontSize    = {10}
-					fontColor   = {theme.colors.tertiary}
-					textAlign   = "middle-left"
+					fontSize    = {12}
+					fontColor   = {STRESS_ACCENT}
+					textAlign   = "middle-center"
+					textWrap    = "nowrap"
 				/>
 				<Code
-					key         = {`${key}-value`}
-					uiTransform = {{ width: '100%', height: 20, minHeight: 0 }}
-					value       = {value}
-					fontSize    = {15}
-					fontColor   = {theme.colors.light}
-					textAlign   = "middle-left"
+					uiTransform = {{ width: '100%', height: 25, minHeight: 0 }}
+					value       = {formatNumber(value)}
+					fontSize    = {13}
+					fontColor   = {color}
+					textAlign   = "middle-center"
+					textWrap    = "nowrap"
 				/>
-			</UiEntity>
-		)
-	}
-
-
-	// MARK: sectionLabel
-	/** Small caps divider label. */
-	private sectionLabel(
-		key  : string,
-		label: string
-	): ReactEcs.JSX.Element {
-		const theme = getTheme()
-
-		return (
-			<Text
-				key         = {key}
-				uiTransform = {{ width: '100%', height: 16, margin: { top: 6 }, minHeight: 0, alignSelf: 'center' }}
-				value       = {label}
-				fontSize    = {10}
-				fontColor   = {STRESS_ACCENT}
-				textAlign   = "middle-left"
-			/>
+			</Column>
 		)
 	}
 
@@ -1073,7 +1114,7 @@ export class StressStatsLayer extends Layer {
 					height       : 'auto',
 					flexDirection: 'column',
 					padding      : 12,
-					margin       : { right: 16, bottom: 16 },
+					margin       : { right: 16, bottom: 36 },
 					borderRadius : 12,
 					borderWidth  : 1,
 					borderColor  : Color4.create(1, 1, 1, 0.12),
@@ -1081,63 +1122,33 @@ export class StressStatsLayer extends Layer {
 				}}
 				uiBackground = {{ color: Color4.create(0.04, 0.06, 0.1, 0.82) }}
 			>
-				<UiEntity key="debug-stress-fps" uiTransform={{ width: '100%', height: 36, flexDirection: 'row', alignItems: 'flex-end' }}>
-					<Code
-						key         = "debug-stress-fps-value"
-						uiTransform = {{ width: 'auto', height: 36, margin: { right: 6 }, minHeight: 0, alignSelf: 'flex-end' }}
-						value       = {formatNumber(frame.fps)}
-						fontSize    = {30}
-						fontColor   = {fpsColor}
-						textAlign   = "bottom-left"
-					/>
-					<Text
-						key         = "debug-stress-fps-unit"
-						uiTransform = {{ width: 'auto', height: 22, margin: { right: 12 }, minHeight: 0, alignSelf: 'flex-end' }}
-						value       = "FPS"
-						fontSize    = {12}
-						fontColor   = {fpsColor}
-						textAlign   = "bottom-left"
-					/>
-					<Text
-						key         = "debug-stress-worst"
-						uiTransform = {{ width: 'auto', height: 22, minHeight: 0, alignSelf: 'flex-end' }}
-						value       = {`slowest ${formatNumber(frame.worstMs)} ms`}
-						fontSize    = {12}
-						fontColor   = {theme.colors.tertiary}
-						textAlign   = "bottom-left"
-					/>
-				</UiEntity>
-
-				{this.sectionLabel('debug-stress-server-label', `SERVER    ${formatNumber(settings.spawnRate)} / s`)}
-				<UiEntity key="debug-stress-cap" uiTransform={{ width: '100%', height: 20, flexDirection: 'row', alignItems: 'center' }}>
+				<Row key="debug-stress-frame" width="100%" height={48} spacing={0}>
+					{this.statCell('fps', 'FPS', frame.fps, 4, fpsColor)}
+					{this.statCell('worst', 'Worst ms', frame.worstMs, 4)}
+					{this.statCell('pool', 'Pooled', local.entities - local.drawn, 4)}
+				</Row>
+				<Row key="debug-stress-server" width="100%" height={48} spacing={0}>
+					{this.statCell('rate', 'Rate/s', settings.spawnRate, 4)}
+					{this.statCell('live', 'Server', settings.liveCount, 4)}
+					{this.statCell('cap', 'Cap', settings.maxBubbles, 4)}
+				</Row>
+				<UiEntity
+					key          = "debug-stress-cap-track"
+					uiTransform  = {{ width: '100%', height: 5, margin: { top: 4, bottom: 6 }, borderRadius: 3, overflow: 'hidden' }}
+					uiBackground = {{ color: Color4.create(1, 1, 1, 0.1) }}
+				>
 					<UiEntity
-						key          = "debug-stress-cap-track"
-						uiTransform  = {{ width: '60%', height: 6, borderRadius: 3, overflow: 'hidden' }}
-						uiBackground = {{ color: Color4.create(1, 1, 1, 0.1) }}
-					>
-						<UiEntity
-							key          = "debug-stress-cap-fill"
-							uiTransform  = {{ width: `${Math.round(fill * 100)}%`, height: '100%', borderRadius: 3 }}
-							uiBackground = {{ color: STRESS_ACCENT }}
-						/>
-					</UiEntity>
-					<Code
-						key         = "debug-stress-cap-text"
-						uiTransform = {{ width: '40%', height: '100%', minHeight: 0, alignSelf: 'center' }}
-						value       = {`${formatNumber(settings.liveCount)} / ${formatNumber(settings.maxBubbles)}`}
-						fontSize    = {12}
-						fontColor   = {theme.colors.light}
-						textAlign   = "middle-right"
+						key          = "debug-stress-cap-fill"
+						uiTransform  = {{ width: `${Math.round(fill * 100)}%`, height: '100%', borderRadius: 3 }}
+						uiBackground = {{ color: STRESS_ACCENT }}
 					/>
 				</UiEntity>
-
-				{this.sectionLabel('debug-stress-client-label', 'THIS CLIENT')}
-				<UiEntity key="debug-stress-client" uiTransform={{ width: '100%', height: 34, flexDirection: 'row' }}>
-					{this.statCell('debug-stress-pops', 'pops', formatNumber(local.views))}
-					{this.statCell('debug-stress-drawn', 'drawn', formatNumber(local.drawn))}
-					{this.statCell('debug-stress-falling', 'falling', formatNumber(local.falling))}
-					{this.statCell('debug-stress-flying', 'flying', formatNumber(local.zooming + local.pending))}
-				</UiEntity>
+				<Row key="debug-stress-client" width="100%" height={48} spacing={0}>
+					{this.statCell('views', 'Client', local.views, 3)}
+					{this.statCell('drawn', 'Drawn', local.drawn, 3)}
+					{this.statCell('falling', 'Falling', local.falling, 3)}
+					{this.statCell('flying', 'Flying', local.zooming + local.pending, 3)}
+				</Row>
 			</UiEntity>,
 		]
 	}

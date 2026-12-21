@@ -5,7 +5,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
-import { isShopOpen, SHOP_DOOR, ShopDoorSettings as DS } from 'src/shared/shop'
+import { getRoombaSpot, isShopOpen, LeaderboardWallSettings as LW, MilestoneWallSettings as MW, RoombaCounterSettings as RC, SHOP_DOOR, ShopDoorSettings as DS } from 'src/shared/shop'
 import { TimerId, timers } from 'src/shared/utils/timers'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -32,30 +32,14 @@ const CAMERA_FOV      = 60
 const BLEND_IN_S      = 1.2
 const OPEN_DELAY_MS   = 1600
 const OPEN_MS         = 1600
-// After the doors open, the camera flies in: to the doorway, through it, then onto the boards
-const FLY_START_MS    = OPEN_DELAY_MS + OPEN_MS + 500
-const FLY_LEGS        = [
-	{ position: Vector3.create(SHOP_DOOR.x - 4, BS.FLOOR_Y + 2.4, SHOP_DOOR.z), seconds: 1.1 },
-	{ position: Vector3.create(SHOP_DOOR.x + 5, BS.FLOOR_Y + 2.6, SHOP_DOOR.z - 1), seconds: 1.2 },
-]
-const BOARD_FROM      = Vector3.create(168.2, BS.FLOOR_Y + 2.8, SHOP_DOOR.z)
-const BOARD_AT        = Vector3.create(160.2, BS.FLOOR_Y + 3.1, SHOP_DOOR.z)
-const BOARD_BLEND_S   = 1.6
-const BOARD_HOLD_MS   = 3800
-const BANNER_MS       = 4000
+const FLY_START_MS    = OPEN_DELAY_MS + OPEN_MS + 1000
 const BANNER_COLOR    = Color4.fromHexString('#3dff6eff')
+const RED             = getRoombaSpot(0)
+const RED_TARGET      = Vector3.create(RED.x, BS.FLOOR_Y + RC.PODIUM_HEIGHT + RC.HOVER, RED.z)
+const LEADERBOARD_Z   = (LW.CENTER_Z[0] + LW.CENTER_Z[1]) / 2
 
 
-/**
- * The shop's doors. The shop starts shut for a new player: a double door
- * closes the doorway, each player seeing their own. It opens once
- * `isShopOpen` holds: the player reaches level 3, or they have ascended.
- * Then a short shot looks at the doorway from the hall while the door
- * slides open, with "THE SHOP IS OPEN!", and the camera flies in through
- * the doorway to the leaderboards and achievements. A player whose shop
- * is already open finds the doorway open, and once open it stays open,
- * through ascension too.
- */
+/** The first shop unlock reveals the Roomba counter and both wall displays. */
 export namespace ShopDoor {
 
 	let cancelOpening: (() => void) | null = null
@@ -65,6 +49,7 @@ export namespace ShopDoor {
 	let statsSeenAt = 0
 	let waitingAt   = 0
 	let didInit     = false
+	let previewing  = false
 
 
 	// MARK: init
@@ -100,8 +85,16 @@ export namespace ShopDoor {
 	}
 
 
+	// MARK: isTouring
+	/** Keep the counter and boards visible while the camera tours the shop. */
+	export function isTouring(): boolean {
+		return state === 'opening'
+	}
+
+
 	// MARK: update
 	function update(): void {
+		if (previewing) return
 		const userId = getPlayer()?.userId
 		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		if (stats === null) return
@@ -173,22 +166,25 @@ export namespace ShopDoor {
 	}
 
 
+	// MARK: previewOpening
+	/** Replay the door animation locally, then restore the original doorway. */
+	export function previewOpening(): void {
+		if (isCinematic() || UnlockCamera.isPlaying()) return
+		if (doorRoot === null) buildDoor()
+		previewing = true
+		playOpening()
+	}
+
+
 	// MARK: playOpening
-	/**
-	 * The opening shot: the view cuts to the hall camera on the doorway and
-	 * the avatar stands still; the door slides open with a fanfare and the
-	 * banner. Then the camera flies through the doorway and settles on the
-	 * leaderboards and achievements, before the view and the controls
-	 * come back.
-	 */
 	function playOpening(): void {
+		const previous = state
 		state = 'opening'
 		console.log('ShopDoor: playOpening: the shop opens')
 
 		const scheduled: TimerId[] = []
 		const created  : Entity[] = []
 		const doorAim  = addPoint(CAMERA_TARGET, created)
-		const shopAim  = addPoint(BOARD_AT, created)
 
 		cutTo(CAMERA_POSITION, doorAim, BLEND_IN_S, created)
 		InputModifier.createOrReplace(engine.PlayerEntity, {
@@ -204,22 +200,53 @@ export namespace ShopDoor {
 				})
 			})
 			PopAudio.playUnlock()
-			Tanks.showHint('THE SHOP IS OPEN!', BANNER_COLOR, BANNER_MS)
+			Tanks.showHint('', BANNER_COLOR, FLY_START_MS - OPEN_DELAY_MS, { title: 'The shop is now available.', icon: 'shop', cinematic: true })
 		}, OPEN_DELAY_MS))
 
-		// Fly in: each leg blends from the last camera to the next, looking into the shop
 		let at = FLY_START_MS
-		for (const leg of FLY_LEGS) {
-			scheduled.push(timers.setTimeout(() => cutTo(leg.position, shopAim, leg.seconds, created), at))
-			at += leg.seconds * 1000
+
+
+		// MARK: move
+		function move(
+			from   : Vector3,
+			target : Vector3 | Entity,
+			seconds: number,
+		): void {
+			const aim = typeof target === 'number' ? target : addPoint(target, created)
+			scheduled.push(timers.setTimeout(() => cutTo(from, aim, seconds, created), at))
+			at += seconds * 1000
 		}
-		scheduled.push(timers.setTimeout(() => {
-			cutTo(BOARD_FROM, shopAim, BOARD_BLEND_S, created)
-			// The leaves are out of sight inside the wall by now
-			removeDoor()
-		}, at))
-		at += BOARD_BLEND_S * 1000
-		at += BOARD_HOLD_MS
+
+
+		// MARK: card
+		function card(
+			title: string,
+			ms   : number,
+			icon : 'shop' | 'vacuum-cleaner' = 'shop',
+		): void {
+			scheduled.push(timers.setTimeout(() => {
+				Tanks.showHint('', BANNER_COLOR, ms, { title, icon, cinematic: true })
+			}, at))
+			at += ms
+		}
+
+		// Cross the jamb on its centre line in both directions.
+		const inside = Vector3.create(DS.X + 4, BS.FLOOR_Y + 2.5, SHOP_DOOR.z)
+		move(Vector3.create(DS.X - 3, BS.FLOOR_Y + 2.5, SHOP_DOOR.z), RED_TARGET, 1.1)
+		move(inside, RED_TARGET, 0.9)
+		scheduled.push(timers.setTimeout(removeDoor, at))
+		move(Vector3.create(RC.COUNTER_X - 2, BS.FLOOR_Y + 2.3, RED.z), RED_TARGET, 2)
+		card('You can now buy a Roomba to help you pick up pops.', 3200, 'vacuum-cleaner')
+		card('Roombas scoop up pops for you, straight into your backpack.', 3500, 'vacuum-cleaner')
+
+		move(Vector3.create(LW.X + 10, BS.FLOOR_Y + 3, LEADERBOARD_Z), Vector3.create(LW.X, BS.FLOOR_Y + 3, LEADERBOARD_Z), 2.3)
+		card("There's also a leaderboard in here.", 2500)
+		move(Vector3.create(MW.X + 12, BS.FLOOR_Y + 4, MW.CENTER_Z), Vector3.create(MW.X, BS.FLOOR_Y + MW.LIFT + 3.4, MW.CENTER_Z), 2.3)
+		card('You can track your milestones here.', 2500)
+
+		move(inside, CAMERA_TARGET, 1.7)
+		move(Vector3.create(DS.X - 2, BS.FLOOR_Y + 2.5, SHOP_DOOR.z), engine.PlayerEntity, 1)
+		at += 400
 
 		// MARK: finishOpening
 		function finishOpening(): void {
@@ -227,7 +254,10 @@ export namespace ShopDoor {
 			const main = MainCamera.getMutableOrNull(engine.CameraEntity)
 			if (main) main.virtualCameraEntity = undefined
 			InputModifier.deleteFrom(engine.PlayerEntity)
-			state = 'open'
+			removeDoor()
+			state = previewing ? previous : 'open'
+			if (previewing && previous === 'closed') buildDoor()
+			previewing = false
 
 			// Drop the cameras and aim points once the view has blended back
 			timers.setTimeout(() => {

@@ -2,7 +2,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
-import { GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getTheme, resolveTypographySize, scaleThemeFontSize, tweenValue } from '@stom66/dcl-ui-component-kit'
+import { Background, GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getRotatedUVs, getTheme, resolveTypographySize, scaleThemeFontSize, tweenValue } from '@stom66/dcl-ui-component-kit'
 
 import { getLevelInfo, RAIN_COLORS } from 'src/shared/bubbles'
 import { sumCounts } from 'src/shared/tanks'
@@ -27,6 +27,12 @@ const SLOT_SIZE      = 68
 const SLOT_ICON      = 32
 const KEY_SIZE       = 22
 const CARD_HOVER     = 1.2
+const CARD_PULSE     = 0.1
+const STRIPE_SCALE   = 1.5
+const STRIPE_LOOP_MS = 4800 * STRIPE_SCALE
+const FLASH_MS       = 500
+const FLASH_DELAY_MS = 180
+const PICK_HEIGHT    = 0.6
 const PICK_SCALE     = 1.15
 const PICK_DROP      = 420
 const PICK_EXIT_RISE = 900
@@ -219,38 +225,64 @@ function tweenCardHover(
 }
 
 
+// MARK: cardStripeUVs
+/** Scroll left before rotation. One loop shifts both rotated axes by a full tile. */
+function cardStripeUVs(
+	width : number,
+	height: number,
+	phase : number,
+): number[] {
+	const left  = (phase % 1) * Math.SQRT2
+	const right = left + 1 / STRIPE_SCALE
+	const top   = height / width / STRIPE_SCALE
+	return getRotatedUVs([left, 0, left, top, right, top, right, 0], 45, { x: 0, y: 0 })
+}
+
+
 // MARK: upgradeCardFace
 /**
  * The face of one upgrade card: key, icon, name, the stat before and
- * after, and its rank. `scale` grows the box and its text together and
+ * after, and its rank. `baseScale` grows the box and its text together and
  * `fade` fades it; `place` adds layout, such as an absolute position.
  */
 function upgradeCardFace(
-	option : UpgradeOption,
-	waiting: boolean,
-	scale  : number,
-	fade   : number,
-	place  : UiTransformProps,
-	offered: boolean = false
+	option   : UpgradeOption,
+	waiting  : boolean,
+	baseScale: number,
+	fade     : number,
+	place    : UiTransformProps,
+	flashMs? : number,
 ): ReactEcs.JSX.Element {
-	const theme = getTheme()
-	const id    = option.upgrade.id
-	const size  = upgradeCardSize()
-	const zoom  = size.contentScale * scale
-	const shine = offered ? progress(scale, 1, CARD_HOVER) : 0
-	const edge  = waiting ? theme.colors.secondary : Color4.lerp(GOLD, theme.colors.light, shine)
+	const offered = flashMs !== undefined
+	const theme   = getTheme()
+	const id      = option.upgrade.id
+	const size    = upgradeCardSize()
+	const elapsed = flashMs ?? 0
+	const sweep   = progress(elapsed, 0, FLASH_MS)
+	const pulse   = 1 + CARD_PULSE * Math.sin(Math.PI * sweep)
+	const scale   = offered && !waiting ? Math.max(baseScale, pulse) : baseScale
+	const height  = typeof place.height === 'number' ? place.height : size.height * scale
+	const zoom    = Math.min(size.contentScale * scale, height / 168)
+	const shine   = offered ? progress(baseScale, 1, CARD_HOVER) : 0
+	const edge    = waiting ? theme.colors.secondary : Color4.lerp(GOLD, theme.colors.light, shine)
+	const inset   = 2 + 4 * shine
+
+	// Keep the UVs continuous if the pointer is already over the card.
+	const phase   = sweep + (elapsed - sweep * FLASH_MS) / STRIPE_LOOP_MS
+	const flash   = Math.min(1, sweep * 5, (1 - sweep) * 5)
+	const opacity = Math.max(flash, Math.min(1, shine * 1.25))
 
 	return (
 		<UiEntity
 			key          = {`hud-card-${id}`}
 			uiTransform  = {{
 				width         : size.width * scale,
-				height        : size.height * scale,
+				height,
 				flexDirection : 'column',
 				alignItems    : 'center',
 				justifyContent: 'center',
 				borderRadius  : 14 * scale,
-				borderWidth   : 2 + 4 * shine,
+				borderWidth   : inset,
 				borderColor   : faded(edge, fade),
 				pointerFilter : 'block',
 				...place,
@@ -260,7 +292,21 @@ function upgradeCardFace(
 			onMouseLeave = {() => { if (offered) tweenCardHover(id, 1) }}
 			onMouseDown  = {() => PlayerAbilities.chooseUpgrade(id)}
 		>
-			{offered && keyBadge(`hud-card-${id}-key`, option.key, 10 * scale, undefined, 2 * scale)}
+			{opacity > 0 && !waiting && (
+				<Background
+					key             = {`hud-card-${id}-stripes`}
+					borderWidth     = {0}
+					borderRadius    = {14 * scale - inset}
+					backgroundColor = {alpha(Color4.White(), opacity)}
+					uiTransform     = {{ pointerFilter: 'none' }}
+					uiBackground    = {{
+						texture    : { src: 'assets/images/ui/bg-gradient-two-stripes.png', wrapMode: 'repeat' },
+						textureMode: 'stretch',
+						uvs        : cardStripeUVs(size.width * scale - 2 * inset, size.height * scale - 2 * inset, phase),
+					}}
+				/>
+			)}
+			{offered && !waiting && keyBadge(`hud-card-${id}-key`, option.key, 10 * scale, undefined, 2 * scale)}
 			<GameIcon key={`hud-card-${id}-icon`} icon={option.upgrade.icon} fontSize={76 * zoom} fontColor={faded(UPGRADE_ICON_COLORS[id], fade)} />
 			<Text
 				key         = {`hud-card-${id}-label`}
@@ -296,6 +342,7 @@ function upgradeCardFace(
 function upgradeCard(
 	option : UpgradeOption,
 	waiting: boolean,
+	flashMs: number,
 ): ReactEcs.JSX.Element {
 	const id      = option.upgrade.id
 	const size    = upgradeCardSize()
@@ -312,7 +359,7 @@ function upgradeCard(
 				justifyContent: 'center',
 			}}
 		>
-			{upgradeCardFace(option, waiting, hover?.scale ?? 1, 1, { flexShrink: 0 }, true)}
+			{upgradeCardFace(option, waiting, hover?.scale ?? 1, 1, { flexShrink: 0 }, flashMs)}
 		</UiEntity>
 	)
 }
@@ -345,6 +392,7 @@ function pickedCard(
 	const drop = easingFunctions.easeInBack(progress(pick.elapsedMs, 0, PickTiming.DROP_END))
 	const dy   = -PICK_DROP * drop
 	const fade = 1 - Math.min(1, Math.max(0, drop))
+	const trim = size.height * (1 - PICK_HEIGHT) * progress(pick.elapsedMs, 0, PickTiming.DROP_END)
 
 	return (
 		<UiEntity
@@ -353,7 +401,8 @@ function pickedCard(
 		>
 			{upgradeCardFace(option, false, 1, fade, {
 				positionType: 'absolute',
-				position    : { left: 0, top: -dy },
+				height      : size.height - trim,
+				position    : { left: 0, top: trim / 2 - dy },
 			})}
 		</UiEntity>
 	)
@@ -366,14 +415,18 @@ function pickedCard(
  * pick animation drawn from the cards as they were when picked.
  */
 function upgradePanel(
-	offer: UpgradeOffer,
-	pick : UpgradePick | null,
+	offer    : UpgradeOffer,
+	pick     : UpgradePick | null,
+	elapsedMs: number,
 ): ReactEcs.JSX.Element {
 	const theme = getTheme()
 	const extra = offer.points > 1 ? `   (${formatNumber(offer.points)} to spend)` : ''
 	const fade  = pick === null ? 1 : 1 - progress(pick.elapsedMs, 0, PickTiming.DROP_END)
 	const cards = pick === null
-		? offer.options.map((option) => upgradeCard(option, offer.waiting))
+		? offer.options.map((option, index) => {
+			const flashMs = index < 3 ? elapsedMs - index * FLASH_DELAY_MS : elapsedMs + FLASH_MS
+			return upgradeCard(option, offer.waiting, flashMs)
+		})
 		: pick.options.map((option) => pickedCard(option, pick))
 
 	return (
@@ -696,7 +749,7 @@ export class HudLayer extends Layer {
 					key         = "hud-stack"
 					uiTransform = {{ width: 'auto', height: 'auto', minHeight: full ? minimum : 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}
 				>
-					{banner !== null && this.bannerRow(banner)}
+					{banner !== null && !banner.unlock && this.bannerRow(banner)}
 					<UiEntity
 						key         = "hud-hotbar"
 						uiTransform = {{ width: 'auto', height: 'auto', flexDirection: 'row', justifyContent: 'center', margin: { bottom: 8 } }}
@@ -716,6 +769,8 @@ export class HudLayer extends Layer {
  * Show upgrades immediately at screen centre while notices are allowed.
  */
 export class UpgradePromptLayer extends Layer {
+	private openedAt?: number
+
 
 	// MARK: constructor
 	constructor() {
@@ -731,16 +786,23 @@ export class UpgradePromptLayer extends Layer {
 	// MARK: body
 	protected body() {
 		if (!ScreenStage.allowsNotices()) {
+			this.openedAt = undefined
 			cardHovers.clear()
 			return null
 		}
 
 		const offer = PlayerAbilities.getUpgradeOffer()
 		const pick  = PlayerAbilities.getUpgradePick()
-		if (pick !== null || offer.waiting || offer.options.length === 0) cardHovers.clear()
+		const now   = Date.now()
+		if (pick !== null || offer.waiting || offer.options.length === 0) {
+			this.openedAt = undefined
+			cardHovers.clear()
+		} else {
+			this.openedAt ??= now
+		}
 		if (pick === null && offer.options.length === 0) return null
 
-		return upgradePanel(offer, pick)
+		return upgradePanel(offer, pick, now - (this.openedAt ?? now))
 	}
 }
 
@@ -778,9 +840,11 @@ export class UpgradePickLayer extends Layer {
 		const canvas = virtualCanvas()
 		const motion = upgradePickOffset(index, pick.options.length, pick.elapsedMs)
 		const width  = upgradeCardSize().width * motion.scale
-		const height = upgradeCardSize().height * motion.scale
+		const shrink = easingFunctions.easeOutCubic(progress(pick.elapsedMs, 0, PickTiming.ARRIVE))
+		const height = upgradeCardSize().height * motion.scale * (1 - (1 - PICK_HEIGHT) * shrink)
 
 		return upgradeCardFace(option, false, motion.scale, 1, {
+			height,
 			positionType : 'absolute',
 			pointerFilter: 'none',
 			position     : {

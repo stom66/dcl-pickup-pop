@@ -1,5 +1,6 @@
 import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, GltfContainer, Material, MeshRenderer, TextShape, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { GameIconId, resolveGameIcon } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
@@ -17,6 +18,7 @@ export type ComputerScreen = {
 export type ShopComputer = ComputerScreen & {
 	/** Billboard text above the computer: its name and price. */
 	label: Entity
+	icon?: Entity
 }
 
 
@@ -31,6 +33,8 @@ const SCREEN_LIFT    = 0.01
 const SCREEN_TILT    = Quaternion.fromEulerDegrees(-25.85, 0, 0)
 const LABEL_SIZE     = 3
 const LABEL_LIFT     = 1.1
+const ICON_SIZE      = 6
+const ICON_LIFT      = 1
 
 
 /** Scale of the computer model, which is 1.53 m tall at 1. */
@@ -110,11 +114,13 @@ export function getComputerScreenPosition(computer: ComputerScreen): Vector3 {
 // MARK: createShopComputer
 /**
  * A computer at a shop spot with an empty billboard label above it, in
- * `labelColor`. Set the label's text with `TextShape.getMutable`.
+ * `labelColor` and an optional game icon above the label. Set the label's
+ * text with `TextShape.getMutable`.
  */
 export function createShopComputer(
 	spot      : ShopSpot,
-	labelColor: Color4
+	labelColor: Color4,
+	iconId?   : GameIconId
 ): ShopComputer {
 	const computer = createComputerScreen(spot.x, spot.z, spot.yaw)
 
@@ -131,7 +137,21 @@ export function createShopComputer(
 	})
 	Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
 
-	return { ...computer, label }
+	const resolved = iconId && resolveGameIcon(iconId)
+	if (!resolved) return { ...computer, label }
+
+	const icon = engine.addEntity()
+	Transform.create(icon, { parent: label, position: Vector3.create(0, ICON_LIFT, 0) })
+	TextShape.create(icon, {
+		text        : resolved.glyph,
+		fontSize    : ICON_SIZE,
+		textColor   : labelColor,
+		outlineWidth: TEXT_OUTLINE_WIDTH,
+		outlineColor: Color3.Black(),
+		font        : Font.F_SANS_SERIF,
+		fontSrc     : resolved.fontSrc,
+	})
+	return { ...computer, label, icon }
 }
 
 
@@ -149,14 +169,16 @@ export function setShopEntitiesVisible(
 
 // MARK: setShopComputerVisible
 /**
- * Shows or hides a shop computer, its screen plate and its label, and
+ * Shows or hides a shop computer, its screen plate, label and icon, and
  * drops its colliders while hidden so it cannot be walked into or clicked.
  */
 export function setShopComputerVisible(
 	computer: ShopComputer,
 	visible : boolean
 ): void {
-	setShopEntitiesVisible([computer.model, computer.screen, computer.label], visible)
+	const entities = [computer.model, computer.screen, computer.label]
+	if (computer.icon !== undefined) entities.push(computer.icon)
+	setShopEntitiesVisible(entities, visible)
 	const gltf = GltfContainer.getMutableOrNull(computer.model)
 	if (gltf === null) return
 	gltf.visibleMeshesCollisionMask = visible ? ColliderLayer.CL_PHYSICS | ColliderLayer.CL_POINTER : ColliderLayer.CL_NONE

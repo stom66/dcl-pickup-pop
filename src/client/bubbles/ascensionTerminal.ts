@@ -222,7 +222,13 @@ export namespace AscensionTerminal {
 		if (seenReady) return
 		seenReady = true
 		setVisible(true)
+		playUnlock()
+	}
 
+
+	// MARK: playUnlock
+	/** Show the terminal and its unlock message. */
+	export function playUnlock(): void {
 		const facing = AS.TERMINAL_YAW * Math.PI / 180
 		const from   = Vector3.create(
 			AS.TERMINAL_X + Math.sin(facing) * 8,
@@ -231,7 +237,7 @@ export namespace AscensionTerminal {
 		)
 		const at     = Vector3.create(AS.TERMINAL_X, BS.FLOOR_Y + 1.6, AS.TERMINAL_Z)
 		UnlockCamera.playShot(from, at, SHOT_HOLD_MS, () => {
-			Tanks.showHint('ASCENSION UNLOCKED!   THE TERMINAL IN THE SHOP IS OPEN', GOLD, BANNER_MS)
+			Tanks.showHint('Visit the terminal in the shop to ascend.', GOLD, SHOT_HOLD_MS, { title: 'ASCENSION UNLOCKED!', icon: 'stairs-goal', cinematic: true })
 			PopAudio.playUnlock()
 		})
 	}

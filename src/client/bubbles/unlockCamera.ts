@@ -43,7 +43,7 @@ export namespace UnlockCamera {
 
 	let camera        : Entity | null = null
 	let endTimer      : TimerId | null = null
-	let deferredColor : { color: number, onStart?: (cinematic: boolean) => void } | null = null
+	let deferredColor : { color: number, onStart: (cinematic: boolean) => void } | null = null
 	let deferTimer    : TimerId | null = null
 	/** True while `playShot` is waiting for the camera to be free. */
 	let shotTarget    : Entity | null = null
@@ -96,8 +96,8 @@ export namespace UnlockCamera {
 	 * replaces it. If there is no sky target, announce the unlock without a shot.
 	 */
 	export function play(
-		color   : number,
-		onStart?: (cinematic: boolean) => void,
+		color  : number,
+		onStart: (cinematic: boolean) => void,
 	): void {
 		if (inSequence || (camera === null && otherCinematic())) {
 			const first   = deferredColor === null
@@ -110,7 +110,7 @@ export namespace UnlockCamera {
 
 		const cloud = CHRISTMAS_REINDEER ? Reindeer.getBaseReindeer(color) : Clouds.getBaseCloud(color)
 		if (cloud === null) {
-			onStart?.(false)
+			onStart(false)
 			console.log('UnlockCamera: play: no sky source for colour', color)
 			return
 		}
@@ -129,7 +129,7 @@ export namespace UnlockCamera {
 			mode: InputModifier.Mode.Standard({ disableAll: true }),
 		})
 
-		onStart?.(true)
+		onStart(true)
 		if (endTimer !== null) timers.clearTimeout(endTimer)
 		endTimer = timers.setTimeout(() => {
 			endTimer = null

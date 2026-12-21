@@ -41,7 +41,7 @@ const ICONS: Record<string, string> = {
  * confetti and plays the fanfare; the server grants it. Waits a few
  * seconds after joining so it does not cover the loading view, and stays
  * hidden during a cinematic. While any reward is still unclaimed, upgrade
- * choices and achievement toasts wait.
+ * choices and milestone toasts wait.
  */
 export class RewardsLayer extends Layer {
 

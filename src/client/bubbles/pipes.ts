@@ -46,7 +46,6 @@ const FLY_FLIGHT_MS    = 700
 const HOP_MS           = 900
 const TRANSFER_HOLD_MS = 300
 const INTRO_HOLD_MS    = 4500
-const INTRO_BANNER_MS  = 7000
 const SETTLE_MS        = 4000
 const SHOT_DELAY_MS    = 600
 
@@ -147,7 +146,7 @@ export namespace Pipes {
 		const held     = stats?.pipeHeld ?? []
 
 		for (const view of views) {
-			const on   = isPipeOn(view.from, unlocked)
+			const on   = isPipeOn(view.from, unlocked) || (view.from === 0 && UnlockCamera.isPreviewing('pipe'))
 			const fill = now < view.busyUntil ? PS.RATIO : Math.max(0, Math.min(PS.RATIO, held[view.from] ?? 0))
 			updateLook(view, on)
 			updateFill(view, fill)
@@ -196,17 +195,22 @@ export namespace Pipes {
 		seenUnlock = unlocked
 		if (was !== 1 || unlocked < 2) return
 
+		// Give the sky shot first turn.
+		timers.setTimeout(playUnlock, SHOT_DELAY_MS)
+	}
+
+
+	// MARK: playUnlock
+	/** Show the first transfer pipe and its unlock message. */
+	export function playUnlock(): void {
 		const center = getPipeCenter(0)
 		const from   = Vector3.create(center.x - 3, BS.FLOOR_Y + 3.2, center.z - 8)
 		const at     = Vector3.create(center.x, BS.FLOOR_Y + PS.Y, center.z)
-		// Starts a moment later, so the new colour's cloud shot goes first and this one waits for it
-		timers.setTimeout(() => {
-			UnlockCamera.playShot(from, at, INTRO_HOLD_MS, () => {
-				const name = POP_COLORS[1].name.toUpperCase()
-				PopAudio.playChime()
-				Tanks.showHint(`FILL THE RED TANK TO SEND POPS TO ${name}`, Color4.fromHexString(`${POP_COLORS[1].hex}ff`), INTRO_BANNER_MS)
-			})
-		}, SHOT_DELAY_MS)
+		UnlockCamera.playShot(from, at, INTRO_HOLD_MS, () => {
+			const name = POP_COLORS[1].name.toLowerCase()
+			PopAudio.playChime()
+			Tanks.showHint(`Fill the red tank to send pops to the ${name} tank.`, Color4.fromHexString(`${POP_COLORS[1].hex}ff`), INTRO_HOLD_MS, { title: 'PIPE UNLOCKED!', icon: 'pipes', cinematic: true })
+		})
 	}
 
 

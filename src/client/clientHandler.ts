@@ -1,13 +1,13 @@
 import { MessageType, net } from "src/shared/net"
-import type { NotifyAchievementUnlockedPayload, NotifySpecialPopCollectedPayload, NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesPipeDrainPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
+import type { NotifyMilestoneUnlockedPayload, NotifySpecialPopCollectedPayload, NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesPipeDrainPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
 import { clockSync } from "src/shared/utils/clockSync"
 
-import { AchievementToasts } from "src/client/achievementToasts"
 import { BubbleField } from "src/client/bubbles/bubbleField"
 import { Pipes } from "src/client/bubbles/pipes"
 import { Roombas } from "src/client/bubbles/roombas"
 import { SpecialPops } from "src/client/bubbles/specialPops"
 import { Tanks } from "src/client/bubbles/tanks"
+import { MilestoneToasts } from "src/client/milestoneToasts"
 
 
 /**
@@ -29,7 +29,7 @@ export namespace ClientHandler {
 		net.onMessage(MessageType.NOTIFY_BUBBLES_TANK_LAUNCH, (data) => { handleNotifyBubblesTankLaunch(data) })
 		net.onMessage(MessageType.NOTIFY_ROOMBAS_COLLECT,  (data) => { handleNotifyRoombasCollect(data) })
 		net.onMessage(MessageType.NOTIFY_SERVER_TIME,      (data) => { handleNotifyServerTime(data) })
-		net.onMessage(MessageType.NOTIFY_ACHIEVEMENT_UNLOCKED, (data) => { handleNotifyAchievementUnlocked(data) })
+		net.onMessage(MessageType.NOTIFY_MILESTONE_UNLOCKED, (data) => { handleNotifyMilestoneUnlocked(data) })
 		net.onMessage(MessageType.NOTIFY_SPECIAL_POP_COLLECTED, (data) => { syncClock(data); SpecialPops.handleCollected(data) })
 	}
 
@@ -43,10 +43,10 @@ export namespace ClientHandler {
 	}
 
 
-	// MARK: handleNotifyAchievementUnlocked
-	function handleNotifyAchievementUnlocked(data: NotifyAchievementUnlockedPayload) {
+	// MARK: handleNotifyMilestoneUnlocked
+	function handleNotifyMilestoneUnlocked(data: NotifyMilestoneUnlockedPayload) {
 		syncClock(data)
-		AchievementToasts.handleUnlocked(data)
+		MilestoneToasts.handleUnlocked(data)
 	}
 
 

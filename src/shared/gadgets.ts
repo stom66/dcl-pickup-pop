@@ -6,25 +6,22 @@ import { avoidTanks } from 'src/shared/tanks'
 /**
  * Rules for the mortar ability and the Roomba shop, shared by both runtimes.
  *
- * Mortar: aim a blast circle on the ground (F), fire (left click), and every
- * landed pop in the blast flies back to the shooter, up to the free space in
- * their backpack. The blast radius matches the shooter's current pickup
- * radius. The server checks the cooldown, the range and the blast.
+ * Zoop sweeps landed pops back to the shooter until their backpack fills.
  *
  * Roombas: the shop's Roomba counter has a display Roomba per colour that sells Roombas of that
  * colour, for pops from the backpack, once the colour is unlocked. A new
  * Roomba starts beside its colour's tank.
- * The first costs `BASE_COST` and each one after costs double the last,
- * whatever its colour. Each one drifts around the hall, heads for nearby
+ * Each colour's base price doubles for every Roomba owned across all
+ * colours. Each one drifts around the hall, heads for nearby
  * pops of its own colour, and sends them to its owner's backpack, while
  * there is room in it. The server simulates them. A Roomba sells back at
- * its colour's computer for half the price of the player's latest one.
+ * its colour's computer for half its price counting only that colour.
  * Another player's Roomba can be kicked: it lands `KICK_DISTANCE` metres
  * along the kicker's look direction (`roombaKickLanding`).
  */
 /**
  * Abilities bought in the shop (`ABILITY_SPOTS` in `shop.ts`). A new player has neither: Auto pulse pulls in nearby pops by itself
- * on a cooldown, and Zoop (the mortar, F) fires a blast that sends landed
+ * on a cooldown, and Zoop (the mortar, F) fires a ring that sends landed
  * pops back. Each is bought once, with pops from the backpack.
  */
 export const AbilitySettings = {
@@ -55,32 +52,20 @@ export function getAbilityCost(id: AbilityId): number {
 
 
 export const MortarSettings = {
-	/** Base cooldown. Each rank bought at the Zoop shop computer removes `COOLDOWN_STEP_MS`. */
 	COOLDOWN_MS       : 20000,
-	COOLDOWN_STEP_MS  : 3000,
-	MAX_COOLDOWN_RANK : 5,
-	/** Price of the first cooldown rank; each rank after costs double. */
-	UPGRADE_BASE_COST : 100,
-	/** Furthest a shell can land from the shooter, in metres. */
-	RANGE             : 30,
-	/** How long the shell takes to land, in milliseconds. */
-	FLIGHT_MS         : 600,
-	ARC_HEIGHT        : 12,
-	ZOOM_DURATION_MS  : 900,
-	/** Pops start flying at the edge of the blast wave, this fast (m/s). */
-	BLAST_WAVE_SPEED  : 30,
-	/** Server slack: the shooter moves while the shell flies. */
-	RANGE_TOLERANCE   : 6,
-	BLAST_TOLERANCE   : 1,
 	EARLY_MS          : 500,
-	/** Follow-up chunks of one blast are accepted within this window. */
-	WINDOW_MS         : 1500,
+	DURATION_MS       : 2000,
+	DURATION_STEP_MS  : 500,
+	MAX_DURATION_RANK : 5,
+	UPGRADE_BASE_COST : 100,
+	SPEED_MULTIPLIER  : 2,
 } as const
 
 
 export const RoombaSettings = {
-	/** Price of a player's first Roomba; each one after costs double. */
+	/** Red base price and multiplier per colour tier. */
 	BASE_COST        : 100,
+	TIER_MULTIPLIER  : 2.5,
 	MAX_PER_PLAYER   : 6,
 	/** Metres per second. */
 	SPEED            : 1.6,
@@ -118,24 +103,29 @@ export const RoombaSettings = {
 
 // MARK: getRoombaCost
 /**
- * Price of a player's next Roomba when they already own `owned`:
- * `BASE_COST` doubled once per Roomba owned (100, 200, 400, ...).
+ * Round the colour's base to whole pops before doubling for each Roomba owned.
  */
-export function getRoombaCost(owned: number): number {
-	return RoombaSettings.BASE_COST * Math.pow(2, Math.max(0, Math.floor(owned)))
+export function getRoombaCost(
+	owned: number,
+	color: number
+): number {
+	const base = Math.round(RoombaSettings.BASE_COST * Math.pow(RoombaSettings.TIER_MULTIPLIER, color))
+	return base * Math.pow(2, Math.max(0, Math.floor(owned)))
 }
 
 
 // MARK: getRoombaRefund
 /**
- * Pops paid back for selling one Roomba when the player owns `owned`:
- * half the price of their latest one, so buying and selling never gains
- * pops. Zero when they own none.
+ * Refund half the last price calculated for this colour alone. Buying cheap
+ * Roombas must never inflate the resale value of a more expensive colour.
  */
-export function getRoombaRefund(owned: number): number {
-	const count = Math.floor(owned)
+export function getRoombaRefund(
+	colorOwned: number,
+	color     : number
+): number {
+	const count = Math.floor(colorOwned)
 	if (!(count > 0)) return 0
-	return Math.floor(getRoombaCost(count - 1) / 2)
+	return Math.floor(getRoombaCost(count - 1, color) / 2)
 }
 
 
@@ -175,34 +165,35 @@ export function getRoombaSpeedCost(rank: number): number {
 
 
 // MARK: getMortarCooldownMs
-/**
- * Mortar cooldown for a stand rank. Rank 0 is the base; each rank is
- * `COOLDOWN_STEP_MS` shorter, down to the rank cap. The Zoop cooldown
- * perk in `perks` (a perk mask) shortens the result by its share.
- */
-export function getMortarCooldownMs(
-	rank : number,
-	perks: number = 0
-): number {
-	const steps = Math.max(0, Math.min(MortarSettings.MAX_COOLDOWN_RANK, Math.floor(rank) || 0))
-	const base  = MortarSettings.COOLDOWN_MS - steps * MortarSettings.COOLDOWN_STEP_MS
-	return Math.round(base * (1 - getAscensionBonuses(perks)[PerkStat.ZOOP_COOLDOWN]))
+/** Only the ascension perk shortens the cooldown. */
+export function getMortarCooldownMs(perks: number): number {
+	return Math.round(MortarSettings.COOLDOWN_MS * (1 - getAscensionBonuses(perks)[PerkStat.ZOOP_COOLDOWN]))
 }
 
 
-// MARK: getMortarBlastRadius
-/**
- * Zoop blast radius in metres: the same as the player's current pickup
- * radius, which is half of `pickupDiameter`.
- */
-export function getMortarBlastRadius(pickupDiameter: number): number {
-	return Math.max(0, pickupDiameter) / 2
+// MARK: getZoopDistance
+/** Sine ease-out for both the visible ring and the server's pickup sweep. */
+export function getZoopDistance(
+	speed     : number,
+	durationMs: number,
+	elapsedMs : number,
+): number {
+	const t = Math.max(0, Math.min(1, elapsedMs / durationMs))
+	return speed * durationMs / 1000 * Math.sin(t * Math.PI / 2)
+}
+
+
+// MARK: getMortarDurationMs
+/** Lifetime of a Zoop ring at the purchased shop rank. */
+export function getMortarDurationMs(rank: number): number {
+	const steps = Math.max(0, Math.min(MortarSettings.MAX_DURATION_RANK, Math.floor(rank) || 0))
+	return MortarSettings.DURATION_MS + steps * MortarSettings.DURATION_STEP_MS
 }
 
 
 // MARK: getMortarUpgradeCost
 /**
- * Price of the next mortar cooldown rank when the player already has `rank`.
+ * Price of the next Zoop duration rank when the player already has `rank`.
  */
 export function getMortarUpgradeCost(rank: number): number {
 	return MortarSettings.UPGRADE_BASE_COST * Math.pow(2, Math.max(0, Math.floor(rank)))

@@ -5,9 +5,9 @@ import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { FontAwesome, hideToast, Text, getTheme, resolveTypographySize, scaleThemeFontSize, showToast } from '@stom66/dcl-ui-component-kit'
 
-import { AchievementDef, ACHIEVEMENTS_BY_ID, AchievementSettings, getAchievementPops } from 'src/shared/achievements'
 import { RAIN_COLORS } from 'src/shared/bubbles'
-import { NotifyAchievementUnlockedPayload } from 'src/shared/types/shared-types'
+import { MilestoneDef, MILESTONES_BY_ID, MilestoneSettings, getMilestonePops } from 'src/shared/milestones'
+import { NotifyMilestoneUnlockedPayload } from 'src/shared/types/shared-types'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 import { timers, TimerId } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
@@ -34,7 +34,7 @@ const GOLD          = Color4.fromHexString('#ffd257ff')
 
 
 type QueuedToast = {
-	achievement  : AchievementDef
+	milestone    : MilestoneDef
 	/** Pops that went into the backpack. */
 	pops         : number
 	/** `RAIN_COLORS` index the pops were paid in. */
@@ -62,8 +62,8 @@ function fitFontSize(px: number): number {
 
 
 /**
- * The achievement toast: a DUCK kit toast that slides down from the top
- * with the achievement's icon on the left and its name, description and
+ * The milestone toast: a DUCK kit toast that slides down from the top
+ * with the milestone's icon on the left and its name, description and
  * pop reward to the right. As it settles, confetti bursts from the icon,
  * a stream of pops flies from the icon into the backpack, and the
  * celebration sound plays. Several unlocks at once queue and show one after
@@ -71,7 +71,7 @@ function fitFontSize(px: number): number {
  * it back on the queue until the screen is free. Only the player who
  * unlocked it sees it.
  */
-export namespace AchievementToasts {
+export namespace MilestoneToasts {
 
 	const queue: QueuedToast[] = []
 	let active    : ActiveToast | null = null
@@ -81,33 +81,33 @@ export namespace AchievementToasts {
 
 
 	// MARK: handleUnlocked
-	export function handleUnlocked(data: NotifyAchievementUnlockedPayload): void {
+	export function handleUnlocked(data: NotifyMilestoneUnlockedPayload): void {
 		if (!isSameUserId(data.userId, getPlayer()?.userId)) return
 
-		const achievement = ACHIEVEMENTS_BY_ID.get(data.id)
-		if (!achievement) {
-			console.error('AchievementToasts: handleUnlocked: unknown achievement', data.id)
+		const milestone = MILESTONES_BY_ID.get(data.id)
+		if (!milestone) {
+			console.error('MilestoneToasts: handleUnlocked: unknown milestone', data.id)
 			return
 		}
-		show(achievement, data.pops, data.color)
+		show(milestone, data.pops, data.color)
 	}
 
 
 	// MARK: show
 	/**
-	 * Queues an achievement's toast. It waits while a cinematic or a reward
+	 * Queues a milestone's toast. It waits while a cinematic or a reward
 	 * popup has the screen. `pops` and `color` are what the server paid into
 	 * the backpack. Omit them to preview the full reward in the player's
 	 * newest colour, which is what the debug menu does.
 	 */
 	export function show(
-		achievement: AchievementDef,
-		pops       : number | null = null,
-		color      : number | null = null
+		milestone: MilestoneDef,
+		pops     : number | null = null,
+		color    : number | null = null
 	): void {
 		queue.push({
-			achievement,
-			pops         : pops ?? getAchievementPops(achievement.target),
+			milestone,
+			pops         : pops ?? getMilestonePops(milestone.id),
 			color        : color ?? Math.max(0, BubbleField.getLocalUnlocked() - 1),
 			effectsPlayed: false,
 		})
@@ -121,7 +121,7 @@ export namespace AchievementToasts {
 	function watch(): void {
 		if (watching) return
 		watching = true
-		engine.addSystem(pump, undefined, 'AchievementToasts.pump')
+		engine.addSystem(pump, undefined, 'MilestoneToasts.pump')
 	}
 
 
@@ -148,7 +148,7 @@ export namespace AchievementToasts {
 
 		const toastId = showToast({
 			position  : 'top',
-			duration  : AchievementSettings.TOAST_SECONDS,
+			duration  : MilestoneSettings.TOAST_SECONDS,
 			width     : TOAST_WIDTH,
 			height    : TOAST_HEIGHT,
 			scalePulse: true,
@@ -159,16 +159,16 @@ export namespace AchievementToasts {
 			if (active === null || active.toast !== next) return
 			next.effectsPlayed = true
 			const at = toastScreenPoint()
-			ScreenParticles.confetti(at, AchievementSettings.CONFETTI_COUNT)
+			ScreenParticles.confetti(at, MilestoneSettings.CONFETTI_COUNT)
 			if (next.pops > 0) ScreenParticles.streamToPack(at, popTint(next.color), next.pops)
-			PopAudio.playAchievement()
+			PopAudio.playMilestone()
 		}, ENTER_MS)
 
 		const endTimer    = timers.setTimeout(() => {
 			if (active === null || active.toast !== next) return
 			active = null
 			pump()
-		}, ENTER_MS + AchievementSettings.TOAST_SECONDS * 1000 + EXIT_MS + AchievementSettings.TOAST_GAP_MS)
+		}, ENTER_MS + MilestoneSettings.TOAST_SECONDS * 1000 + EXIT_MS + MilestoneSettings.TOAST_GAP_MS)
 
 		active = { toast: next, toastId, effectTimer, endTimer }
 	}
@@ -185,13 +185,13 @@ export namespace AchievementToasts {
 		hideToast(current.toastId)
 		queue.unshift(current.toast)
 		resumeAt = Date.now() + EXIT_MS
-		console.log('AchievementToasts: suspend: holding', current.toast.achievement.id)
+		console.log('MilestoneToasts: suspend: holding', current.toast.milestone.id)
 	}
 
 
 	// MARK: toastScreenPoint
 	/**
-	 * The middle of the achievement toast, as fractions of the screen. The
+	 * The middle of the milestone toast, as fractions of the screen. The
 	 * toast is centred across the screen at the top dock.
 	 */
 	function toastScreenPoint(): { x: number, y: number } {
@@ -206,12 +206,12 @@ export namespace AchievementToasts {
 	// MARK: toastContent
 	function toastContent(toast: QueuedToast): ReactEcs.JSX.Element {
 		const theme  = getTheme()
-		const tint   = Color4.fromHexString(`${toast.achievement.tint}ff`)
+		const tint   = Color4.fromHexString(`${toast.milestone.tint}ff`)
 		const reward = rewardLine(toast)
 
 		return (
 			<UiEntity
-				key          = "achievement-toast"
+				key          = "milestone-toast"
 				uiTransform  = {{
 					width        : TOAST_WIDTH,
 					height       : TOAST_HEIGHT,
@@ -225,19 +225,19 @@ export namespace AchievementToasts {
 				uiBackground = {{ color: theme.colors.body }}
 			>
 				<UiEntity
-					key          = "achievement-toast-icon"
+					key          = "milestone-toast-icon"
 					uiTransform  = {{ width: ICON_SIZE, height: ICON_SIZE, borderRadius: ICON_SIZE / 2, alignItems: 'center', justifyContent: 'center', flexShrink: 0, borderWidth: 2, borderColor: tint }}
 					uiBackground = {{ color: theme.colors.dark }}
 				>
-					<FontAwesome icon={toast.achievement.icon} fontSize={40} fontColor={tint} />
+					<FontAwesome icon={toast.milestone.icon} fontSize={40} fontColor={tint} />
 				</UiEntity>
 				<UiEntity
-					key         = "achievement-toast-text"
+					key         = "milestone-toast-text"
 					uiTransform = {{ flexGrow: 1, height: '100%', flexDirection: 'column', justifyContent: 'center', margin: { left: 16 } }}
 				>
-					<Text value="ACHIEVEMENT UNLOCKED" fontSize={fitFontSize(13)} fontColor={GOLD} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 18 }} />
-					<Text value={toast.achievement.title} fontSize={fitFontSize(24)} fontColor={theme.colors.light} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 32 }} />
-					<Text value={toast.achievement.description} fontSize={fitFontSize(14)} fontColor={theme.colors.tertiary} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 }} />
+					<Text value="MILESTONE UNLOCKED" fontSize={fitFontSize(13)} fontColor={GOLD} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 18 }} />
+					<Text value={toast.milestone.title} fontSize={fitFontSize(24)} fontColor={theme.colors.light} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 32 }} />
+					<Text value={toast.milestone.description} fontSize={fitFontSize(14)} fontColor={theme.colors.tertiary} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 }} />
 					<Text value={reward.text} fontSize={fitFontSize(15)} fontColor={reward.color} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 22 }} />
 				</UiEntity>
 			</UiEntity>
@@ -249,14 +249,15 @@ export namespace AchievementToasts {
 // MARK: rewardLine
 /** The toast's reward line: how many pops went into the backpack. */
 function rewardLine(toast: QueuedToast): { text: string, color: Color4 } {
-	const pops = toast.pops > 0 ? toast.pops : getAchievementPops(toast.achievement.target)
+	const pops = toast.pops > 0 ? toast.pops : getMilestonePops(toast.milestone.id)
 	return { text: `+${formatNumber(pops)} pops`, color: popTint(toast.color) }
 }
 
 
 // MARK: popTint
-/** Colour of the pops paid for an achievement. */
+/** Colour of the pops paid for a milestone. */
 function popTint(color: number): Color4 {
 	const pop = RAIN_COLORS[Math.min(Math.max(0, color), RAIN_COLORS.length - 1)]
 	return Color4.fromHexString(`${pop.hex}ff`)
 }
+

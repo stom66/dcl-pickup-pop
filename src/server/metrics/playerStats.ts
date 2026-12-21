@@ -52,7 +52,7 @@ export namespace PlayerStatsTracker {
 
 	// MARK: setOnPublished
 	/**
-	 * Called after a player's changed stats are published, so achievements
+	 * Called after a player's changed stats are published, so milestones
 	 * can be checked against them without this module importing them.
 	 */
 	export function setOnPublished(listener: (userId: string) => void): void {

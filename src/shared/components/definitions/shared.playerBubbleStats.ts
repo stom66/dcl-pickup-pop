@@ -22,7 +22,7 @@ export const PlayerBubbleStats = engine.defineComponent(
 		/** Abilities bought at the ability shop; see `AbilitySettings`. */
 		ownsPulse         : Schemas.Boolean,
 		ownsMortar        : Schemas.Boolean,
-		/** Ranks bought at the Zoop shop computer. Each one shortens the Zoop (mortar) cooldown. */
+		/** Zoop duration rank. Keep the original key for existing saves. */
 		mortarCooldownRank: Schemas.Int,
 		/** Speed ranks bought in the shop, for all of this player's Roombas; see `RoombaSettings`. */
 		roombaSpeedRank   : Schemas.Int,

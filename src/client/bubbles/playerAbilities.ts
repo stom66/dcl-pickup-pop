@@ -1,28 +1,20 @@
-import { AvatarLocomotionSettings, EasingFunction, engine, Entity, InputAction, inputSystem, MeshRenderer, PointerEventType, Transform, Tween } from '@dcl/sdk/ecs'
-import { Color4, Vector3 } from '@dcl/sdk/math'
+import { AvatarLocomotionSettings, engine, InputAction, inputSystem, PointerEventType, Transform } from '@dcl/sdk/ecs'
 import { getPlayer } from '@dcl/sdk/players'
 import { emitConfetti, getScreenCenter, ParticleHostLayer } from '@stom66/dcl-ui-component-kit'
 
-import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { getOfferedUpgrades, getUpgradedStats, PlayerStats, UpgradeDefinition, UpgradeId } from 'src/shared/upgrades'
-import { timers } from 'src/shared/utils/timers'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Mortar } from 'src/client/bubbles/mortar'
-import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
+import { PickupRings } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenStage } from 'src/client/ui/screenStage'
-import { upgradeCardRestCenter } from 'src/client/ui/upgradeCardPlace'
 
 
 // MARK: Vars
-const WAVE_COLOR        = Color4.fromHexString('#bff4ffff')
-const WAVE_Y            = BS.FLOOR_Y + 0.06
-const HIDDEN_SCALE      = Vector3.create(0, 0, 0)
 const CHOICE_RETRY_MS   = 1000
 const CHOICE_GIVE_UP_MS = 8000
-const WAVE_SETTLE_MS    = 180
 
 /**
  * The pick animation, in ms from the pick: the other cards drop away, the
@@ -115,10 +107,11 @@ export type AbilitySlot = {
  */
 export namespace PlayerAbilities {
 
+	export const PULSE_ICON = 'echo-ripples'
+
 	let appliedJog      = 0
 	let pulseReadyAt    = 0
 	let lastPulseAt     = 0
-	let waveEntity      : Entity | null = null
 	let pendingChoice   : UpgradeId | null = null
 	let pendingRank     = 0
 	let choiceToken     = 0
@@ -146,6 +139,13 @@ export namespace PlayerAbilities {
 	 */
 	export function getStats(): PlayerStats {
 		return BubbleField.getLocalStats()
+	}
+
+
+	// MARK: canShowAbilityHint
+	/** Keep shop hints clear of upgrade choices and the chosen card. */
+	export function canShowAbilityHint(): boolean {
+		return ScreenStage.allowsNotices() && BubbleField.getLocalUnspentPoints() === 0 && getUpgradePick() === null
 	}
 
 
@@ -189,13 +189,12 @@ export namespace PlayerAbilities {
 		if (pendingChoice !== null || pick !== null || BubbleField.getLocalUnspentPoints() <= 0) return
 
 		const options = getUpgradeOffer().options
-		const index   = options.findIndex((option) => option.upgrade.id === id)
 		const now     = Date.now()
 		pick = { options, chosen: id, startedAt: now }
 		PopAudio.playUpgrade()
 		emitConfetti(
 			upgradeConfettiHost.sim,
-			index < 0 ? getScreenCenter() : upgradeCardRestCenter(index, options.length),
+			getScreenCenter(),
 			{ count: PICK_CONFETTI, coneDeg: PICK_CONFETTI_CONE },
 		)
 
@@ -274,7 +273,7 @@ export namespace PlayerAbilities {
 				id         : 'pulse',
 				key        : '',
 				label      : 'Auto pulse',
-				icon       : 'echo-ripples',
+				icon       : PULSE_ICON,
 				readiness  : left === 0 ? 1 : 1 - left / duration,
 				secondsLeft: Math.ceil(left / 1000),
 			})
@@ -283,8 +282,8 @@ export namespace PlayerAbilities {
 			slots.push({
 				id         : 'mortar',
 				key        : 'F',
-				label      : mortar.aiming ? 'Click to fire' : 'Zoop',
-				icon       : 'mortar',
+				label      : 'Zoop',
+				icon       : Mortar.ICON,
 				readiness  : mortar.readiness,
 				secondsLeft: mortar.secondsLeft,
 			})
@@ -357,66 +356,15 @@ export namespace PlayerAbilities {
 		const now = Date.now()
 		if (now < pulseReadyAt) return
 
-		const player = Transform.getOrNull(engine.PlayerEntity)
-		if (!player) return
+		if (!Transform.has(engine.PlayerEntity)) return
 
 		const stats  = BubbleField.getLocalStats()
 		lastPulseAt  = now
 		pulseReadyAt = now + stats.pulseCooldownMs
 
 		const caught = BubbleField.pulse(stats.pulseRadius)
-		showWave(player.position.y, stats.pickupDiameter, stats.pulseRadius)
+		PickupRings.pulse(stats.pulseRadius)
+		PopAudio.playPulse()
 		console.log('PlayerAbilities: tryPulse: caught', caught, 'radius', stats.pulseRadius)
-	}
-
-
-	// MARK: showWave
-	/**
-	 * The pickup ring swelling out to the pulse radius at the speed pops are
-	 * pulled at, then settling back. Parented to the player so it moves with
-	 * them, like their own pickup ring.
-	 */
-	function showWave(
-		playerY       : number,
-		pickupDiameter: number,
-		radius        : number
-	): void {
-		if (waveEntity === null) {
-			waveEntity = engine.addEntity()
-			Transform.create(waveEntity, { rotation: RING_ROTATION, scale: HIDDEN_SCALE })
-			MeshRenderer.setPlane(waveEntity)
-			applyRingMaterial(waveEntity, WAVE_COLOR, 2)
-		}
-
-		const start    = Math.max(0.1, Math.min(pickupDiameter, radius * 2))
-		const diameter = radius * 2
-		const duration = Math.max(1, ((radius - start / 2) / BS.PULSE_WAVE_SPEED) * 1000) + 120
-		const entity   = waveEntity
-
-		const transform = Transform.getMutable(entity)
-		transform.parent   = engine.PlayerEntity
-		transform.position = Vector3.create(0, WAVE_Y - playerY, 0)
-		Tween.createOrReplace(entity, {
-			mode          : Tween.Mode.Scale({ start: Vector3.create(start, start, 1), end: Vector3.create(diameter, diameter, 1) }),
-			duration,
-			easingFunction: EasingFunction.EF_LINEAR,
-			currentTime   : 0,
-			playing       : true,
-		})
-
-		// Settle back to the pickup ring, then hide. The cooldown is far longer, so waves never overlap
-		timers.setTimeout(() => {
-			Tween.createOrReplace(entity, {
-				mode          : Tween.Mode.Scale({ start: Vector3.create(diameter, diameter, 1), end: Vector3.create(start, start, 1) }),
-				duration      : WAVE_SETTLE_MS,
-				easingFunction: EasingFunction.EF_EASEINQUAD,
-				currentTime   : 0,
-				playing       : true,
-			})
-		}, duration)
-		timers.setTimeout(() => {
-			Tween.deleteFrom(entity)
-			Transform.getMutable(entity).scale = HIDDEN_SCALE
-		}, duration + WAVE_SETTLE_MS + 40)
 	}
 }

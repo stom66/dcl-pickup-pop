@@ -53,17 +53,9 @@ export namespace ClientMessaging {
 
 	// MARK: requestBubblesMortar
 	/**
-	 * Reports a mortar blast at (x, z) and the pops it caught.
+	 * Requests a Zoop along the horizontal look direction.
 	 */
-	export function requestBubblesMortar(
-		epoch: number,
-		x    : number,
-		z    : number,
-		ids  : number[]
-	): void {
-		console.log('ClientMessaging: requestBubblesMortar: count', ids.length)
-
-		const payload: RequestBubblesMortarPayload = { epoch, x, z, ids }
+	export function requestBubblesMortar(payload: RequestBubblesMortarPayload): void {
 		net.send(MessageType.REQUEST_BUBBLES_MORTAR, payload)
 	}
 
@@ -129,7 +121,7 @@ export namespace ClientMessaging {
 
 	// MARK: requestMortarUpgrade
 	/**
-	 * Asks the server to buy the next mortar cooldown rank.
+	 * Asks the server to buy the next Zoop duration rank.
 	 */
 	export function requestMortarUpgrade(): void {
 		console.log('ClientMessaging: requestMortarUpgrade')

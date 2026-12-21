@@ -4,10 +4,10 @@ import { formatNumber } from "src/shared/utils/formatNumber"
 
 
 /**
- * One achievement: reached when the player's all-time `stat` is at least
+ * One milestone: reached when the player's all-time `stat` is at least
  * `target`. `id` is saved per player, so never rename one that has shipped.
  */
-export type AchievementDef = {
+export type MilestoneDef = {
 	id         : string
 	title      : string
 	description: string
@@ -20,18 +20,88 @@ export type AchievementDef = {
 }
 
 
-export const AchievementSettings = {
+export const MilestoneSettings = {
 	/** Seconds the toast stays up after it slides in. */
 	TOAST_SECONDS  : 3,
 	/** Confetti pieces in the toast's burst. */
 	CONFETTI_COUNT : 92,
-	/** Gap between toasts when several achievements land at once, in ms. */
+	/** Gap between toasts when several milestones land at once, in ms. */
 	TOAST_GAP_MS   : 600,
-	/** Pops paid into the backpack for an achievement whose target is 1. */
-	REWARD_BASE    : 50,
-	/** Extra pops for each tenfold increase in the achievement's target. */
-	REWARD_STEP    : 150,
 } as const
+
+
+/**
+ * PROJECT FILE — pops each milestone pays into the backpack.
+ * Edit the number beside an id. Every `MILESTONES` id needs a row.
+ */
+export const MILESTONE_REWARDS: Record<string, number> = {
+	pops_100      : 50,
+	pops_1000     : 200,
+	pops_2500     : 400,
+	pops_5000     : 600,
+	pops_10000    : 1_000,
+	pops_25000    : 2_000,
+	pops_50000    : 2_500,
+	pops_100000   : 5_000,
+	pops_250000   : 12_500,
+	pops_500000   : 20_000,
+	pops_1000000  : 50_000,
+
+	rainbow_1     : 100,
+	rainbow_10    : 1_000,
+	rainbow_100   : 10_000,
+	rainbow_1000  : 25_000,
+	rainbow_10000 : 50_000,
+
+	golden_3      : 500,
+	golden_5      : 1_000,
+	golden_10     : 2_500,
+	golden_25     : 5_000,
+
+	lucky_3       : 500,
+	lucky_5       : 1_000,
+	lucky_10      : 2_500,
+	lucky_25      : 5_000,
+
+	tank_red      : 100,
+	tank_orange   : 250,
+	tank_yellow   : 1_000,
+	tank_green    : 2_000,
+	tank_blue     : 5_000,
+	tank_purple   : 10_000,
+
+	tanks_10      : 500,
+	tanks_50      : 5_000,
+	tanks_100     : 10_000,
+	tanks_500     : 25_000,
+	tanks_1000    : 50_000,
+
+	roombas_1     : 100,
+	roombas_10    : 1_000,
+	roombas_50    : 25_000,
+	roomba_sold_1 : 1_000,
+
+	ascend_1      : 250,
+	ascend_3      : 500,
+	ascend_5      : 1_500,
+	ascend_10     : 3_000,
+	ascend_25     : 7_500,
+
+	level_5       : 2_50,
+	level_10      : 5_00,
+	level_25      : 1_000,
+	level_50      : 2_500,
+	level_100     : 7_500,
+
+	hours_3600    : 3_600,
+	hours_18000   : 18_000,
+	hours_86400   : 86_400,
+	hours_360000  : 360_000,
+
+	visits_5      : 5_000,
+	visits_25     : 25_000,
+	visits_100    : 100_000,
+}
 
 
 const GOLD    = '#ffd257'
@@ -68,7 +138,7 @@ function withCommas(value: number): string {
 
 // MARK: tiers
 /**
- * One achievement per target for a stat.
+ * One milestone per target for a stat.
  */
 function tiers(
 	prefix : string,
@@ -78,7 +148,7 @@ function tiers(
 	tint   : string,
 	title  : (target: number) => string,
 	text   : (target: number) => string
-): AchievementDef[] {
+): MilestoneDef[] {
 	return targets.map((target) => ({
 		id         : `${prefix}_${target}`,
 		title      : title(target),
@@ -92,9 +162,9 @@ function tiers(
 
 
 /**
- * PROJECT FILE — every achievement, in the order the wall shows them.
+ * PROJECT FILE — every milestone, in the order the wall shows them.
  */
-export const ACHIEVEMENTS: AchievementDef[] = [
+export const MILESTONES: MilestoneDef[] = [
 	...tiers('pops', PlayerStatsEnum.POPS_COLLECTED,
 		[100, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000],
 		'trophy', GOLD,
@@ -119,7 +189,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 		(n) => `${n} Lucky Pops`,
 		(n) => `Collect ${n} lucky pops`),
 
-	...POP_COLORS.map((color, index): AchievementDef => ({
+	...POP_COLORS.map((color, index): MilestoneDef => ({
 		id         : `tank_${color.name.toLowerCase()}`,
 		title      : `${color.name} Tank`,
 		description: `Bank a full ${color.name.toLowerCase()} tank`,
@@ -177,56 +247,60 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 ]
 
 
-/** Achievements by id. */
-export const ACHIEVEMENTS_BY_ID = new Map(ACHIEVEMENTS.map((achievement) => [achievement.id, achievement]))
+/** Milestones by id. */
+export const MILESTONES_BY_ID = new Map(MILESTONES.map((milestone) => [milestone.id, milestone]))
 
-
-// MARK: getAchievementPops
-/**
- * Pops an achievement pays into the backpack: `REWARD_BASE`, plus
- * `REWARD_STEP` for each tenfold increase in its target. A target of 1
- * pays 25, 100 pays 55, and 1,000,000 pays 115.
- */
-export function getAchievementPops(target: number): number {
-	const steps = Math.log10(Math.max(1, target))
-	return Math.round(AchievementSettings.REWARD_BASE + AchievementSettings.REWARD_STEP * steps)
+for (const milestone of MILESTONES) {
+	if (MILESTONE_REWARDS[milestone.id] === undefined) {
+		console.error('milestones: MILESTONE_REWARDS: missing', milestone.id)
+	}
 }
 
 
-// MARK: getReachedAchievements
+// MARK: getMilestonePops
 /**
- * Ids of the achievements `stats` reaches, in wall order.
+ * Pops a milestone pays into the backpack, from `MILESTONE_REWARDS`.
  */
-export function getReachedAchievements(stats: PlayerStatsRecord): string[] {
-	return ACHIEVEMENTS
-		.filter((achievement) => (stats[achievement.stat] ?? 0) >= achievement.target)
-		.map((achievement) => achievement.id)
+export function getMilestonePops(id: string): number {
+	return Math.max(0, Math.floor(MILESTONE_REWARDS[id] ?? 0))
 }
 
 
-// MARK: getAchievementProgress
+// MARK: getReachedMilestones
 /**
- * How far `stats` is toward an achievement, 0 to 1.
+ * Ids of the milestones `stats` reaches, in wall order.
  */
-export function getAchievementProgress(
-	achievement: AchievementDef,
-	stats      : PlayerStatsRecord
+export function getReachedMilestones(stats: PlayerStatsRecord): string[] {
+	return MILESTONES
+		.filter((milestone) => (stats[milestone.stat] ?? 0) >= milestone.target)
+		.map((milestone) => milestone.id)
+}
+
+
+// MARK: getMilestoneProgress
+/**
+ * How far `stats` is toward a milestone, 0 to 1.
+ */
+export function getMilestoneProgress(
+	milestone: MilestoneDef,
+	stats    : PlayerStatsRecord
 ): number {
-	return Math.max(0, Math.min(1, (stats[achievement.stat] ?? 0) / achievement.target))
+	return Math.max(0, Math.min(1, (stats[milestone.stat] ?? 0) / milestone.target))
 }
 
 
-// MARK: formatAchievementProgress
+// MARK: formatMilestoneProgress
 /**
  * "1,234 / 2,500", or "20 / 60 min" style text for time-based ones.
  */
-export function formatAchievementProgress(
-	achievement: AchievementDef,
-	stats      : PlayerStatsRecord
+export function formatMilestoneProgress(
+	milestone: MilestoneDef,
+	stats    : PlayerStatsRecord
 ): string {
-	const value = Math.min(stats[achievement.stat] ?? 0, achievement.target)
-	if (achievement.stat === PlayerStatsEnum.PLAY_SECONDS) {
-		return `${trim(Math.floor(value / 360) / 10)} / ${achievement.target / 3_600} h`
+	const value = Math.min(stats[milestone.stat] ?? 0, milestone.target)
+	if (milestone.stat === PlayerStatsEnum.PLAY_SECONDS) {
+		return `${trim(Math.floor(value / 360) / 10)} / ${milestone.target / 3_600} h`
 	}
-	return `${formatNumber(Math.floor(value))} / ${formatNumber(achievement.target)}`
+	return `${formatNumber(Math.floor(value))} / ${formatNumber(milestone.target)}`
 }
+

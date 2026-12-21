@@ -8,7 +8,6 @@ import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { timers } from 'src/shared/utils/timers'
 
 import { AbilityShop } from 'src/client/bubbles/abilityShop'
-import { AchievementWall } from 'src/client/bubbles/achievementWall'
 import { AscensionBadges } from 'src/client/bubbles/ascensionBadges'
 import { AscensionTerminal } from 'src/client/bubbles/ascensionTerminal'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -17,6 +16,7 @@ import { Reindeer } from 'src/client/bubbles/reindeer'
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { GuideArrows } from 'src/client/bubbles/guideArrows'
 import { LeaderboardWall } from 'src/client/bubbles/leaderboardWall'
+import { MilestoneWall } from 'src/client/bubbles/milestoneWall'
 import { Mortar } from 'src/client/bubbles/mortar'
 import { PickupRings } from 'src/client/bubbles/pickupRings'
 import { Pipes } from 'src/client/bubbles/pipes'
@@ -144,7 +144,7 @@ export async function initClient() {
 		ShopDoor.init()
 		ShopStations.init()
 		GuideArrows.init()
-		AchievementWall.init()
+		MilestoneWall.init()
 		LeaderboardWall.init()
 		SpecialPops.init()
 		onGameLoaded()

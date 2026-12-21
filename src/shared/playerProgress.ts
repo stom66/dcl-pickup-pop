@@ -148,7 +148,7 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		depositRangeRank  : ranks[UpgradeId.DEPOSIT_RANGE],
 		ownsPulse         : record.ownsPulse === true,
 		ownsMortar        : record.ownsMortar === true,
-		mortarCooldownRank: readInt(record.mortarCooldownRank, 0, MortarSettings.MAX_COOLDOWN_RANK),
+		mortarCooldownRank: readInt(record.mortarCooldownRank, 0, MortarSettings.MAX_DURATION_RANK),
 		roombaSpeedRank   : readInt(record.roombaSpeedRank, 0, RoombaSettings.MAX_SPEED_RANK),
 		roombaLights      : record.roombaLights === true,
 		carried           : carried,

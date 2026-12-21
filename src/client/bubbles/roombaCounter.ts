@@ -146,7 +146,7 @@ export namespace RoombaCounter {
 		const visibleNow = shown && visible
 		for (const entity of displayEntities(view)) VisibilityComponent.createOrReplace(entity, { visible: visibleNow })
 		MeshCollider.setBox(view.click, visibleNow ? ColliderLayer.CL_POINTER : ColliderLayer.CL_NONE)
-		ParticleSystem.getMutable(view.emitter).active = visibleNow && view.locked !== true
+		if (!visibleNow && ParticleSystem.has(view.emitter)) ParticleSystem.deleteFrom(view.emitter)
 	}
 
 
@@ -168,7 +168,7 @@ export namespace RoombaCounter {
 		applyBodyMaterial(view.band, view.color, false, locked ? 0.15 : 1.4)
 		applyRingMaterial(view.ring, locked ? Color4.create(0.5, 0.52, 0.55, 1) : view.color, locked ? 0.25 : 2.2)
 		TextShape.getMutable(view.padlock).text = locked ? PADLOCK_GLYPH : ''
-		ParticleSystem.getMutable(view.emitter).active = !locked && view.shown === true && visible
+		if (locked && ParticleSystem.has(view.emitter)) ParticleSystem.deleteFrom(view.emitter)
 	}
 
 
@@ -189,6 +189,7 @@ export namespace RoombaCounter {
 	/** Bobs and turns each display Roomba, and bobs the padlocks. */
 	function update(dt: number): void {
 		if (!visible) return
+		updateSparks()
 		elapsed += dt
 		for (const view of displays) {
 			if (view.shown !== true) continue
@@ -202,6 +203,45 @@ export namespace RoombaCounter {
 				lock.position = Vector3.create(view.anchor.x - PADLOCK_FORWARD, view.anchor.y + bob * 1.5, view.anchor.z)
 			}
 		}
+	}
+
+
+	// MARK: updateSparks
+	/** Leave room for three reindeer trails, the vacuum and Zoop. */
+	function updateSparks(): void {
+		const player = Transform.getOrNull(engine.PlayerEntity)?.position
+		const z      = player?.z ?? CS.CENTER_Z
+		const nearby = displays.filter((view) => view.shown && !view.locked)
+			.sort((a, b) => Math.abs(a.anchor.z - z) - Math.abs(b.anchor.z - z))
+			.slice(0, 3)
+
+		for (const view of displays) {
+			if (ParticleSystem.has(view.emitter) && !nearby.includes(view)) ParticleSystem.deleteFrom(view.emitter)
+		}
+		for (const view of nearby) {
+			if (!ParticleSystem.has(view.emitter)) startSparks(view)
+		}
+	}
+
+
+	// MARK: startSparks
+	function startSparks(view: DisplayView): void {
+		ParticleSystem.create(view.emitter, {
+			active              : true,
+			rate                : 7,
+			maxParticles        : 30,
+			lifetime            : 2.4,
+			initialSize         : { start: 0.03, end: 0.07 },
+			sizeOverTime        : { start: 1, end: 0.2 },
+			initialVelocitySpeed: { start: 0.45, end: 0.75 },
+			initialColor        : { start: Color4.White(), end: view.color },
+			colorOverTime       : { start: Color4.create(1, 1, 1, 1), end: Color4.create(1, 1, 1, 0) },
+			blendMode           : PBParticleSystem_BlendMode.PSB_ADD,
+			billboard           : true,
+			gravity             : 0,
+			simulationSpace     : PBParticleSystem_SimulationSpace.PSS_WORLD,
+			shape               : ParticleSystem.Shape.Cone({ angle: 14, radius: CS.PODIUM_RADIUS * 0.8 }),
+		})
 	}
 
 
@@ -327,22 +367,6 @@ export namespace RoombaCounter {
 		// Sparks rising off the podium top in a shallow cone
 		const emitter = engine.addEntity()
 		Transform.create(emitter, { position: Vector3.create(spot.x, topY + 0.02, spot.z), rotation: POINT_UP })
-		ParticleSystem.create(emitter, {
-			active              : false,
-			rate                : 7,
-			maxParticles        : 30,
-			lifetime            : 2.4,
-			initialSize         : { start: 0.03, end: 0.07 },
-			sizeOverTime        : { start: 1, end: 0.2 },
-			initialVelocitySpeed: { start: 0.45, end: 0.75 },
-			initialColor        : { start: Color4.White(), end: accent },
-			colorOverTime       : { start: Color4.create(1, 1, 1, 1), end: Color4.create(1, 1, 1, 0) },
-			blendMode           : PBParticleSystem_BlendMode.PSB_ADD,
-			billboard           : true,
-			gravity             : 0,
-			simulationSpace     : PBParticleSystem_SimulationSpace.PSS_WORLD,
-			shape               : ParticleSystem.Shape.Cone({ angle: 14, radius: CS.PODIUM_RADIUS * 0.8 }),
-		})
 
 		// The display Roomba: a body and a lid under a pivot that bobs and turns
 		const pivot = engine.addEntity()

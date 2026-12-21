@@ -7,9 +7,9 @@ import { PlayerBubbleStats } from "src/shared/components/definitions/shared.play
 import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/shared/metrics/playerStats"
 import { normalizeUserId } from "src/shared/utils/userId"
 
-import { AchievementManager } from "src/server/managers/achievementManager"
 import { BubbleManager } from "src/server/managers/bubbleManager"
 import { LeaderboardManager } from "src/server/managers/leaderboardManager"
+import { MilestoneManager } from "src/server/managers/milestoneManager"
 import { PlayerActivityManager } from "src/server/managers/playerActivityManager"
 import { PlayerPreferencesManager } from "src/server/managers/playerPreferencesManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
@@ -26,7 +26,7 @@ import { PlayerStatsTracker } from "src/server/metrics/playerStats"
  * writes up to five keys per player (only the ones that changed), so
  * saves are spread out: each player at most once per `AUTOSAVE_INTERVAL`,
  * at most `MAX_SAVES_PER_TICK` players a second (20 writes in flight at
- * most), and an achievement brings a save forward to no sooner than
+ * most), and a milestone brings a save forward to no sooner than
  * `MIN_SAVE_GAP` after the last one.
  */
 export const PersistSettings = {
@@ -74,8 +74,8 @@ export namespace PlayerSessionManager {
 	 * Starts the autosave and stats system. Call once on the server.
 	 */
 	export function init(): void {
-		AchievementManager.init()
-		AchievementManager.setOnUnlocked((userId) => saveSoon(userId))
+		MilestoneManager.init()
+		MilestoneManager.setOnUnlocked((userId) => saveSoon(userId))
 		RewardsManager.setOnClaimed((userId) => saveSoon(userId))
 		engine.addSystem(tick, undefined, 'PlayerSessionManager.tick')
 	}
@@ -219,7 +219,7 @@ export namespace PlayerSessionManager {
 		countPlayTime(userId)
 		submitToBoards(userId)
 		await Promise.all([
-			AchievementManager.persist(userId),
+			MilestoneManager.persist(userId),
 			RewardsManager.persist(userId),
 			PlayerActivityManager.persist(userId),
 			PlayerPreferencesManager.persist(userId),
@@ -260,9 +260,9 @@ export namespace PlayerSessionManager {
 			if (PlayerProgressManager.takeWiped(userId)) {
 				await PlayerStatsTracker.debugReset(userId)
 			}
-			// Achievements wait for stats, so a first check sees the stored totals
+			// Milestones wait for stats, so a first check sees the stored totals
 			PlayerStatsTracker.increment(userId, PlayerStatsEnum.PLAY_SESSIONS)
-			await AchievementManager.sessionStart(userId)
+			await MilestoneManager.sessionStart(userId)
 			await RewardsManager.sessionStart(userId)
 		})
 	}
@@ -303,7 +303,7 @@ export namespace PlayerSessionManager {
 			submitToBoards(activeUserId)
 			try {
 				await Promise.all([
-					AchievementManager.sessionEnd(activeUserId),
+					MilestoneManager.sessionEnd(activeUserId),
 					RewardsManager.sessionEnd(activeUserId),
 					PlayerActivityManager.sessionEnd(activeUserId),
 					PlayerPreferencesManager.sessionEnd(activeUserId),

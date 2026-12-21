@@ -8,6 +8,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { getObjective, Objective } from 'src/shared/progression'
+import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { getTankCapacity, getTankPosition, getTankRadius, getTankScale, isNearTank, isPipeOn, TankSettings as TS } from 'src/shared/tanks'
 import type { NotifyBubblesTankLaunchPayload } from 'src/shared/types/shared-types'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
@@ -16,7 +17,6 @@ import { timers } from 'src/shared/utils/timers'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
-import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
@@ -143,7 +143,7 @@ export namespace Tanks {
 
 	// MARK: showHint
 	/**
-	 * Shows a message in the banner slot, for `ms` (a short hint by default).
+	 * Show a HUD hint or a centred unlock notice with a heading.
 	 */
 	export function showHint(
 		text   : string,
@@ -188,11 +188,7 @@ export namespace Tanks {
 			// The full column rises up the pipe and away; the fill then starts over
 			tank.drainStart = Date.now()
 			tank.drainFrom  = Math.max(tank.shown, 1)
-			banner = {
-				text : `${POP_COLORS[data.color].name.toUpperCase()} TANK SENT!   +${formatNumber(data.xp)} XP`,
-				color: tank.color,
-				until: Date.now() + BANNER_MS,
-			}
+			showHint(`${POP_COLORS[data.color].name.toUpperCase()} TANK SENT!   +${formatNumber(data.xp)} XP`, tank.color, BANNER_MS)
 		}
 		console.log('Tanks: handleLaunch: colour', data.color, 'xp', data.xp, 'local', isLocal)
 	}
@@ -268,10 +264,23 @@ export namespace Tanks {
 		const color  = unlocked - 1
 		seenUnlocked = unlocked
 		tanks[color].flashUntil = Date.now() + FLASH_MS
-		const sky = CHRISTMAS_REINDEER ? 'A NEW REINDEER HAS ARRIVED' : 'A NEW CLOUD HAS ARRIVED'
-		showHint(`${POP_COLORS[color].name.toUpperCase()} UNLOCKED!   ${sky}`, tanks[color].color, UNLOCK_BANNER_MS)
-		PopAudio.playUnlock()
-		UnlockCamera.play(color)
+		playColourUnlock(color)
+	}
+
+
+	// MARK: playColourUnlock
+	/** Replay the sky shot and message without changing the player's colours. */
+	export function playColourUnlock(color: number): void {
+		UnlockCamera.play(color, (cinematic) => {
+			const name   = POP_COLORS[color].name
+			const source = CHRISTMAS_REINDEER ? 'reindeer' : 'cloud'
+			showHint(`Collect ${name.toLowerCase()} pops from the new ${source}.`, Color4.fromHexString(`${POP_COLORS[color].hex}ff`), UNLOCK_BANNER_MS, {
+				title: `${name.toUpperCase()} UNLOCKED!`,
+				icon : 'bubbles',
+				cinematic,
+			})
+			PopAudio.playUnlock()
+		})
 	}
 
 

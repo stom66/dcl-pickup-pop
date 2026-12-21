@@ -11,6 +11,7 @@ import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
 import { clockSync } from 'src/shared/utils/clockSync'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { getLocalPlayerPreferences } from 'src/client/playerPreferences'
 
 
@@ -62,6 +63,9 @@ export namespace Reindeer {
 	// MARK: getBaseReindeer
 	/** The leading reindeer for an unlock camera, or null before `init`. */
 	export function getBaseReindeer(color: number): Entity | null {
+		if (UnlockCamera.isPreviewing(color)) {
+			for (const view of bases[color] ?? []) setShown(view, false)
+		}
 		return bases[color]?.[0]?.root ?? null
 	}
 
@@ -74,7 +78,7 @@ export namespace Reindeer {
 
 		for (let color = 0; color < bases.length; color++) {
 			for (let lane = 0; lane < bases[color].length; lane++) {
-				updateBase(bases[color][lane], color, lane, color < unlocked, serverNow, now)
+				updateBase(bases[color][lane], color, lane, color < unlocked || UnlockCamera.isPreviewing(color), serverNow, now)
 			}
 		}
 
