@@ -163,7 +163,7 @@ export namespace PlayerAbilities {
 		const bonus  = BubbleField.getReachBonus(userId)
 		const stats  = BubbleField.getLocalStats()
 
-		const options = getOfferedUpgrades(ranks, BubbleField.localOwns('pulse'))
+		const options = getOfferedUpgrades(ranks, BubbleField.localOwns('pulse'), BubbleField.localOwns('mortar'))
 			.map((upgrade, index) => ({
 				upgrade,
 				key   : CHOICE_KEYS[index] ?? '',

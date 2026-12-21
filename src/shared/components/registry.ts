@@ -262,6 +262,7 @@ export const registry: ComponentRegistration[] = [
 			speedRank         : 0,
 			pulseRadiusRank   : 0,
 			pulseCooldownRank : 0,
+			zoopCooldownRank  : 0,
 			backpackRank      : 0,
 			depositRangeRank  : 0,
 			ownsPulse         : false,

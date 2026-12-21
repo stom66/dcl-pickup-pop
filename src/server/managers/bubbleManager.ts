@@ -7,7 +7,7 @@ import { SharedBubbleField } from "src/shared/components/definitions/shared.bubb
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
-import { AbilityId, getAbilityCost, getMortarCooldownMs, getMortarDurationMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, getZoopDistance, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
+import { AbilityId, getAbilityCost, getMortarDurationMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, getZoopDistance, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
 import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/shared/metrics/playerStats"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
@@ -16,7 +16,7 @@ import { CHRISTMAS_REINDEER, IS_DEV } from "src/shared/settings"
 import { ABILITY_SPOTS, isAscensionTerminalVisible, isNearShopSpot, isShopOpen, isShopStationOpen, ROOMBA_SPEED_SPOT, ShopSettings, ShopStation, TANK_RANGE_SPOT } from "src/shared/shop"
 import { avoidTanks, convertLaunch, ExchangeSettings, getTankCapacity, getTankLaunchXp, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, sumCounts, TankSettings } from "src/shared/tanks"
 import type { RequestBubblesMortarPayload } from "src/shared/types/shared-types"
-import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
+import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, isZoopUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 import { activeExtraUntil, getEffectiveSpawnRate, getRainScale, getRateWander, getStormSpawnRate, perCloudRate } from "src/shared/weather"
 
@@ -850,10 +850,10 @@ export namespace BubbleManager {
 		const key      = normalizeUserId(userId)
 		const now      = Date.now()
 		const value    = ComponentStore.getOrNull(PlayerBubbleStats, userId)
-		const cooldown = getMortarCooldownMs(value?.perks ?? 0)
+		const stats    = getStatsFor(userId)
+		const cooldown = stats.zoopCooldownMs
 		if (now - (lastMortarAt.get(key) ?? -Infinity) < cooldown - MortarSettings.EARLY_MS) return
 
-		const stats = getStatsFor(userId)
 		lastMortarAt.set(key, now)
 		zoops.set(key, {
 			userId,
@@ -1559,6 +1559,10 @@ export namespace BubbleManager {
 		}
 		if (isPulseUpgrade(id) && value.ownsPulse !== true) {
 			console.log('BubbleManager: chooseUpgrade: rejected, Auto pulse not owned', userId, id)
+			return
+		}
+		if (isZoopUpgrade(id) && value.ownsMortar !== true) {
+			console.log('BubbleManager: chooseUpgrade: rejected, Zoop not owned', userId, id)
 			return
 		}
 

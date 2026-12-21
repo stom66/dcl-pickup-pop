@@ -63,6 +63,8 @@ const UPGRADE_ICON_COLORS: Record<UpgradeId, Color4> = {
 	[UpgradeId.PULSE_COOLDOWN]: SEGMENT_COLORS[4],
 	[UpgradeId.BACKPACK]      : SEGMENT_COLORS[1],
 	[UpgradeId.DEPOSIT_RANGE] : SEGMENT_COLORS[3],
+	// Deposit range is shop-only, so Zoop cooldown can share its colour on the cards
+	[UpgradeId.ZOOP_COOLDOWN] : SEGMENT_COLORS[3],
 }
 const STROKE_COLOR   = Color4.create(0, 0, 0, 1)
 /** Offsets of the black copies behind outlined text; screen UI text has no outline of its own. */

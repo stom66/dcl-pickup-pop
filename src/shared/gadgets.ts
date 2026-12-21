@@ -52,7 +52,6 @@ export function getAbilityCost(id: AbilityId): number {
 
 
 export const MortarSettings = {
-	COOLDOWN_MS       : 20000,
 	EARLY_MS          : 500,
 	DURATION_MS       : 2000,
 	DURATION_STEP_MS  : 500,
@@ -161,13 +160,6 @@ export function getRoombaCap(perks: number = 0): number {
  */
 export function getRoombaSpeedCost(rank: number): number {
 	return RoombaSettings.SPEED_BASE_COST * Math.pow(2, Math.max(0, Math.floor(rank)))
-}
-
-
-// MARK: getMortarCooldownMs
-/** Only the ascension perk shortens the cooldown. */
-export function getMortarCooldownMs(perks: number): number {
-	return Math.round(MortarSettings.COOLDOWN_MS * (1 - getAscensionBonuses(perks)[PerkStat.ZOOP_COOLDOWN]))
 }
 
 

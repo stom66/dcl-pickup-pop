@@ -4,7 +4,7 @@ import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
-import { AbilityId, getAbilityCost, getMortarDurationMs, getMortarUpgradeCost, MortarSettings as MS } from 'src/shared/gadgets'
+import { AbilityId, getAbilityCost, getMortarDurationMs, getMortarUpgradeCost, getZoopDistance, MortarSettings as MS } from 'src/shared/gadgets'
 import { ABILITY_SPOTS, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import { formatNumber } from 'src/shared/utils/formatNumber'
@@ -42,7 +42,7 @@ const NAMES: Record<AbilityId, string> = {
 
 /**
  * The ability computers on the shop's north wall: one sells Auto pulse,
- * the other Zoop and then its duration ranks. Prices come from the
+ * the other Zoop and then its distance ranks (each lengthens the ring's life). Prices come from the
  * backpack; the server checks the distance, ownership and the cost.
  */
 export namespace AbilityShop {
@@ -152,7 +152,7 @@ export namespace AbilityShop {
 	function tryMortar(): void {
 		const rank = mortarRank()
 		if (rank >= MS.MAX_DURATION_RANK) {
-			Tanks.showHint('Zoop duration is maxed', HINT_COLOR)
+			Tanks.showHint('Zoop distance is maxed', HINT_COLOR)
 			return
 		}
 
@@ -165,7 +165,7 @@ export namespace AbilityShop {
 
 		ClientMessaging.requestMortarUpgrade()
 		spendAt('mortar', cost)
-		Tanks.showHint(`Zoop now lasts ${seconds(getMortarDurationMs(rank + 1))}`, OK_COLOR)
+		Tanks.showHint(`Zoop now reaches ${metres(rank + 1)}`, OK_COLOR)
 	}
 
 
@@ -175,10 +175,10 @@ export namespace AbilityShop {
 		if (!BubbleField.localOwns('mortar')) return `ZOOP\n${formatNumber(getAbilityCost('mortar'))} pops`
 
 		const rank = mortarRank()
-		const now  = seconds(getMortarDurationMs(rank))
-		if (rank >= MS.MAX_DURATION_RANK) return `ZOOP DURATION\n${now}\nmaxed`
-		const next = seconds(getMortarDurationMs(rank + 1))
-		return `ZOOP DURATION\n${now} > ${next}\n${formatNumber(getMortarUpgradeCost(rank))} pops`
+		const now  = metres(rank)
+		if (rank >= MS.MAX_DURATION_RANK) return `ZOOP DISTANCE\n${now}\nmaxed`
+		const next = metres(rank + 1)
+		return `ZOOP DISTANCE\n${now} > ${next}\n${formatNumber(getMortarUpgradeCost(rank))} pops`
 	}
 
 
@@ -208,8 +208,9 @@ export namespace AbilityShop {
 
 
 	// MARK: seconds
-	function seconds(ms: number): string {
-		const value = ms / 1000
-		return Number.isInteger(value) ? `${value}s` : `${value.toFixed(1)}s`
+	/** How far a Zoop travels at distance rank `rank` and the local run speed. */
+	function metres(rank: number): string {
+		const speed = BubbleField.getLocalStats().runSpeed * MS.SPEED_MULTIPLIER
+		return `${Math.round(getZoopDistance(speed, getMortarDurationMs(rank), Infinity))}m`
 	}
 }

@@ -62,11 +62,12 @@
 
 | Upgrade | Per rank | Max rank |
 |---|---|---|
-| Reach | +1 m ring diameter (from 2 m) | 20 |
+| Reach | +1 m ring diameter (from 2 m) | 13 |
 | Speed | +0.5 jog and run speed (from 8 and 10) | 12 |
 | Backpack | Doubles capacity (from 50) | 10 |
 | Pulse radius *(needs Auto pulse)* | +1.5 m (from 6 m) | 10 |
 | Pulse cooldown *(needs Auto pulse)* | -0.75 s (from 8 s) | 8 |
+| Zoop cooldown *(needs Zoop)* | -2 s (from 20 s) | 5 |
 
 - Picking a card plays an animation with on-screen particles.
 - **Tank range** is bought in the shop instead (section 4.7): +1.5 m banking range per rank from 2.5 m, 8 ranks, 100 pops doubling.
@@ -113,7 +114,7 @@
 ### 4.8 Abilities
 
 - **Auto pulse** (800 pops, once): fires by itself when off cooldown, the pack has room and a pop is in range. An expanding ring pulls in every pop inside the pulse radius (6 m, 8 s cooldown at first).
-- **Zoop** (3,200 pops, once). Press F to fire a mint ring straight along the floor in the camera direction. It trails dust and sweeps landed pops back to your backpack at your current pickup radius. It travels at twice your run speed for 2 s. The Zoop computer adds 0.5 s per rank (5 ranks, 100 pops doubling). Base cooldown is 20 s.
+- **Zoop** (3,200 pops, once). Press F to fire a mint ring straight along the floor in the camera direction. It trails dust and sweeps landed pops back to your backpack at your current pickup radius. It travels at twice your run speed for 2 s. The Zoop computer sells distance ranks: each adds 0.5 s of travel (5 ranks, 100 pops doubling), and its screen shows the reach in metres. Base cooldown is 20 s, cut 2 s per Zoop cooldown level-up card (5 ranks, down to 10 s).
 - Floor arrows and a banner announce each ability the first time the ability stall is open and the player's pack can afford it, and lead them to its computer until they buy it.
 
 ### 4.9 Roombas

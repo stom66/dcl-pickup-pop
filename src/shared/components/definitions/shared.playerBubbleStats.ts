@@ -17,6 +17,7 @@ export const PlayerBubbleStats = engine.defineComponent(
 		speedRank         : Schemas.Int,
 		pulseRadiusRank   : Schemas.Int,
 		pulseCooldownRank : Schemas.Int,
+		zoopCooldownRank  : Schemas.Int,
 		backpackRank      : Schemas.Int,
 		depositRangeRank  : Schemas.Int,
 		/** Abilities bought at the ability shop; see `AbilitySettings`. */

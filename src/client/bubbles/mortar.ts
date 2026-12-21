@@ -7,7 +7,7 @@ import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
-import { getMortarDurationMs, getMortarCooldownMs, getZoopDistance, MortarSettings as MS } from 'src/shared/gadgets'
+import { getMortarDurationMs, getZoopDistance, MortarSettings as MS } from 'src/shared/gadgets'
 import { ParticleLevel } from 'src/shared/playerPreferences'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -169,7 +169,7 @@ export namespace Mortar {
 		const heading  = Math.atan2(forward.x, forward.z) * 180 / Math.PI
 		const diameter = stats.pickupDiameter
 		firedAt = now
-		readyAt = now + getMortarCooldownMs(BubbleField.getPerks(userId))
+		readyAt = now + stats.zoopCooldownMs
 		shot = {
 			x       : player.position.x,
 			z       : player.position.z,

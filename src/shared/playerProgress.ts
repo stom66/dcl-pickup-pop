@@ -21,6 +21,7 @@ export type PlayerProgressState = {
 	speedRank         : number
 	pulseRadiusRank   : number
 	pulseCooldownRank : number
+	zoopCooldownRank  : number
 	backpackRank      : number
 	depositRangeRank  : number
 	ownsPulse         : boolean
@@ -54,6 +55,7 @@ export function createDefaultPlayerProgress(): PlayerProgressState {
 		speedRank         : 0,
 		pulseRadiusRank   : 0,
 		pulseCooldownRank : 0,
+		zoopCooldownRank  : 0,
 		backpackRank      : 0,
 		depositRangeRank  : 0,
 		ownsPulse         : false,
@@ -144,6 +146,7 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		speedRank         : ranks[UpgradeId.SPEED],
 		pulseRadiusRank   : ranks[UpgradeId.PULSE_RADIUS],
 		pulseCooldownRank : ranks[UpgradeId.PULSE_COOLDOWN],
+		zoopCooldownRank  : ranks[UpgradeId.ZOOP_COOLDOWN],
 		backpackRank      : ranks[UpgradeId.BACKPACK],
 		depositRangeRank  : ranks[UpgradeId.DEPOSIT_RANGE],
 		ownsPulse         : record.ownsPulse === true,
@@ -176,7 +179,7 @@ export function samePlayerProgress(
 ): boolean {
 	if (a.score !== b.score || !sameCounts(a.roombasByColor, b.roombasByColor)) return false
 	if (a.reachRank !== b.reachRank || a.speedRank !== b.speedRank) return false
-	if (a.pulseRadiusRank !== b.pulseRadiusRank || a.pulseCooldownRank !== b.pulseCooldownRank) return false
+	if (a.pulseRadiusRank !== b.pulseRadiusRank || a.pulseCooldownRank !== b.pulseCooldownRank || a.zoopCooldownRank !== b.zoopCooldownRank) return false
 	if (a.backpackRank !== b.backpackRank || a.depositRangeRank !== b.depositRangeRank) return false
 	if (a.mortarCooldownRank !== b.mortarCooldownRank || a.tanksLaunched !== b.tanksLaunched) return false
 	if (a.ownsPulse !== b.ownsPulse || a.ownsMortar !== b.ownsMortar) return false

@@ -18,6 +18,7 @@ export enum UpgradeId {
 	PULSE_COOLDOWN = 'pulseCooldown',
 	BACKPACK       = 'backpack',
 	DEPOSIT_RANGE  = 'depositRange',
+	ZOOP_COOLDOWN  = 'zoopCooldown',
 }
 
 
@@ -32,6 +33,7 @@ export const RANK_FIELDS = {
 	[UpgradeId.PULSE_COOLDOWN]: 'pulseCooldownRank',
 	[UpgradeId.BACKPACK]      : 'backpackRank',
 	[UpgradeId.DEPOSIT_RANGE] : 'depositRangeRank',
+	[UpgradeId.ZOOP_COOLDOWN] : 'zoopCooldownRank',
 } as const
 
 
@@ -62,6 +64,8 @@ export type PlayerStats = {
 	backpackCapacity: number
 	/** Metres from a tank's wall within which walking onto the pad banks. */
 	depositRange   : number
+	/** Zoop's cooldown from its level-up ranks and the ascension perk. */
+	zoopCooldownMs : number
 }
 
 
@@ -80,6 +84,10 @@ export const UpgradeSettings = {
 	PULSE_RADIUS_PER_RANK  : 1.5,
 	BASE_PULSE_COOLDOWN_MS : 8000,
 	PULSE_COOLDOWN_PER_RANK: 750,
+
+	// Zoop ability (F); cooldown ranks are level-up cards offered once Zoop is owned
+	BASE_ZOOP_COOLDOWN_MS  : 20000,
+	ZOOP_COOLDOWN_PER_RANK : 2000,
 
 	// Backpack (pops carried before banking); doubles with each rank
 	BASE_BACKPACK          : 50,
@@ -106,7 +114,7 @@ export const UPGRADES: UpgradeDefinition[] = [
 		id     : UpgradeId.REACH,
 		label  : 'Reach',
 		icon   : 'magnet',
-		maxRank: 20,
+		maxRank: 13,
 		format : (stats) => `${formatNumber(stats.pickupDiameter, 1)}m`,
 	},
 	{
@@ -138,6 +146,13 @@ export const UPGRADES: UpgradeDefinition[] = [
 		format : (stats) => formatNumber(stats.backpackCapacity),
 	},
 	{
+		id     : UpgradeId.ZOOP_COOLDOWN,
+		label  : 'Zoop cooldown',
+		icon   : 'stopwatch',
+		maxRank: 5,
+		format : (stats) => `${formatNumber(Math.round(stats.zoopCooldownMs / 10) / 100)}s`,
+	},
+	{
 		id     : UpgradeId.DEPOSIT_RANGE,
 		label  : 'Deposit range',
 		icon   : 'radar-sweep',
@@ -160,6 +175,7 @@ export function createEmptyRanks(): UpgradeRanks {
 		[UpgradeId.PULSE_COOLDOWN]: 0,
 		[UpgradeId.BACKPACK]      : 0,
 		[UpgradeId.DEPOSIT_RANGE] : 0,
+		[UpgradeId.ZOOP_COOLDOWN] : 0,
 	}
 }
 
@@ -257,19 +273,31 @@ export function isPulseUpgrade(id: UpgradeId): boolean {
 }
 
 
+// MARK: isZoopUpgrade
+/**
+ * True for the upgrades that improve Zoop; they are only offered once the
+ * player has bought it.
+ */
+export function isZoopUpgrade(id: UpgradeId): boolean {
+	return id === UpgradeId.ZOOP_COOLDOWN
+}
+
+
 // MARK: getOfferedUpgrades
 /**
  * The upgrades offered for the next point: `OFFER_COUNT` of the unmaxed
  * ones, shuffled with the number of points already spent as the seed, so the
  * offer stays the same until the player picks. The first `BACKPACK_OFFERS`
- * offers always include the backpack. Pulse upgrades need `ownsPulse`;
+ * offers always include the backpack. Pulse upgrades need `ownsPulse`, Zoop
+ * upgrades need `ownsZoop`;
  * shop upgrades are never offered.
  */
 export function getOfferedUpgrades(
 	ranks    : UpgradeRanks,
-	ownsPulse: boolean
+	ownsPulse: boolean,
+	ownsZoop : boolean
 ): UpgradeDefinition[] {
-	const open  = UPGRADES.filter((upgrade) => upgrade.shop !== true && canUpgrade(ranks, upgrade.id) && (ownsPulse || !isPulseUpgrade(upgrade.id)))
+	const open  = UPGRADES.filter((upgrade) => upgrade.shop !== true && canUpgrade(ranks, upgrade.id) && (ownsPulse || !isPulseUpgrade(upgrade.id)) && (ownsZoop || !isZoopUpgrade(upgrade.id)))
 	const spent = getSpentPoints(ranks)
 	let seed    = (spent + 1) * 2654435761
 
@@ -309,6 +337,7 @@ export function getPlayerStats(
 	const reach = (S.BASE_PICKUP_DIAMETER + (ranks[UpgradeId.REACH] ?? 0) * S.REACH_PER_RANK) * (1 + P[PerkStat.PICKUP_RANGE])
 	const pulse = S.BASE_PULSE_RADIUS + (ranks[UpgradeId.PULSE_RADIUS] ?? 0) * S.PULSE_RADIUS_PER_RANK
 	const wait  = S.BASE_PULSE_COOLDOWN_MS - (ranks[UpgradeId.PULSE_COOLDOWN] ?? 0) * S.PULSE_COOLDOWN_PER_RANK
+	const zoop  = S.BASE_ZOOP_COOLDOWN_MS - (ranks[UpgradeId.ZOOP_COOLDOWN] ?? 0) * S.ZOOP_COOLDOWN_PER_RANK
 	const pack  = S.BASE_BACKPACK * Math.pow(2, ranks[UpgradeId.BACKPACK] ?? 0)
 
 	return {
@@ -321,6 +350,7 @@ export function getPlayerStats(
 		pulseCooldownMs : Math.round(wait * (1 - P[PerkStat.PULSE_COOLDOWN])),
 		backpackCapacity: Math.floor(pack * (1 + P[PerkStat.BACKPACK])),
 		depositRange    : S.BASE_DEPOSIT_RANGE + (ranks[UpgradeId.DEPOSIT_RANGE] ?? 0) * S.DEPOSIT_RANGE_PER_RANK,
+		zoopCooldownMs  : Math.round(zoop * (1 - P[PerkStat.ZOOP_COOLDOWN])),
 	}
 }
 
