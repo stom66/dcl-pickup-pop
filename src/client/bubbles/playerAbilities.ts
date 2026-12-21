@@ -119,6 +119,8 @@ export namespace PlayerAbilities {
 	let choiceSentAt    = 0
 	let pick            : { options: UpgradeOption[], chosen: UpgradeId, startedAt: number } | null = null
 	let pickHeldAt      = 0
+	/** Debug preview of the level-up cards; a pick is not sent. */
+	let previewing      = false
 	let didInit         = false
 
 
@@ -149,13 +151,29 @@ export namespace PlayerAbilities {
 	}
 
 
+	// MARK: previewUpgradeOffer
+	/**
+	 * Shows the level-up cards without a point to spend. Picking one plays
+	 * the pick animation and sends nothing. Does nothing when real points
+	 * are waiting, since the real cards are already up. Returns false when
+	 * there is no card to show.
+	 */
+	export function previewUpgradeOffer(): boolean {
+		if (BubbleField.getLocalUnspentPoints() > 0) return true
+		previewing = true
+		if (getUpgradeOffer().options.length > 0) return true
+		previewing = false
+		return false
+	}
+
+
 	// MARK: getUpgradeOffer
 	/**
 	 * Upgrades the local player can pick now, one per unmaxed upgrade, with
 	 * the stat before and after. Empty when there are no points to spend.
 	 */
 	export function getUpgradeOffer(): UpgradeOffer {
-		const points = BubbleField.getLocalUnspentPoints()
+		const points = Math.max(BubbleField.getLocalUnspentPoints(), previewing ? 1 : 0)
 		if (points <= 0) return { points: 0, options: [], waiting: false }
 
 		const userId = getPlayer()?.userId
@@ -186,10 +204,14 @@ export namespace PlayerAbilities {
 	 */
 	export function chooseUpgrade(id: UpgradeId): void {
 		if (!ScreenStage.allowsNotices()) return
-		if (pendingChoice !== null || pick !== null || BubbleField.getLocalUnspentPoints() <= 0) return
+		if (pendingChoice !== null || pick !== null) return
+
+		const isReal = BubbleField.getLocalUnspentPoints() > 0
+		if (!isReal && !previewing) return
 
 		const options = getUpgradeOffer().options
 		const now     = Date.now()
+		previewing = false
 		pick = { options, chosen: id, startedAt: now }
 		PopAudio.playUpgrade()
 		emitConfetti(
@@ -197,6 +219,7 @@ export namespace PlayerAbilities {
 			getScreenCenter(),
 			{ count: PICK_CONFETTI, coneDeg: PICK_CONFETTI_CONE },
 		)
+		if (!isReal) return
 
 		const userId = getPlayer()?.userId
 		pendingChoice   = id

@@ -2,7 +2,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
-import { Background, GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getRotatedUVs, getTheme, resolveTypographySize, scaleThemeFontSize, tweenValue } from '@stom66/dcl-ui-component-kit'
+import { Background, GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getRotatedUVs, getTheme, tweenValue } from '@stom66/dcl-ui-component-kit'
 
 import { getLevelInfo, RAIN_COLORS } from 'src/shared/bubbles'
 import { sumCounts } from 'src/shared/tanks'
@@ -12,6 +12,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, UpgradePick } from 'src/client/bubbles/playerAbilities'
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
+import { fitFontSize } from 'src/client/ui/fitFontSize'
 import { ScreenStage } from 'src/client/ui/screenStage'
 import { upgradeCardRestCenter, upgradeCardSize } from 'src/client/ui/upgradeCardPlace'
 
@@ -69,20 +70,6 @@ const UPGRADE_ICON_COLORS: Record<UpgradeId, Color4> = {
 const STROKE_COLOR   = Color4.create(0, 0, 0, 1)
 /** Offsets of the black copies behind outlined text; screen UI text has no outline of its own. */
 const STROKE_OFFSETS = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -2], [0, 2], [-2, 0], [2, 0]]
-
-
-// MARK: fitFontSize
-/**
- * Base size for kit text inside the HUD's fixed-size boxes. Kit text adds a
- * share of the screen width to every size, which pushes short labels out of
- * their tiles on wide screens; this takes that share back off, so the text
- * renders at `px` with only the theme's platform scale applied.
- */
-function fitFontSize(px: number): number {
-	const platform = resolveTypographySize(1)
-	const bonus    = scaleThemeFontSize(px) - resolveTypographySize(px)
-	return Math.max(px * 0.5, px - bonus / platform)
-}
 
 
 // MARK: virtualCanvas

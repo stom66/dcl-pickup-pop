@@ -3,7 +3,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { FontAwesome, hideToast, Text, getTheme, resolveTypographySize, scaleThemeFontSize, showToast } from '@stom66/dcl-ui-component-kit'
+import { FontAwesome, hideToast, Text, getTheme, showToast } from '@stom66/dcl-ui-component-kit'
 
 import { RAIN_COLORS } from 'src/shared/bubbles'
 import { MilestoneDef, MILESTONES_BY_ID, MilestoneSettings, getMilestonePops } from 'src/shared/milestones'
@@ -14,6 +14,7 @@ import { isSameUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { PopAudio } from 'src/client/bubbles/popAudio'
+import { fitFontSize } from 'src/client/ui/fitFontSize'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
 import { ScreenStage } from 'src/client/ui/screenStage'
 
@@ -49,15 +50,6 @@ type ActiveToast = {
 	toastId    : string
 	effectTimer: TimerId | null
 	endTimer   : TimerId | null
-}
-
-
-// MARK: fitFontSize
-/** Kit text size without the screen-width bonus, so text fits the fixed box (as the HUD does). */
-function fitFontSize(px: number): number {
-	const platform = resolveTypographySize(1)
-	const bonus    = scaleThemeFontSize(px) - resolveTypographySize(px)
-	return Math.max(px * 0.5, px - bonus / platform)
 }
 
 

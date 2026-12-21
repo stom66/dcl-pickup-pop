@@ -186,7 +186,7 @@ The synced components are the live state. Storage is a checkpoint:
 ## Bubble rain (this project)
 
 The first-login letter starts the [factory tour](../../src/client/bubbles/factoryTour.ts).
-Debug > Replay tutorial runs it directly. The camera holds through six shots:
+Debug > UI tests > Tutorial runs it directly. The camera holds through six shots:
 the player, sample pops raining down, the backpack and pickup ring, the backpack
 counter ticking up, the arrows to the red tank, then banking at that tank.
 Sample pops use the flight pool and a local backpack display override. They never
@@ -209,8 +209,8 @@ The game for this scene. Rules and tuning live in
   load, and grow on demand up to `POOL_LIMIT`; pops beyond it are not drawn. Pooled
   entities are hidden with `VisibilityComponent`. A pop's
   colour comes from its id (`getPopColorIndex`), so the server can tally
-  `PlayerBubbleStats.popsByColor`. Falls use a Tween, removed on landing. The Debug
-  menu has an optional draw distance for frame-rate comparisons. Pickup rings are
+  `PlayerBubbleStats.popsByColor`. Pops due in the same 50 ms slot fall under one
+  tweened parent (`FallGroup`) and leave it on landing. Pickup rings are
   parented to their player so they move in the same frame. Pickups are
   predicted locally and restored if the server does not confirm them. Every pickup,
   local or remote, flies to the collector before it pops (`startZoom` is the only way
@@ -391,8 +391,10 @@ The game for this scene. Rules and tuning live in
 - During cutscenes, `ScreenStage` hides gameplay UI and publishes `CINEMATIC_ENTER`
   and `CINEMATIC_EXIT` on the template event bus. [Cinematic bars](../../src/client/ui/layouts/ui.cinematic.tsx)
   follow those events. Pass an unlock heading and GameIcon ID to `Tanks.showHint`
-  when the shot starts. Debug > Unlock previews replays shots locally without
-  changing progress. Auto Pulse and Zoop previews use the ability stall camera.
+  when the shot starts. Debug > UI tests replays shots locally without
+  changing progress, and shows the popups (toast, letter, reward, rest prompt, level-up cards). Auto Pulse and Zoop previews use the ability stall camera. The bottom bar has a hold-to-skip
+  button. It calls `ScreenStage.skipCinematic`, so give any new cinematic owner a
+  `skip()` and call it there.
 - Debug menu: spawn rate, bubble cap, clear, the local player's reach bonus, and a
   bottom-right stress readout (FPS, slowest frame, server and client counts).
 - Factory set ([`assets/gltf/factory/`](../../assets/gltf/factory)): static models placed in

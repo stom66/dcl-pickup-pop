@@ -74,6 +74,19 @@ export namespace ScreenStage {
 	}
 
 
+	// MARK: skipCinematic
+	/**
+	 * Ends the cinematic on screen. Another one waiting behind it still
+	 * plays, and can be skipped in turn.
+	 */
+	export function skipCinematic(): void {
+		// Clears the old message first, since a queued shot may start its own at once
+		eventBus.emit(ClientEvents.CINEMATIC_SKIP, {})
+		ShopDoor.skip()
+		UnlockCamera.skip()
+	}
+
+
 	// MARK: allowsReward
 	/** True when the reward popup may draw. The letter or a cinematic keeps it queued. */
 	export function allowsReward(): boolean {

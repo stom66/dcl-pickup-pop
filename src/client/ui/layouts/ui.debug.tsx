@@ -29,15 +29,20 @@ import { playFactoryTour } from 'src/client/bubbles/factoryTour'
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { GuideArrows } from 'src/client/bubbles/guideArrows'
 import { Pipes } from 'src/client/bubbles/pipes'
+import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { ShopDoor } from 'src/client/bubbles/shopDoor'
 import { ShopStations } from 'src/client/bubbles/shopStations'
+import { SystemProfiler } from 'src/client/bubbles/systemProfiler'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { MilestoneToasts } from 'src/client/milestoneToasts'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
+import { fitFontSize } from 'src/client/ui/fitFontSize'
+import { previewRest } from 'src/client/ui/layouts/ui.rest'
+import { previewReward } from 'src/client/ui/layouts/ui.rewards'
 import { showWelcomeLetter } from 'src/client/ui/layouts/ui.welcome'
-import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
+import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
 import { ScreenStage } from 'src/client/ui/screenStage'
 
 
@@ -51,6 +56,22 @@ type DebugSection = {
 	fields: DebugField[]
 }
 
+type DebugButton = {
+	id      : string
+	label   : string
+	/** Share of the 12-column row; an equal split when omitted. */
+	cols?   : 2 | 3 | 4 | 6 | 12
+	color?  : Color4
+	onPress : () => void
+}
+
+type UiPreview = {
+	label       : string
+	play        : () => void
+	/** Closes the debug panel first, for popups it would sit beside or cover. */
+	closesPanel?: boolean
+}
+
 
 // MARK: Vars
 const DEBUG_PANEL_ID            = 'debug'
@@ -60,7 +81,11 @@ const DEBUG_PANEL_PADDING       = 16
 const DEBUG_COMPONENTS_WIDTH_VW = 20
 const DEBUG_BUTTON_HEIGHT       = 28
 const DEBUG_STACK_GAP           = 4
-const UNLOCK_PREVIEWS: { label: string, play: () => void }[] = [
+const DEBUG_TITLE_FONT          = 18
+const DEBUG_HEADER_FONT         = 11
+const DEBUG_HEADER_HEIGHT       = 18
+const DEBUG_BUTTON_FONT         = 12
+const UNLOCK_PREVIEWS: UiPreview[] = [
 	...POP_COLORS.map(({ name }, color) => ({
 		label: name,
 		play : () => UnlockCamera.preview(color, () => Tanks.playColourUnlock(color)),
@@ -75,17 +100,28 @@ const UNLOCK_PREVIEWS: { label: string, play: () => void }[] = [
 	{ label: 'Roomba upgrades', play: () => ShopStations.preview('roombaUpgrades') },
 	{ label: 'Tank range',      play: () => ShopStations.preview('tankRange') },
 	{ label: 'Ascension',       play: () => UnlockCamera.preview('ascension', AscensionTerminal.playUnlock) },
+	{ label: 'Tutorial',        play: playFactoryTour, closesPanel: true },
+]
+/** Popups for the UI tests panel. All stay on this client. */
+const POPUP_PREVIEWS: UiPreview[] = [
+	{ label: 'Milestone toast', play: () => MilestoneToasts.show(MILESTONES[Math.floor(Math.random() * MILESTONES.length)]) },
+	{ label: 'HUD banner',      play: () => Tanks.showHint('This is a HUD banner', STRESS_ACCENT) },
+	{ label: 'Welcome letter',  play: showWelcomeLetter, closesPanel: true },
+	{ label: 'Reward popup',    play: previewReward, closesPanel: true },
+	{ label: 'Rest prompt',     play: previewRest, closesPanel: true },
+	{ label: 'Level-up cards',  play: previewLevelUp, closesPanel: true },
+	{ label: 'Ascension panel', play: () => AscensionTerminal.previewPanel(), closesPanel: true },
 ]
 const ACTIVITY_TIMESTAMP_FIELDS = new Set([
 	'firstPlayedAt',
 	'lastPlayedAt',
 ])
 
-const GAME_STATE_BUTTONS: { id: string, label: string, status: GameStatus }[] = [
-	{ id: 'lobby',    label: 'Lobby',    status: GameStatus.LOBBY },
-	{ id: 'starting', label: 'Starting', status: GameStatus.STARTING },
-	{ id: 'running',  label: 'Running',  status: GameStatus.RUNNING },
-	{ id: 'ending',   label: 'Ending',   status: GameStatus.ENDING },
+const GAME_STATE_BUTTONS: { id: string, label: string, cols: DebugButton['cols'], status: GameStatus }[] = [
+	{ id: 'lobby',    label: 'Lobby',    cols: 2, status: GameStatus.LOBBY },
+	{ id: 'starting', label: 'Starting', cols: 3, status: GameStatus.STARTING },
+	{ id: 'running',  label: 'Running',  cols: 3, status: GameStatus.RUNNING },
+	{ id: 'ending',   label: 'Ending',   cols: 2, status: GameStatus.ENDING },
 ]
 
 let componentsLayer: DebugComponentsLayer | null = null
@@ -450,6 +486,12 @@ function requestScoreReset(): void {
 }
 
 
+// MARK: previewLevelUp
+function previewLevelUp(): void {
+	if (!PlayerAbilities.previewUpgradeOffer()) console.log('previewLevelUp: every upgrade is maxed, so there are no cards to show')
+}
+
+
 // MARK: DebugMenuLayer
 /**
  * Bug button beside Settings that opens the debug panel. Shown only in
@@ -481,7 +523,7 @@ export class DebugMenuLayer extends Layer {
  * client's debug views.
  */
 export class DebugMenuPanelLayer extends Layer {
-	private previews = false
+	private uiTests = false
 
 
 	// MARK: constructor
@@ -499,107 +541,33 @@ export class DebugMenuPanelLayer extends Layer {
 	}
 
 
-	// MARK: gameStateRows
-	/** One button per match phase, and a skip to the next phase. */
-	private gameStateRows(): ReactEcs.JSX.Element[] {
-		const theme = getTheme()
-
-		return [
-			<Row key="debug-state-set" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				{GAME_STATE_BUTTONS.map((state) => (
-					<ButtonText
-						key       = {`debug-state-${state.id}`}
-						id        = {`debug-state-${state.id}`}
-						textLabel = {state.label}
-						cols      = {3}
-						height    = {DEBUG_BUTTON_HEIGHT}
-						fontSize  = {theme.typography.size.small}
-						callback  = {() => requestGameStateSet(state.status)}
-					/>
-				))}
-			</Row>,
-			<Row key="debug-state-next" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				<ButtonText
-					id        = "debug-state-next"
-					textLabel = "Next phase"
-					cols      = {12}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => requestGameStateNext()}
-				/>
-			</Row>,
-		]
-	}
-
-
-	// MARK: scoreRow
+	// MARK: buttonRows
 	/**
-	 * Score buttons for the local player. The server accepts these only in
-	 * development or from an admin wallet.
+	 * Debug buttons, `perRow` to a row, or sized by each button's own
+	 * `cols` when they all go on one row.
 	 */
-	private scoreRow(): ReactEcs.JSX.Element {
-		const theme   = getTheme()
-		const buttons = [
-			{ id: 'minus-100', label: '-100', cols: 2, onPress: () => requestScoreChange(-100) },
-			{ id: 'minus-10',  label: '-10',  cols: 2, onPress: () => requestScoreChange(-10) },
-			{ id: 'plus-10',   label: '+10',  cols: 2, onPress: () => requestScoreChange(10) },
-			{ id: 'plus-100',  label: '+100', cols: 2, onPress: () => requestScoreChange(100) },
-			{ id: 'reset',   label: 'Reset', cols: 4, onPress: () => requestScoreReset() },
-		]
-
-		return (
-			<Row key="debug-score-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				{buttons.map((button) => (
-					<ButtonText
-						key       = {`debug-score-${button.id}`}
-						id        = {`debug-score-${button.id}`}
-						textLabel = {button.label}
-						cols      = {button.cols}
-						height    = {DEBUG_BUTTON_HEIGHT}
-						fontSize  = {theme.typography.size.small}
-						callback  = {button.onPress}
-					/>
-				))}
-			</Row>
-		)
-	}
-
-
-	// MARK: presetRows
-	/**
-	 * Buttons for a list of presets, four or three to a row. The active
-	 * value is marked with brackets.
-	 */
-	private presetRows(
-		id      : string,
-		values  : readonly number[],
-		perRow  : number,
-		current : number,
-		suffix  : string,
-		onPress : (value: number) => void
+	private buttonRows(
+		id     : string,
+		buttons: DebugButton[],
+		perRow : number = buttons.length,
 	): ReactEcs.JSX.Element[] {
-		const theme = getTheme()
-		const rows  : ReactEcs.JSX.Element[] = []
-		const cols  = Math.floor(12 / perRow)
+		const rows: ReactEcs.JSX.Element[] = []
 
-		for (let start = 0; start < values.length; start += perRow) {
-			const slice = values.slice(start, start + perRow)
+		for (let start = 0; start < buttons.length; start += perRow) {
 			rows.push(
 				<Row key={`debug-${id}-row-${start}`} spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-					{slice.map((value) => {
-						const label = `${formatNumber(value)}${suffix}`
-						return (
-							<ButtonText
-								key       = {`debug-${id}-${value}`}
-								id        = {`debug-${id}-${value}`}
-								textLabel = {value === current ? `[${label}]` : label}
-								cols      = {cols}
-								height    = {DEBUG_BUTTON_HEIGHT}
-								fontSize  = {theme.typography.size.small}
-								callback  = {() => onPress(value)}
-							/>
-						)
-					})}
+					{buttons.slice(start, start + perRow).map((button) => (
+						<ButtonText
+							key             = {`debug-${id}-${button.id}`}
+							id              = {`debug-${id}-${button.id}`}
+							textLabel       = {button.label}
+							cols            = {button.cols ?? Math.floor(12 / perRow)}
+							height          = {DEBUG_BUTTON_HEIGHT}
+							fontSize        = {fitFontSize(DEBUG_BUTTON_FONT)}
+							backgroundColor = {button.color}
+							callback        = {button.onPress}
+						/>
+					))}
 				</Row>
 			)
 		}
@@ -607,27 +575,65 @@ export class DebugMenuPanelLayer extends Layer {
 	}
 
 
+	// MARK: sectionHeader
+	/** Small heading over a group of buttons. */
+	private sectionHeader(
+		id   : string,
+		label: string,
+	): ReactEcs.JSX.Element {
+		return (
+			<Text
+				key       = {`debug-header-${id}`}
+				value     = {label}
+				fontSize  = {fitFontSize(DEBUG_HEADER_FONT)}
+				fontColor = {getTheme().colors.primary}
+				textAlign = "bottom-left"
+				textWrap  = "nowrap"
+				width     = "100%"
+				height    = {DEBUG_HEADER_HEIGHT}
+			/>
+		)
+	}
+
+
+	// MARK: presetButtons
+	/** One button per preset. The active value is marked with brackets. */
+	private presetButtons(
+		values : readonly number[],
+		current: number,
+		suffix : string,
+		onPress: (value: number) => void,
+	): DebugButton[] {
+		return values.map((value) => {
+			const label = `${formatNumber(value)}${suffix}`
+			return { id: `${value}`, label: value === current ? `[${label}]` : label, onPress: () => onPress(value) }
+		})
+	}
+
+
 	// MARK: bubbleRows
 	/** Spawn rate, bubble cap, and clear. The server accepts these from admins only. */
 	private bubbleRows(): ReactEcs.JSX.Element[] {
-		const theme    = getTheme()
 		const settings = readBubbleSettings()
 
 		return [
-			menuSectionHeader('debug-header-rate', `SPAWN RATE: ${formatNumber(settings.spawnRate)}/s`),
-			...this.presetRows('rate', BubbleSettings.SPAWN_RATE_PRESETS, 4, settings.spawnRate, '/s', requestBubbleRate),
-			menuSectionHeader('debug-header-max', `MAX POPS: ${formatNumber(settings.liveCount)} / ${formatNumber(settings.maxBubbles)}`),
-			...this.presetRows('max', BubbleSettings.MAX_BUBBLE_PRESETS, 3, settings.maxBubbles, '', requestBubbleMax),
-			<Row key="debug-bubbles-clear" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				<ButtonText
-					id        = "debug-bubbles-clear"
-					textLabel = "Clear all pops"
-					cols      = {12}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => requestBubblesClear()}
-				/>
-			</Row>,
+			this.sectionHeader('rate', `SPAWN RATE: ${formatNumber(settings.spawnRate)}/s`),
+			...this.buttonRows('rate', this.presetButtons(BubbleSettings.SPAWN_RATE_PRESETS, settings.spawnRate, '/s', requestBubbleRate), 4),
+			this.sectionHeader('max', `MAX POPS: ${formatNumber(settings.liveCount)} / ${formatNumber(settings.maxBubbles)}`),
+			...this.buttonRows('max', [
+				...this.presetButtons(BubbleSettings.MAX_BUBBLE_PRESETS, settings.maxBubbles, '', requestBubbleMax),
+				{ id: 'clear', label: 'Clear all', color: getTheme().colors.secondary, onPress: requestBubblesClear },
+			], 4),
+		]
+	}
+
+
+	// MARK: renderRows
+	/** Tween tracking switch. Local to this client, for A/B testing frame rate. */
+	private renderRows(): ReactEcs.JSX.Element[] {
+		return [
+			this.sectionHeader('performance', 'PERFORMANCE'),
+			menuToggleRow('debug-tween-bypass', 'Skip pops in SDK tween tracking', SystemProfiler.isTweenBypassed(), SystemProfiler.setTweenBypass, true),
 		]
 	}
 
@@ -635,151 +641,123 @@ export class DebugMenuPanelLayer extends Layer {
 	// MARK: reachRows
 	/** Pickup reach bonus for the local player. Server accepts it from admins only. */
 	private reachRows(): ReactEcs.JSX.Element[] {
-		const theme   = getTheme()
-		const stats   = BubbleField.getLocalStats()
-		const buttons = [
-			...UpgradeSettings.REACH_BONUS_PRESETS.map((delta) => ({
-				id   : `reach-${delta}`,
-				label: delta > 0 ? `+${delta}m` : `${delta}m`,
-				delta,
-			})),
-			{ id: 'reach-reset', label: 'Reset', delta: 0 },
-		]
+		const stats = BubbleField.getLocalStats()
 
 		return [
-			menuSectionHeader('debug-header-reach', `PICKUP REACH: ${formatNumber(stats.pickupDiameter, 1)}m (bonus +${formatNumber(stats.reachBonus)}m)`),
-			<Row key="debug-reach-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				{buttons.map((button) => (
-					<ButtonText
-						key       = {`debug-${button.id}`}
-						id        = {`debug-${button.id}`}
-						textLabel = {button.label}
-						cols      = {button.delta === 0 ? 4 : 2}
-						height    = {DEBUG_BUTTON_HEIGHT}
-						fontSize  = {theme.typography.size.small}
-						callback  = {() => requestReachChange(button.delta)}
-					/>
-				))}
-			</Row>,
+			this.sectionHeader('reach', `PICKUP REACH: ${formatNumber(stats.pickupDiameter, 1)}m (bonus +${formatNumber(stats.reachBonus)}m)`),
+			...this.buttonRows('reach', [
+				...UpgradeSettings.REACH_BONUS_PRESETS.map((delta) => ({
+					id     : `${delta}`,
+					label  : delta > 0 ? `+${delta}m` : `${delta}m`,
+					cols   : 2 as const,
+					onPress: () => requestReachChange(delta),
+				})),
+				{ id: 'reset', label: 'Reset', cols: 4, onPress: () => requestReachChange(0) },
+			]),
 		]
 	}
 
 
-	// MARK: ascensionRows
+	// MARK: progressRows
 	/**
-	 * Progress tools: unlock ascension (every colour and three purple
-	 * launches), reset this player's progress (two clicks), and reset
-	 * every player's saved progress (two clicks). Admins only, outside development.
+	 * Reset this player's progress (two clicks), reset every player's saved
+	 * progress (two clicks), and unlock ascension (every colour and three
+	 * purple launches). Admins only, outside development.
 	 */
-	private ascensionRows(): ReactEcs.JSX.Element[] {
-		const theme    = getTheme()
+	private progressRows(): ReactEcs.JSX.Element[] {
+		const danger   = getTheme().colors.danger
 		const armed    = Date.now() < resetArmedUntil
 		const allArmed = Date.now() < resetAllArmedUntil
 
 		return [
-			menuSectionHeader('debug-header-ascension', 'PROGRESS AND ASCENSION'),
-			<Row key="debug-reset-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				<ButtonText
-					id        = "debug-progress-reset"
-					textLabel = {armed ? 'Click again to reset ALL progress' : 'Reset progress (new player)'}
-					cols      = {12}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => requestProgressReset()}
-				/>
-			</Row>,
-			<Row key="debug-reset-all-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				<ButtonText
-					id        = "debug-progress-reset-all"
-					textLabel = {allArmed ? 'Click again to reset EVERY player' : 'Reset every player\'s progress'}
-					cols      = {12}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => requestProgressResetAll()}
-				/>
-			</Row>,
-			<Row key="debug-ascension-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				<ButtonText
-					id        = "debug-ascension-unlock"
-					textLabel = "Unlock ascension (3 purple launches)"
-					cols      = {12}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => requestAscensionUnlock()}
-				/>
-			</Row>,
-			<Row key="debug-milestone-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				<ButtonText
-					id        = "debug-milestone-toast"
-					textLabel = "Milestone toast"
-					cols      = {6}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => MilestoneToasts.show(MILESTONES[Math.floor(Math.random() * MILESTONES.length)])}
-				/>
-				<ButtonText
-					id        = "debug-factory-tour"
-					textLabel = "Replay tutorial"
-					cols      = {6}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => {
-						if (!canUseDebug() || ScreenStage.isCinematic()) return
-						closeDebugPanel()
-						playFactoryTour()
-					}}
-				/>
-			</Row>,
-			<Row key="debug-welcome-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				<ButtonText
-					id        = "debug-welcome-letter"
-					textLabel = "Welcome letter"
-					cols      = {6}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => {
-						if (!canUseDebug() || ScreenStage.isCinematic()) return
-						closeDebugPanel()
-						showWelcomeLetter()
-					}}
-				/>
-				<ButtonText
-					id        = "debug-preview-unlocks"
-					textLabel = "Unlock previews"
-					cols      = {6}
-					height    = {DEBUG_BUTTON_HEIGHT}
-					fontSize  = {theme.typography.size.small}
-					callback  = {() => { this.previews = true }}
-				/>
-			</Row>,
+			this.sectionHeader('progress', armed ? 'RESET YOUR PROGRESS? CLICK AGAIN' : allArmed ? 'RESET EVERY PLAYER? CLICK AGAIN' : 'PROGRESS AND ASCENSION'),
+			...this.buttonRows('progress', [
+				{ id: 'reset',     label: armed ? 'Sure?' : 'Reset',        cols: 3, color: danger, onPress: requestProgressReset },
+				{ id: 'reset-all', label: allArmed ? 'Sure?' : 'Reset all', cols: 3, color: danger, onPress: requestProgressResetAll },
+				{ id: 'ascension', label: 'Unlock ascension',               cols: 6, onPress: requestAscensionUnlock },
+			]),
 		]
 	}
 
 
-	// MARK: previewRows
-	/** Keep the picker open between replays for quick iteration. */
-	private previewRows(): ReactEcs.JSX.Element[] {
-		const theme = getTheme()
-		const rows  : ReactEcs.JSX.Element[] = []
-		for (let i = 0; i < UNLOCK_PREVIEWS.length; i += 2) {
-			rows.push(
-				<Row key={`preview-row-${i}`} spacing={DEBUG_STACK_GAP} height={DEBUG_BUTTON_HEIGHT}>
-					{UNLOCK_PREVIEWS.slice(i, i + 2).map(({ label, play }, index) => (
-						<ButtonText
-							key       = {label}
-							id        = {`preview-unlock-${i + index}`}
-							textLabel = {label}
-							cols      = {6}
-							height    = {DEBUG_BUTTON_HEIGHT}
-							fontSize  = {theme.typography.size.small}
-							callback  = {() => { if (canUseDebug() && !ScreenStage.isCinematic()) play() }}
-						/>
-					))}
-				</Row>,
-			)
-		}
-		rows.push(<ButtonText key="preview-back" id="preview-back" textLabel="Back to debug" height={DEBUG_BUTTON_HEIGHT} callback={() => { this.previews = false }} />)
-		return rows
+	// MARK: gameRows
+	/**
+	 * Match phase and local score. The server accepts these only in
+	 * development or from an admin wallet.
+	 */
+	private gameRows(): ReactEcs.JSX.Element[] {
+		const score = readLocalScore(getPlayer()?.userId)
+
+		return [
+			this.sectionHeader('state', 'GAME STATE'),
+			...this.buttonRows('state', [
+				...GAME_STATE_BUTTONS.map((state) => ({
+					id     : state.id,
+					label  : state.label,
+					cols   : state.cols,
+					onPress: () => requestGameStateSet(state.status),
+				})),
+				{ id: 'next', label: 'Next', cols: 2, color: getTheme().colors.secondary, onPress: requestGameStateNext },
+			]),
+			this.sectionHeader('score', `POPS (SCORE): ${formatNumber(score)}`),
+			...this.buttonRows('score', [
+				{ id: 'minus-100', label: '-100',  cols: 2, onPress: () => requestScoreChange(-100) },
+				{ id: 'minus-10',  label: '-10',   cols: 2, onPress: () => requestScoreChange(-10) },
+				{ id: 'plus-10',   label: '+10',   cols: 2, onPress: () => requestScoreChange(10) },
+				{ id: 'plus-100',  label: '+100',  cols: 2, onPress: () => requestScoreChange(100) },
+				{ id: 'reset',     label: 'Reset', cols: 4, onPress: requestScoreReset },
+			]),
+		]
+	}
+
+
+	// MARK: mainRows
+	private mainRows(): ReactEcs.JSX.Element[] {
+		const componentsOn = componentsLayer ? !componentsLayer.visibility.isHidden : false
+		const stressOn     = stressLayer ? !stressLayer.visibility.isHidden : false
+
+		return [
+			...this.buttonRows('ui-tests', [
+				{ id: 'open', label: 'UI tests', cols: 12, color: getTheme().colors.info, onPress: () => { this.uiTests = true } },
+			]),
+			...this.bubbleRows(),
+			...this.renderRows(),
+			...this.reachRows(),
+			...this.progressRows(),
+			...this.gameRows(),
+			this.sectionHeader('local', 'LOCAL'),
+			menuToggleRow('debug-stress', 'Show stress stats', stressOn, setStressStatsOpen, true),
+			menuToggleRow('debug-components', 'Show component data', componentsOn, setComponentsOpen, true),
+		]
+	}
+
+
+	// MARK: uiTestRows
+	/**
+	 * Shows popups and unlock cinematics on this client only. The panel
+	 * stays open after a cinematic, for quick replays.
+	 */
+	private uiTestRows(): ReactEcs.JSX.Element[] {
+		const test = (preview: UiPreview): DebugButton => ({
+			id     : preview.label,
+			label  : preview.label,
+			onPress: () => {
+				if (!canUseDebug() || ScreenStage.isCinematic()) return
+				if (preview.closesPanel) closeDebugPanel()
+				preview.play()
+			},
+		})
+
+		return [
+			this.sectionHeader('popups', 'POPUPS AND NOTICES'),
+			...this.buttonRows('popup', POPUP_PREVIEWS.map(test), 3),
+			this.sectionHeader('cinematics', 'CINEMATICS'),
+			...this.buttonRows('cinematic', UNLOCK_PREVIEWS.map(test), 3),
+			this.sectionHeader('back', ''),
+			...this.buttonRows('ui-tests', [
+				{ id: 'back', label: 'Back to debug', cols: 12, color: getTheme().colors.info, onPress: () => { this.uiTests = false } },
+			]),
+		]
 	}
 
 
@@ -787,10 +765,7 @@ export class DebugMenuPanelLayer extends Layer {
 	protected body() {
 		if (!canUseDebug()) return []
 
-		const theme        = getTheme()
-		const componentsOn = componentsLayer ? !componentsLayer.visibility.isHidden : false
-		const stressOn     = stressLayer ? !stressLayer.visibility.isHidden : false
-		const score        = readLocalScore(getPlayer()?.userId)
+		const theme = getTheme()
 
 		return [
 			<Column
@@ -798,25 +773,14 @@ export class DebugMenuPanelLayer extends Layer {
 				uiTransform     = {{ positionType: 'absolute', position: { right: menuButtonRight(DEBUG_SLOT), top: MENU_PANEL_TOP }, pointerFilter: 'block' }}
 				width           = {DEBUG_PANEL_WIDTH}
 				padding         = {DEBUG_PANEL_PADDING}
-				spacing         = {8}
+				spacing         = {DEBUG_STACK_GAP}
 				backgroundColor = {theme.colors.body}
 				borderColor     = {theme.colors.primary}
 				borderWidth     = {2}
 				borderRadius    = {12}
 			>
-				{...menuPanelHeader('debug', this.previews ? 'UNLOCK PREVIEWS' : 'DEBUG', DEBUG_PANEL_PADDING, closeDebugPanel)}
-				{...(this.previews ? this.previewRows() : [
-					...this.bubbleRows(),
-					...this.reachRows(),
-					...this.ascensionRows(),
-					menuSectionHeader('debug-header-admin', 'ADMIN: GAME STATE'),
-					...this.gameStateRows(),
-					menuSectionHeader('debug-header-score', `POPS (SCORE): ${formatNumber(score)}`),
-					this.scoreRow(),
-					menuSectionHeader('debug-header-local', 'LOCAL'),
-					menuToggleRow('debug-stress', 'Show stress stats', stressOn, setStressStatsOpen),
-					menuToggleRow('debug-components', 'Show component data', componentsOn, setComponentsOpen),
-				])}
+				{...menuPanelHeader('debug', this.uiTests ? 'UI TESTS' : 'DEBUG', DEBUG_PANEL_PADDING, closeDebugPanel, fitFontSize(DEBUG_TITLE_FONT))}
+				{...(this.uiTests ? this.uiTestRows() : this.mainRows())}
 			</Column>,
 		]
 	}
@@ -1028,7 +992,8 @@ export class StressStatsLayer extends Layer {
 		caption: string,
 		value  : number,
 		cols   : number,
-		color  : Color4 = getTheme().colors.light
+		color  : Color4 = getTheme().colors.light,
+		decimals?: number
 	): ReactEcs.JSX.Element {
 		return (
 			<Column key={key} cols={cols} spacing={0} height={48}>
@@ -1042,7 +1007,7 @@ export class StressStatsLayer extends Layer {
 				/>
 				<Code
 					uiTransform = {{ width: '100%', height: 25, minHeight: 0 }}
-					value       = {formatNumber(value)}
+					value       = {formatNumber(value, decimals)}
 					fontSize    = {13}
 					fontColor   = {color}
 					textAlign   = "middle-center"
@@ -1063,6 +1028,8 @@ export class StressStatsLayer extends Layer {
 		const settings = readBubbleSettings()
 		const fpsColor = frame.fps >= STRESS_FPS_GOOD ? theme.colors.success : frame.fps >= STRESS_FPS_OK ? theme.colors.warning : theme.colors.danger
 		const fill     = settings.maxBubbles > 0 ? Math.min(1, settings.liveCount / settings.maxBubbles) : 0
+		const profile  = SystemProfiler.get()
+		const bypassed = SystemProfiler.isTweenBypassed()
 
 		return [
 			<UiEntity
@@ -1107,6 +1074,22 @@ export class StressStatsLayer extends Layer {
 					{this.statCell('falling', 'Falling', local.falling, 3)}
 					{this.statCell('flying', 'Flying', local.zooming + local.pending, 3)}
 				</Row>
+				<Row key="debug-stress-tick" width="100%" height={48} spacing={0}>
+					{this.statCell('tick', 'Tick ms', profile.tickMs, 4, theme.colors.light, 1)}
+					{this.statCell('ours', 'Ours ms', profile.oursMs, 4, theme.colors.light, 1)}
+					{this.statCell('sdk', bypassed ? 'SDK ms (skip)' : 'SDK ms', profile.sdkMs, 4, bypassed ? theme.colors.success : theme.colors.light, 1)}
+				</Row>
+				{profile.top.map((timing, index) => (
+					<Code
+						key         = {`debug-stress-system-${index}`}
+						uiTransform = {{ width: '100%', height: 18, minHeight: 0 }}
+						value       = {`${formatNumber(timing.ms, 2)} ms  ${timing.name}`}
+						fontSize    = {12}
+						fontColor   = {theme.colors.light}
+						textAlign   = "middle-left"
+						textWrap    = "nowrap"
+					/>
+				))}
 			</UiEntity>,
 		]
 	}

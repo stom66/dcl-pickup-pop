@@ -61,6 +61,8 @@ export namespace AscensionTerminal {
 	let computer  : ShopComputer | null = null
 	let shownKey  = ''
 	let panelOpen = false
+	/** Opened from the debug menu, so distance does not close it. */
+	let previewing = false
 	let seenReady : boolean | null = null
 	let statsSeen = 0
 	let visible   = true
@@ -134,10 +136,22 @@ export namespace AscensionTerminal {
 	}
 
 
+	// MARK: previewPanel
+	/**
+	 * Opens the panel from anywhere, for Debug > UI tests. Its buttons are
+	 * live: Ascend and perks still work if the player has unlocked them.
+	 */
+	export function previewPanel(): void {
+		panelOpen  = true
+		previewing = true
+	}
+
+
 	// MARK: closePanel
 	/** Hides the ascension panel. */
 	export function closePanel(): void {
-		panelOpen = false
+		panelOpen  = false
+		previewing = false
 	}
 
 
@@ -169,7 +183,8 @@ export namespace AscensionTerminal {
 			Tanks.showHint(`Unavailable until ascension unlocked: send ${formatNumber(AS.UNLOCK_LAUNCHES)} ${name} tanks (${formatNumber(view.launched)} / ${formatNumber(AS.UNLOCK_LAUNCHES)})`, HINT_COLOR)
 			return
 		}
-		panelOpen = true
+		panelOpen  = true
+		previewing = false
 	}
 
 
@@ -179,7 +194,7 @@ export namespace AscensionTerminal {
 		if (visible) updateLabel(view)
 		announceUnlock(view)
 
-		if (!panelOpen) return
+		if (!panelOpen || previewing) return
 		const player = Transform.getOrNull(engine.PlayerEntity)
 		if (player && !isNearTerminal(player.position.x, player.position.z, CLOSE_EXTRA)) panelOpen = false
 	}

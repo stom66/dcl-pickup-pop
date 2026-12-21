@@ -5,7 +5,7 @@ import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { ReindeerSettings } from 'src/shared/reindeer'
 import { CHRISTMAS_REINDEER } from 'src/shared/settings'
 import { getTankPosition, TankSettings as TS } from 'src/shared/tanks'
-import { timers } from 'src/shared/utils/timers'
+import { TimerId, timers } from 'src/shared/utils/timers'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { GuideArrows } from 'src/client/bubbles/guideArrows'
@@ -45,6 +45,7 @@ export function playFactoryTour(): void {
 	const pad     = Vector3.create(target.x, floor, target.z)
 	const route   = Vector3.normalize(Vector3.create(pad.x - origin.x, 0, pad.z - origin.z))
 	let collected = 0
+	let bankTimer : TimerId | null = null
 
 
 	// MARK: relative
@@ -125,12 +126,14 @@ export function playFactoryTour(): void {
 			'Bank your pops',
 			'Step into the tank zone to bank your Pops. Then go collect more!',
 			() => {
-				timers.setTimeout(() => {
+				bankTimer = timers.setTimeout(() => {
 					if (collected > 0) Tanks.flyDeposit(0, collected, pad)
 					Vacuums.previewRedPops(0)
 				}, 1400)
 			}),
 	], () => {
+		// A skip can land before the deposit, which would overwrite the restored counter
+		if (bankTimer !== null) timers.clearTimeout(bankTimer)
 		GuideArrows.previewBankRoute(false)
 		BubbleField.clearPreviewPops()
 		Vacuums.previewRedPops(null)

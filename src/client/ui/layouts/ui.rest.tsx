@@ -50,6 +50,16 @@ export function restRemainingMs(): number {
 }
 
 
+let restLayer: RestLayer | null = null
+
+
+// MARK: previewRest
+/** Shows the rest prompt without a real rest window. Debug > UI tests calls this. */
+export function previewRest(): void {
+	restLayer?.preview()
+}
+
+
 /**
  * Full-screen prompt after the 60-minute gift: leave within five minutes
  * and stay away at least an hour, and returning rewards are doubled next
@@ -60,6 +70,8 @@ export class RestLayer extends Layer {
 
 	/** `restLeaveBy` the player chose to keep playing through. */
 	private dismissedLeaveBy = 0
+	/** Local time a debug preview runs out, or 0. */
+	private previewUntil = 0
 
 
 	// MARK: constructor
@@ -70,7 +82,21 @@ export class RestLayer extends Layer {
 			zIndex     : 1550,
 			uiTransform: { pointerFilter: 'none' },
 		})
+		restLayer = this
 		ScreenStage.setRestOccupier(() => this.isShowing())
+	}
+
+
+	// MARK: preview
+	/** Shows the prompt with a full countdown. Either button only closes it. */
+	preview(): void {
+		this.previewUntil = Date.now() + RewardSettings.REST_LEAVE_MINUTES * 60 * 1000
+	}
+
+
+	// MARK: isPreviewing
+	private isPreviewing(): boolean {
+		return Date.now() < this.previewUntil
 	}
 
 
@@ -78,6 +104,7 @@ export class RestLayer extends Layer {
 	/** True while the rest prompt is on screen. */
 	private isShowing(): boolean {
 		if (!ScreenStage.allowsRest()) return false
+		if (this.isPreviewing()) return true
 		const leaveBy = localRestLeaveBy()
 		if (leaveBy <= 0 || leaveBy === this.dismissedLeaveBy) return false
 		return restRemainingMs() > 0
@@ -89,7 +116,7 @@ export class RestLayer extends Layer {
 		if (!this.isShowing()) return []
 
 		const theme     = getTheme()
-		const remaining = restRemainingMs()
+		const remaining = this.isPreviewing() ? this.previewUntil - Date.now() : restRemainingMs()
 		const windowMs  = RewardSettings.REST_LEAVE_MINUTES * 60 * 1000
 		const progress  = Math.max(0, Math.min(100, (remaining / windowMs) * 100))
 
@@ -189,6 +216,10 @@ export class RestLayer extends Layer {
 	 * ends still earns the bonus.
 	 */
 	private keepPlaying(): void {
+		if (this.isPreviewing()) {
+			this.previewUntil = 0
+			return
+		}
 		this.dismissedLeaveBy = localRestLeaveBy()
 	}
 
@@ -199,6 +230,10 @@ export class RestLayer extends Layer {
 	 * window is what arms the doubled returning rewards.
 	 */
 	private teleportToPlaza(): void {
+		if (this.isPreviewing()) {
+			this.previewUntil = 0
+			return
+		}
 		console.log('RestLayer: teleportToPlaza: leaving for Genesis Plaza')
 		executeTask(async () => {
 			try {

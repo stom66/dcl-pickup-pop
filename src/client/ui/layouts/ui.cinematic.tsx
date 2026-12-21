@@ -1,18 +1,41 @@
 import { Color4 } from '@dcl/sdk/math'
-import ReactEcs from '@dcl/sdk/react-ecs'
-import { Column, GameIcon, H2, Layer, Row, Text, ZoneType, easingFunctions, getTheme, tweenValue } from '@stom66/dcl-ui-component-kit'
+import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
+import { ButtonHold, Column, GameIcon, H2, Layer, Row, Text, ZoneType, easingFunctions, getButtonHoldProgress, getTheme, tweenValue } from '@stom66/dcl-ui-component-kit'
 
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 
 import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { Tanks } from 'src/client/bubbles/tanks'
+import { fitFontSize } from 'src/client/ui/fitFontSize'
 import { ScreenStage } from 'src/client/ui/screenStage'
 
 
-/** Keep the outer edges covered through the back easing overshoot. */
+// MARK: Vars
+// Bar sizes in % of the screen: the part on screen at rest, and the part kept outside it
+const BAR_VISIBLE      = 10
+const BAR_SPARE        = 3
+
+// Quiet until hovered or held, as in Kaiju's join intro
+const SKIP_ID          = 'cinematic-skip'
+const SKIP_WIDTH       = 186
+const SKIP_HEIGHT      = 52
+const SKIP_INSET       = 24
+const SKIP_FONT_SIZE   = 16
+const SKIP_HOLD_S      = 1.8
+const SKIP_EASE_POWER  = 1.4
+const SKIP_COLOR_DULL  = Color4.create(0.6, 0.6, 0.6, 0.45)
+const SKIP_COLOR_LIGHT = Color4.create(1, 1, 1, 0.95)
+const SKIP_COLOR_FILL  = Color4.create(1, 1, 1, 0.15)
+
+
+/**
+ * The black bars, with a hold-to-skip button at the right of the bottom one.
+ * The outer edges stay covered through the back easing overshoot.
+ */
 export class CinematicBarsLayer extends Layer {
-	private amount = 0
-	private motion = 0
+	private amount      = 0
+	private motion      = 0
+	private skipHovered = false
 
 
 	// MARK: constructor
@@ -26,6 +49,7 @@ export class CinematicBarsLayer extends Layer {
 
 	// MARK: slide
 	private slide(entering: boolean): void {
+		this.skipHovered = false
 		const motion = ++this.motion
 		tweenValue(this.amount, entering ? 1 : 0, 0.45, (value) => {
 			if (motion === this.motion) this.amount = value
@@ -37,17 +61,82 @@ export class CinematicBarsLayer extends Layer {
 	protected body() {
 		if (this.amount <= 0) return null
 
-		// 10% visible at rest, with another 3% outside the frame.
-		const offset = `${10 * this.amount - 13}%` as const
+		const offset = `${BAR_VISIBLE * this.amount - BAR_VISIBLE - BAR_SPARE}%` as const
 		return (['top', 'bottom'] as const).map((edge) => (
 			<Row
 				key             = {`cinematic-${edge}`}
 				width           = "100%"
-				height          = "13%"
+				height          = {`${BAR_VISIBLE + BAR_SPARE}%`}
 				backgroundColor = {Color4.Black()}
 				uiTransform     = {{ positionType: 'absolute', position: { [edge]: offset, left: 0 }, pointerFilter: 'none' }}
-			/>
+			>
+				{edge === 'bottom' && this.skipButton()}
+			</Row>
 		))
+	}
+
+
+	// MARK: skipButton
+	/**
+	 * Sits in the visible part of the bottom bar and slides with it. The kit
+	 * button has no hover state and fills linearly, so a wrapper tracks the
+	 * pointer and the fill is drawn here with a gentle ease-out.
+	 */
+	private skipButton() {
+		const active   = ScreenStage.isCinematic()
+		const progress = getButtonHoldProgress(SKIP_ID)
+		const fill     = 1 - Math.pow(1 - progress, SKIP_EASE_POWER)
+		const color    = this.skipHovered || progress > 0 ? SKIP_COLOR_LIGHT : SKIP_COLOR_DULL
+		return (
+			<UiEntity
+				key         = "cinematic-skip-area"
+				uiTransform = {{
+					positionType : 'absolute',
+					position     : { top: 0, right: SKIP_INSET },
+					height       : `${100 * BAR_VISIBLE / (BAR_VISIBLE + BAR_SPARE)}%`,
+					alignItems   : 'center',
+					pointerFilter: 'none',
+				}}
+			>
+				<UiEntity
+					key          = "cinematic-skip-hover"
+					uiTransform  = {{ width: SKIP_WIDTH, height: SKIP_HEIGHT, flexShrink: 0 }}
+					onMouseEnter = {() => { this.skipHovered = true }}
+					onMouseLeave = {() => { this.skipHovered = false }}
+				>
+					<ButtonHold
+						id              = {SKIP_ID}
+						width           = {SKIP_WIDTH}
+						height          = {SKIP_HEIGHT}
+						fillTime        = {SKIP_HOLD_S}
+						backgroundColor = {Color4.Clear()}
+						fillColor       = {Color4.Clear()}
+						borderColor     = {color}
+						borderWidth     = {1}
+						pulse           = {false}
+						disabled        = {!active}
+						onComplete      = {() => { if (ScreenStage.isCinematic()) ScreenStage.skipCinematic() }}
+					>
+						<UiEntity
+							key          = "cinematic-skip-fill"
+							uiTransform  = {{ positionType: 'absolute', position: { left: 0, top: 0 }, width: `${fill * 100}%`, height: '100%', pointerFilter: 'none' }}
+							uiBackground = {{ color: SKIP_COLOR_FILL }}
+						/>
+						<Text
+							key         = "cinematic-skip-label"
+							value       = "Hold to skip"
+							fontSize    = {fitFontSize(SKIP_FONT_SIZE)}
+							fontColor   = {color}
+							textAlign   = "middle-center"
+							textWrap    = "nowrap"
+							width       = "100%"
+							height      = "100%"
+							uiTransform = {{ pointerFilter: 'none' }}
+						/>
+					</ButtonHold>
+				</UiEntity>
+			</UiEntity>
+		)
 	}
 }
 

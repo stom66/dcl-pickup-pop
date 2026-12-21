@@ -40,6 +40,8 @@ type Tank = {
 	color      : Color4
 	shown      : number
 	labelText  : string
+	/** Fill the label was last built for, -1 when locked. */
+	labelKey   : number
 	flashUntil : number
 	flashing   : boolean
 	locked     : boolean
@@ -123,9 +125,11 @@ export namespace Tanks {
 		if (didInit) return
 		didInit = true
 
-		eventBus.on(ClientEvents.CINEMATIC_EXIT, () => {
-			if (banner?.unlock?.cinematic) banner = null
-		})
+		for (const event of [ClientEvents.CINEMATIC_EXIT, ClientEvents.CINEMATIC_SKIP]) {
+			eventBus.on(event, () => {
+				if (banner?.unlock?.cinematic) banner = null
+			})
+		}
 
 		POP_COLORS.forEach((popColor, index) => tanks.push(createTank(index, Color4.fromHexString(`${popColor.hex}ff`))))
 		engine.addSystem(update, undefined, 'Tanks.update')
@@ -355,6 +359,11 @@ export namespace Tanks {
 		index: number,
 		fill : number
 	): void {
+		// Build the string only when what it shows changes
+		const key = tank.locked ? -1 : fill
+		if (key === tank.labelKey) return
+		tank.labelKey = key
+
 		const name = POP_COLORS[index].name.toUpperCase()
 		const text = tank.locked
 			? `${name}\nLOCKED`
@@ -622,7 +631,7 @@ export namespace Tanks {
 		const sky = engine.addEntity()
 		Transform.create(sky, { position: Vector3.create(position.x, BS.FLOOR_Y + TS.PIPE_BEND - BS.ZOOM_TARGET_LIFT, position.z) })
 
-		return { radius, glassRadius, glass, pad, fill, label, barFill, barRoot, barText, barShown: '-', mouth, sky, color, shown: 0, labelText: '', flashUntil: 0, flashing: false, locked: false, drainStart: 0, drainFrom: 0 }
+		return { radius, glassRadius, glass, pad, fill, label, barFill, barRoot, barText, barShown: '-', mouth, sky, color, shown: 0, labelText: '', labelKey: Number.NaN, flashUntil: 0, flashing: false, locked: false, drainStart: 0, drainFrom: 0 }
 	}
 
 

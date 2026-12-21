@@ -50,6 +50,9 @@ export namespace UnlockCamera {
 	let shotOrigin    : Vector3 | null = null
 	let shotWaiting   = false
 	let inSequence    = false
+	/** What the shot on camera, or its whole sequence, runs when it ends. */
+	let shotEnd       : (() => void) | null = null
+	let sequenceEnd   : (() => void) | null = null
 	const shotQueue   : QueuedShot[] = []
 	let otherCinematic: () => boolean = () => false
 	let previewTarget : PreviewTarget | null = null
@@ -117,7 +120,8 @@ export namespace UnlockCamera {
 
 		// A fresh entity per shot: the camera reads its look-at target and lens only when it becomes active
 		if (camera !== null) release()
-		camera = engine.addEntity()
+		shotEnd = null
+		camera  = engine.addEntity()
 		Transform.create(camera, { position: CAMERA_POSITION })
 		VirtualCamera.create(camera, {
 			lookAtEntity     : cloud,
@@ -157,13 +161,15 @@ export namespace UnlockCamera {
 				startShot(next.from, next.lookAt, next.holdMs, next.onStart, advance)
 				return
 			}
-			inSequence = false
+			inSequence  = false
+			sequenceEnd = null
 			release()
 			onEnd()
 		}
 
 		playShot(first.from, first.lookAt, first.holdMs, () => {
-			inSequence = true
+			inSequence  = true
+			sequenceEnd = onEnd
 			first.onStart?.()
 		}, advance)
 	}
@@ -204,6 +210,7 @@ export namespace UnlockCamera {
 		onEnd?  : () => void
 	): void {
 		shotWaiting = false
+		shotEnd     = onEnd ?? null
 
 		const previousCam    = camera
 		const previousTarget = shotTarget
@@ -238,6 +245,26 @@ export namespace UnlockCamera {
 			flushShotQueue()
 		}, holdMs)
 		console.log('UnlockCamera: playShot: holding for', holdMs, 'ms')
+	}
+
+
+	// MARK: skip
+	/**
+	 * Ends what is on camera now: one shot, or a whole sequence with its
+	 * cleanup. Shots still queued behind it play as usual.
+	 */
+	export function skip(): void {
+		if (camera === null) return
+		const onEnd = inSequence ? sequenceEnd : shotEnd
+		if (endTimer !== null) timers.clearTimeout(endTimer)
+		endTimer    = null
+		inSequence  = false
+		sequenceEnd = null
+		shotEnd     = null
+		release()
+		onEnd?.()
+		flushShotQueue()
+		console.log('UnlockCamera: skip: ended early')
 	}
 
 

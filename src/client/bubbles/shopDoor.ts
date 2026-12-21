@@ -85,6 +85,13 @@ export namespace ShopDoor {
 	}
 
 
+	// MARK: skip
+	/** Ends the opening shot now, leaving the doorway as the full shot would. */
+	export function skip(): void {
+		cancelOpening?.()
+	}
+
+
 	// MARK: isTouring
 	/** Keep the counter and boards visible while the camera tours the shop. */
 	export function isTouring(): boolean {
