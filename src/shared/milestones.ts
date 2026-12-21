@@ -46,6 +46,12 @@ export const MILESTONE_REWARDS: Record<string, number> = {
 	pops_250000   : 12_500,
 	pops_500000   : 20_000,
 	pops_1000000  : 50_000,
+	pops_2500000  : 75_000,
+	pops_5000000  : 100_000,
+	pops_7500000  : 110_000,
+	pops_10000000 : 125_000,
+	pops_15000000 : 140_000,
+	pops_20000000 : 150_000,
 
 	rainbow_1     : 100,
 	rainbow_10    : 1_000,
@@ -166,7 +172,8 @@ function tiers(
  */
 export const MILESTONES: MilestoneDef[] = [
 	...tiers('pops', PlayerStatsEnum.POPS_COLLECTED,
-		[100, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000],
+		[100, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000,
+		 2_500_000, 5_000_000, 7_500_000, 10_000_000, 15_000_000, 20_000_000],
 		'trophy', GOLD,
 		(n) => `${formatCount(n)} Pops`,
 		(n) => `Collect ${withCommas(n)} pops`),
