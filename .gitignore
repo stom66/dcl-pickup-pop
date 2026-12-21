@@ -35,3 +35,6 @@ reference/dcl-sky-chaser/
 # Substance Painter autosaves and lock files
 *_autosave_*.spp
 *.painter_lock
+
+# Generated thumbnails, not used by the scene
+/thumbnails/
