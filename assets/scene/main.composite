@@ -163,23 +163,23 @@
             "parent": 0
           }
         },
-        "5837": {
+        "5838": {
           "json": {
             "position": {
               "x": 96,
               "y": 0.5,
               "z": 32
             },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
             "rotation": {
               "x": 0,
               "y": 1,
               "z": 0,
               "w": 0
-            },
-            "scale": {
-              "x": 1,
-              "y": 1,
-              "z": 1
             },
             "parent": 0
           }
@@ -255,7 +255,7 @@
             "invisibleMeshesCollisionMask": 3
           }
         },
-        "5837": {
+        "5838": {
           "json": {
             "src": "assets/gltf/factory/snow.gltf",
             "visibleMeshesCollisionMask": 0,
@@ -302,7 +302,7 @@
             "value": "factory-shell.gltf"
           }
         },
-        "5837": {
+        "5838": {
           "json": {
             "value": "snow.gltf"
           }
@@ -389,7 +389,7 @@
                   521,
                   522,
                   5836,
-                  5837
+                  5838
                 ]
               },
               {
@@ -421,7 +421,7 @@
                 "children": []
               },
               {
-                "entity": 5837,
+                "entity": 5838,
                 "children": []
               }
             ]
@@ -461,7 +461,7 @@
         "5836": {
           "json": {}
         },
-        "5837": {
+        "5838": {
           "json": {}
         }
       }
