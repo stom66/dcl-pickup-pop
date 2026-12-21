@@ -31,3 +31,7 @@ __pycache__/
 # Reference clones of projects built from this template. Local only.
 reference/dcl-bowling/
 reference/dcl-sky-chaser/
+
+# Substance Painter autosaves and lock files
+*_autosave_*.spp
+*.painter_lock
