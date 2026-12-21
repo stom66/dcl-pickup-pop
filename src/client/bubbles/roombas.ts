@@ -1,4 +1,4 @@
-import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, Font, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, Tween } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, Font, InputAction, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, Tween, TweenLoop, TweenSequence } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
@@ -6,9 +6,9 @@ import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
 import { SharedRoombas } from 'src/shared/components/definitions/shared.roombas'
-import { TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
+import { FONT_AWESOME_SOLID, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { getRoombaCap, getRoombaCost, getRoombaRefund, getRoombaSpeed, getRoombaSpeedCost, roombaKickLanding, RoombaSettings as RS } from 'src/shared/gadgets'
-import { ROOMBA_SPEED_SPOT, ShopSettings } from 'src/shared/shop'
+import { ROOMBA_SPEED_SPOT, RoombaCounterSettings, SHOP_DOOR, ShopSettings } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
 import type { NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
 import { formatNumber } from 'src/shared/utils/formatNumber'
@@ -19,10 +19,12 @@ import { userProfileCache } from 'src/shared/utils/userProfileCache'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, setShopComputerVisible, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { DustSprites } from 'src/client/bubbles/dustSprites'
+import { applyRingMaterial } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { CounterDisplay, RoombaCounter } from 'src/client/bubbles/roombaCounter'
 import { createRoombaKit, ROOMBA_KIT_PARTS, RoombaKit, setRoombaKitRank } from 'src/client/bubbles/roombaKit'
 import { Tanks } from 'src/client/bubbles/tanks'
+import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
 
@@ -64,6 +66,37 @@ type RoombaView = {
 	followToH     : number
 	followStarted : number
 	followDuration: number
+	/** Owner's name above the portrait, for every player. */
+	nameTag       : Entity
+	nameShown     : string
+	nameCheckAt   : number
+	/** Gold ring and chevron on the local player's own Roombas. Null until the local player is known. */
+	ownMarks      : Entity[] | null
+	/** The local purchase intro while it plays, or null. */
+	delivery      : Delivery | null
+	/** Tall beam from `locate`, or null. */
+	beam          : Entity | null
+	beamUntil     : number
+}
+
+
+/**
+ * The local intro for a Roomba the local player just bought: it hops off
+ * the counter, waits a moment under a banner, then drives out of the shop
+ * door to where the server already has it. Only the buyer sees this; the
+ * server and other players have it at its tank all along.
+ */
+type Delivery = {
+	started : number
+	lastStep: number
+	fromX   : number
+	fromY   : number
+	fromZ   : number
+	landX   : number
+	landZ   : number
+	landed  : boolean
+	first   : boolean
+	label   : Entity | null
 }
 
 
@@ -156,6 +189,40 @@ const HIT_AT          = Vector3.create(0, HIT_LIFT - BODY_HEIGHT / 2, 0)
 const BANG_AT_Y       = PORTRAIT_Y - BODY_HEIGHT / 2 + PORTRAIT_SIZE * 0.55
 /** Skip a follow tween when the snapshot barely moved. */
 const FOLLOW_EPS      = 0.005
+// Ownership: the local player's own Roombas get a gold ring and a bobbing chevron
+const OWN_COLOR       = Color4.fromHexString('#ffc93cff')
+const OWN_RING_SIZE   = 1.5
+const OWN_RING_AT     = Vector3.create(0, -BODY_HEIGHT / 2 + 0.02, 0)
+const OWN_RING_GLOW   = 2.2
+const FLAT            = Quaternion.fromEulerDegrees(90, 0, 0)
+const NAME_AT         = Vector3.create(0, PORTRAIT_AT.y + PORTRAIT_SIZE / 2 + 0.16, 0)
+const NAME_FONT_SIZE  = 1.2
+const NAME_COLOR      = Color4.fromHexString('#f4f7fbff')
+const NAME_CHECK_MS   = 1000
+const CHEVRON_GLYPH   = '\uf078'
+const CHEVRON_AT      = Vector3.create(0, NAME_AT.y + 0.42, 0)
+const CHEVRON_BOB     = 0.18
+const CHEVRON_BOB_MS  = 600
+const CHEVRON_SIZE    = 2.4
+// Purchase intro (local only)
+/** A buy counts as ours when its Roomba shows up within this long. */
+const DELIVERY_CLAIM_MS = 6000
+const DELIVERY_HOP_MS   = 800
+const DELIVERY_ARC      = 1.2
+const DELIVERY_PAUSE_MS = 2200
+/** Driving speed to the tank, metres per second. */
+const DELIVERY_SPEED    = 14
+const DELIVERY_TURN     = 10
+/** Lands this far in front of the counter, on the shop floor. */
+const DELIVERY_LAND_GAP = 2.2
+const DELIVERY_LABEL_AT = Vector3.create(0, CHEVRON_AT.y + 0.6, 0)
+const DELIVERY_SHOT_MS  = 3500
+const DELIVERY_CONFETTI = 40
+// Locate beam, from the Roomba tally
+const BEAM_MS         = 5000
+const BEAM_HEIGHT     = 40
+const BEAM_WIDTH      = 0.25
+const BEAM_COLOR      = Color4.create(1, 0.79, 0.24, 0.45)
 
 
 /**
@@ -178,6 +245,11 @@ const FOLLOW_EPS      = 0.005
  * behind in the air, an exclamation mark pops up, and a droid bark comes
  * from it. The same punt plays for everyone once the server has checked
  * `REQUEST_ROOMBAS_KICK`.
+ * Every Roomba shows its owner's name above the portrait; the local
+ * player's own also get a gold floor ring and a bobbing gold chevron.
+ * When the local player buys one, only they see it hop off the counter
+ * under a "Your ... Roomba!" banner and drive out of the shop to its tank
+ * (`Delivery`); the first one also gets a short camera shot there.
  */
 export namespace Roombas {
 
@@ -188,6 +260,8 @@ export namespace Roombas {
 	let latest         : RoombaState[] = []
 	let speedShop      : SpeedShopView | null = null
 	let counterShown   = true
+	/** The local player's last buy, until its Roomba shows up. */
+	let pendingBuy     : { color: number, at: number, first: boolean } | null = null
 	let upgradesShown  = true
 	let didInit        = false
 
@@ -284,6 +358,11 @@ export namespace Roombas {
 	 */
 	export function handleCollect(data: NotifyRoombasCollectPayload): void {
 		const view = views.get(data.roombaId)
+		// During the intro the model is still on its way, so the pops just float off
+		if (view?.delivery) {
+			BubbleField.handleRoombaCollect(data, null)
+			return
+		}
 		BubbleField.handleRoombaCollect(data, view?.intake ?? null)
 		if (!view || !isSameUserId(view.owner, getPlayer()?.userId)) return
 
@@ -307,17 +386,24 @@ export namespace Roombas {
 			if (!view) {
 				view = createRoomba(roomba.owner, roomba.color, roomba.x, roomba.z, roomba.heading, roomba.kicks)
 				views.set(roomba.id, view)
+				claimDelivery(view, now)
 			}
 			const kicked = roomba.kicks !== view.kicks
 			view.kicks   = roomba.kicks
 			view.targetX = roomba.x
 			view.targetZ = roomba.z
 			view.targetH = roomba.heading
-			const pending = holdPendingKick(roomba.id, kicked, view, now)
-			followKick(view, roomba.id, roomba.x, roomba.z, roomba.heading, pending, kicked)
 			syncKickTarget(view, roomba.id)
-			if (stepKick(view, roomba.id, now)) placeRoomba(view)
-			else followRoomba(view, now)
+			if (view.delivery) stepDelivery(view, now)
+			else {
+				const pending = holdPendingKick(roomba.id, kicked, view, now)
+				followKick(view, roomba.id, roomba.x, roomba.z, roomba.heading, pending, kicked)
+				if (stepKick(view, roomba.id, now)) placeRoomba(view)
+				else followRoomba(view, now)
+			}
+			syncOwnMarks(view)
+			syncNameTag(view, now)
+			stepBeam(view, now)
 			syncKit(view)
 			setRoombaKitRank(view.kit, speedRankOf(view.owner), BODY_HEIGHT)
 			setLights(view, hasLights(view.owner))
@@ -838,6 +924,18 @@ export namespace Roombas {
 		})
 		Billboard.create(bang, { billboardMode: BillboardMode.BM_ALL })
 
+		const nameTag = engine.addEntity()
+		Transform.create(nameTag, { parent: root, position: NAME_AT })
+		TextShape.create(nameTag, {
+			text        : '',
+			fontSize    : NAME_FONT_SIZE,
+			font        : Font.F_SANS_SERIF,
+			textColor   : NAME_COLOR,
+			outlineWidth: TEXT_OUTLINE_WIDTH,
+			outlineColor: Color3.Black(),
+		})
+		Billboard.create(nameTag, { billboardMode: BillboardMode.BM_Y })
+
 		const kit = createRoombaKit(accent, root)
 		Transform.getMutable(kit.root).rotation = Quaternion.fromEulerDegrees(0, (heading * 180) / Math.PI, 0)
 		setRoombaKitRank(kit, speedRankOf(owner), BODY_HEIGHT)
@@ -849,7 +947,308 @@ export namespace Roombas {
 			followFromX: x, followFromZ: z, followFromH: heading,
 			followToX: x, followToZ: z, followToH: heading,
 			followStarted: 0, followDuration: 0,
+			nameTag, nameShown: '', nameCheckAt: 0, ownMarks: null,
+			delivery: null, beam: null, beamUntil: 0,
 		}
+	}
+
+
+	// MARK: locate
+	/**
+	 * Lights a tall gold beam over each of the local player's Roombas of
+	 * `color` for a few seconds, so they can be found from anywhere.
+	 */
+	export function locate(color: number): void {
+		const now   = Date.now()
+		let   found = 0
+		for (const view of views.values()) {
+			if (view.color !== color || isOtherOwner(view.owner)) continue
+			found += 1
+			view.beamUntil = now + BEAM_MS
+			if (view.beam !== null) continue
+			const beam = engine.addEntity()
+			Transform.create(beam, {
+				parent  : view.root,
+				position: Vector3.create(0, BEAM_HEIGHT / 2, 0),
+				scale   : Vector3.create(BEAM_WIDTH, BEAM_HEIGHT, BEAM_WIDTH),
+			})
+			MeshRenderer.setCylinder(beam, 0.5, 0.5)
+			Material.setPbrMaterial(beam, {
+				albedoColor      : BEAM_COLOR,
+				emissiveColor    : Color3.create(BEAM_COLOR.r, BEAM_COLOR.g, BEAM_COLOR.b),
+				emissiveIntensity: 2,
+				transparencyMode : MaterialTransparencyMode.MTM_ALPHA_BLEND,
+				castShadows      : false,
+			})
+			view.beam = beam
+		}
+		const name = POP_COLORS[color]?.name ?? ''
+		if (found > 0) Tanks.showHint(`Your ${name.toLowerCase()} Roomba${found > 1 ? 's are' : ' is'} marked with a gold beam`, OWN_COLOR)
+	}
+
+
+	// MARK: stepBeam
+	/** Takes a locate beam down once its time is up. */
+	function stepBeam(
+		view: RoombaView,
+		now : number
+	): void {
+		if (view.beam === null || now < view.beamUntil) return
+		engine.removeEntity(view.beam)
+		view.beam = null
+	}
+
+
+	// MARK: syncNameTag
+	/** Keeps the owner's name above the portrait, checked about once a second. */
+	function syncNameTag(
+		view: RoombaView,
+		now : number
+	): void {
+		if (now < view.nameCheckAt) return
+		view.nameCheckAt = now + NAME_CHECK_MS
+		const name = userProfileCache.getCachedDisplayName(view.owner)
+		if (name === view.nameShown) return
+		view.nameShown = name
+		const text = TextShape.getMutable(view.nameTag)
+		text.text      = name
+		text.textColor = isOtherOwner(view.owner) ? NAME_COLOR : OWN_COLOR
+	}
+
+
+	// MARK: syncOwnMarks
+	/**
+	 * Gives the local player's own Roombas a gold ring on the floor and a
+	 * gold chevron bobbing over the name. Decided once, when the local
+	 * player is known. Emissive only, no light source.
+	 */
+	function syncOwnMarks(view: RoombaView): void {
+		if (view.ownMarks !== null) return
+		const userId = getPlayer()?.userId
+		if (!userId) return
+		if (!isSameUserId(view.owner, userId)) {
+			view.ownMarks = []
+			return
+		}
+
+		const ring = engine.addEntity()
+		Transform.create(ring, {
+			parent  : view.root,
+			position: OWN_RING_AT,
+			rotation: FLAT,
+			scale   : Vector3.create(OWN_RING_SIZE, OWN_RING_SIZE, 1),
+		})
+		MeshRenderer.setPlane(ring)
+		applyRingMaterial(ring, OWN_COLOR, OWN_RING_GLOW)
+
+		const chevron = engine.addEntity()
+		Transform.create(chevron, { parent: view.root, position: CHEVRON_AT })
+		TextShape.create(chevron, {
+			text        : CHEVRON_GLYPH,
+			fontSize    : CHEVRON_SIZE,
+			font        : Font.F_SANS_SERIF,
+			fontSrc     : FONT_AWESOME_SOLID,
+			textColor   : OWN_COLOR,
+			outlineWidth: TEXT_OUTLINE_WIDTH,
+			outlineColor: Color3.Black(),
+		})
+		Billboard.create(chevron, { billboardMode: BillboardMode.BM_Y })
+		Tween.create(chevron, {
+			mode          : Tween.Mode.Move({
+				start: CHEVRON_AT,
+				end  : Vector3.create(CHEVRON_AT.x, CHEVRON_AT.y + CHEVRON_BOB, CHEVRON_AT.z),
+			}),
+			duration      : CHEVRON_BOB_MS,
+			easingFunction: EasingFunction.EF_EASESINE,
+		})
+		TweenSequence.create(chevron, { sequence: [], loop: TweenLoop.TL_YOYO })
+
+		view.ownMarks = [ring, chevron]
+		syncNameTagColor(view)
+	}
+
+
+	// MARK: syncNameTagColor
+	/** Forces the next name check, so the tag picks up the gold of the local player's own Roombas. */
+	function syncNameTagColor(view: RoombaView): void {
+		view.nameShown   = ''
+		view.nameCheckAt = 0
+	}
+
+
+	// MARK: claimDelivery
+	/**
+	 * Starts the intro on a newly seen Roomba when it is the one the local
+	 * player just bought.
+	 */
+	function claimDelivery(
+		view: RoombaView,
+		now : number
+	): void {
+		const buy = pendingBuy
+		if (buy === null) return
+		if (now - buy.at > DELIVERY_CLAIM_MS) {
+			pendingBuy = null
+			return
+		}
+		if (buy.color !== view.color || isOtherOwner(view.owner)) return
+		pendingBuy = null
+		startDelivery(view, buy.first, now)
+	}
+
+
+	// MARK: startDelivery
+	/**
+	 * The new Roomba pops off its colour's display on the counter, under a
+	 * "Your ... Roomba!" banner, with the unlock fanfare.
+	 */
+	function startDelivery(
+		view : RoombaView,
+		first: boolean,
+		now  : number
+	): void {
+		const anchor = shops[view.color]?.display.anchor
+		const restY  = BS.FLOOR_Y + BODY_HEIGHT / 2
+		const fromX  = anchor?.x ?? view.x
+		const fromY  = anchor?.y ?? restY
+		const fromZ  = anchor?.z ?? view.z
+		const landX  = RoombaCounterSettings.COUNTER_X - RoombaCounterSettings.COUNTER_DEPTH / 2 - DELIVERY_LAND_GAP
+		const landZ  = fromZ
+
+		const name  = POP_COLORS[view.color].name
+		const label = engine.addEntity()
+		Transform.create(label, { parent: view.root, position: DELIVERY_LABEL_AT })
+		TextShape.create(label, {
+			text        : `Your ${name} Roomba!`,
+			fontSize    : 2.4,
+			font        : Font.F_SANS_SERIF,
+			textColor   : OWN_COLOR,
+			outlineWidth: TEXT_OUTLINE_WIDTH,
+			outlineColor: Color3.Black(),
+		})
+		Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
+
+		stopFollow(view)
+		view.delivery = { started: now, lastStep: now, fromX, fromY, fromZ, landX, landZ, landed: false, first, label }
+		view.x       = fromX
+		view.z       = fromZ
+		view.hop     = fromY - restY
+		view.heading = -Math.PI / 2
+		placeRoomba(view)
+		PopAudio.playUnlock()
+	}
+
+
+	// MARK: stepDelivery
+	/**
+	 * Advances the intro: the hop off the counter, a pause on the shop
+	 * floor with a hint, then the drive out of the door, west along the
+	 * hall and up to where the server has the Roomba.
+	 */
+	function stepDelivery(
+		view: RoombaView,
+		now : number
+	): void {
+		const d = view.delivery
+		if (d === null) return
+		const dt    = Math.max(0, now - d.lastStep) / 1000
+		d.lastStep  = now
+		const t     = now - d.started
+		const restY = BS.FLOOR_Y + BODY_HEIGHT / 2
+
+		if (t < DELIVERY_HOP_MS) {
+			const k = t / DELIVERY_HOP_MS
+			view.x   = d.fromX + (d.landX - d.fromX) * k
+			view.z   = d.fromZ + (d.landZ - d.fromZ) * k
+			view.hop = (d.fromY - restY) * (1 - k) + DELIVERY_ARC * 4 * k * (1 - k)
+			placeRoomba(view)
+			return
+		}
+
+		if (!d.landed) {
+			d.landed = true
+			view.x   = d.landX
+			view.z   = d.landZ
+			view.hop = 0
+			DustSprites.playRing(d.landX, d.landZ)
+			const screen = ScreenParticles.worldToScreen(Vector3.create(d.landX, restY + 0.5, d.landZ))
+			if (screen !== null) ScreenParticles.confetti(screen, DELIVERY_CONFETTI)
+			const name = POP_COLORS[view.color].name.toLowerCase()
+			Tanks.showHint(`It drives itself to the ${name} tank and sends ${name} pops to your backpack`, popColor(view.color), DELIVERY_PAUSE_MS + 3000)
+		}
+
+		if (t < DELIVERY_HOP_MS + DELIVERY_PAUSE_MS) {
+			placeRoomba(view)
+			return
+		}
+
+		if (d.label !== null) {
+			engine.removeEntity(d.label)
+			d.label = null
+		}
+
+		// Out of the door, west along the hall, then up to the live target
+		const path = [
+			{ x: d.landX, z: d.landZ },
+			{ x: SHOP_DOOR.x + 2, z: SHOP_DOOR.z },
+			{ x: SHOP_DOOR.x - 3, z: SHOP_DOOR.z },
+			{ x: view.targetX, z: SHOP_DOOR.z },
+			{ x: view.targetX, z: view.targetZ },
+		]
+		let left = ((t - DELIVERY_HOP_MS - DELIVERY_PAUSE_MS) / 1000) * DELIVERY_SPEED
+		for (let i = 1; i < path.length; i++) {
+			const a   = path[i - 1]
+			const b   = path[i]
+			const len = Math.hypot(b.x - a.x, b.z - a.z)
+			if (len < 0.001) continue
+			if (left > len) {
+				left -= len
+				continue
+			}
+			const k    = left / len
+			view.x     = a.x + (b.x - a.x) * k
+			view.z     = a.z + (b.z - a.z) * k
+			const want = Math.atan2(b.x - a.x, b.z - a.z)
+			view.heading += wrapTurn(want - view.heading) * Math.min(1, dt * DELIVERY_TURN)
+			placeRoomba(view)
+			return
+		}
+		finishDelivery(view, d.first)
+	}
+
+
+	// MARK: finishDelivery
+	/**
+	 * Hands the Roomba back to the snapshots where the server has it. On
+	 * the local player's first Roomba, a short shot shows it at work.
+	 */
+	function finishDelivery(
+		view : RoombaView,
+		first: boolean
+	): void {
+		if (view.delivery?.label) engine.removeEntity(view.delivery.label)
+		view.delivery       = null
+		view.x              = view.targetX
+		view.z              = view.targetZ
+		view.heading        = view.targetH
+		view.hop            = 0
+		view.followFromX    = view.targetX
+		view.followFromZ    = view.targetZ
+		view.followFromH    = view.targetH
+		view.followToX      = view.targetX
+		view.followToZ      = view.targetZ
+		view.followToH      = view.targetH
+		view.followDuration = 0
+		placeRoomba(view)
+		DustSprites.playRing(view.x, view.z)
+		if (!first) return
+
+		const name   = POP_COLORS[view.color].name.toLowerCase()
+		const at     = Vector3.create(view.x, BS.FLOOR_Y + 0.4, view.z)
+		const from   = Vector3.create(view.x, BS.FLOOR_Y + 3.5, view.z - 7)
+		UnlockCamera.playShot(from, at, DELIVERY_SHOT_MS, () => {
+			Tanks.showHint(`Roombas collect ${name} pops for you while you play`, OWN_COLOR, DELIVERY_SHOT_MS)
+		})
 	}
 
 
@@ -1065,6 +1464,7 @@ export namespace Roombas {
 			return
 		}
 
+		pendingBuy = { color, at: Date.now(), first: getOwnedCount() === 0 }
 		ClientMessaging.requestRoombasBuy(color)
 		const shop = shops[color]
 		if (shop) ScreenParticles.spendTo(shop.display.anchor, cost)

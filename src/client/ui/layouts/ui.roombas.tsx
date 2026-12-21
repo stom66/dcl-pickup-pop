@@ -96,6 +96,7 @@ export function roombaHudSize(): { width: number, height: number } {
 /**
  * Robot, the word Roombas, and a coloured square with a count for each
  * colour the local player owns. Colours they do not own are left out.
+ * Clicking a square marks those Roombas with a gold beam (`Roombas.locate`).
  */
 export function roombaHud(): ReactEcs.JSX.Element {
 	const theme  = getTheme()
@@ -143,8 +144,9 @@ export function roombaHud(): ReactEcs.JSX.Element {
 					{owned.map((swatch) => (
 						<UiEntity
 							key          = {`roombas-hud-${swatch.color}`}
-							uiTransform  = {{ width: SQUARE, height: SQUARE, borderRadius: 4, justifyContent: 'center', alignItems: 'center' }}
+							uiTransform  = {{ width: SQUARE, height: SQUARE, borderRadius: 4, justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
 							uiBackground = {{ color: swatch.fill }}
+							onMouseDown  = {() => Roombas.locate(swatch.color)}
 						>
 							<Text
 								key         = {`roombas-hud-${swatch.color}-count`}
