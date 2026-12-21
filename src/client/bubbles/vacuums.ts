@@ -1,9 +1,11 @@
-import { AvatarAnchorPointType, AvatarAttach, engine, Entity, GltfContainer, Material, MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, PlayerIdentityData, Transform } from '@dcl/sdk/ecs'
+import { AvatarAnchorPointType, AvatarAttach, Billboard, BillboardMode, engine, Entity, Font, GltfContainer, Material, MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, PlayerIdentityData, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
-import { RAIN_COLORS } from 'src/shared/bubbles'
+import { CARRY_SLOTS, RAIN_COLORS } from 'src/shared/bubbles'
+import { DYNAPUFF_FONT, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
 import { sumCounts } from 'src/shared/tanks'
+import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -12,6 +14,11 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 type VacuumView = {
 	spine   : Entity
 	pack    : Entity
+	pivot   : Entity
+	counter : Entity
+	limit   : Entity
+	total   : number
+	pulseAt : number
 	layers  : Map<number, Entity>
 	heights : number[]
 	timeLeft: number
@@ -26,6 +33,13 @@ const TANK_CENTER    = Vector3.create(0, 1.16985154, -0.19719793)
 const TANK_HEIGHT    = 0.404
 const TANK_DIAMETER  = 0.2516
 const FILL_SECONDS   = 0.22
+const PULSE_GAP_MS   = 1000 / 3
+const PULSE_MS       = 200
+const PULSE_SCALE    = 0.1875
+const COUNT_SIZE     = 3.25
+const LIMIT_SIZE     = 1.95
+const COUNT_RIGHT    = 0.65
+const LIMIT_DROP     = 0.24
 // Feet to upper spine in the standing pose.
 const SPINE_HEIGHT   = 1.3
 
@@ -33,10 +47,10 @@ const GLOW_COLOR     = Color4.fromHexString('#7fd8ffff')
 
 // Centre of the bottom rim in the backpack model's local coordinates.
 const INTAKE         = Vector3.create(0, 0.72967, -0.22456)
-const SUCK_RADIUS    = 1.1
+const SUCK_MARGIN    = 0.1
 const SUCK_HEIGHT    = INTAKE.y - 0.02
-const SUCK_ANGLE     = Math.atan2(SUCK_RADIUS, SUCK_HEIGHT) * 180 / Math.PI
-const SUCK_SPEED     = 3
+// Keep the original travel time (1.1 m radius at 3 m/s) as reach grows.
+const SUCK_LIFETIME  = Math.hypot(1.1, SUCK_HEIGHT) / 3
 const SUCK_RATE      = 70
 const SUCK_HOLD_MS   = 350
 
@@ -46,10 +60,20 @@ export namespace Vacuums {
 
 	const views      = new Map<string, VacuumView>()
 	let emitter      : Entity | null = null
+	let suckRadius   = 0
 	let lastCarried  = 0
 	let suckUntil    = 0
 	let sucking      = false
 	let didInit      = false
+	let previewCount : number | null = null
+
+
+	// MARK: previewRedPops
+	/** Display tutorial pickups on the local backpack. Null restores live counts. */
+	export function previewRedPops(count: number | null): void {
+		previewCount = count
+		if (count === null) lastCarried = BubbleField.getLocalCarriedTotal()
+	}
 
 
 	// MARK: init
@@ -95,6 +119,9 @@ export namespace Vacuums {
 				sucking = false
 			}
 			for (const layer of view.layers.values()) engine.removeEntity(layer)
+			engine.removeEntity(view.counter)
+			engine.removeEntity(view.limit)
+			engine.removeEntity(view.pivot)
 			engine.removeEntity(view.pack)
 			engine.removeEntity(view.spine)
 			views.delete(key)
@@ -105,13 +132,15 @@ export namespace Vacuums {
 	// MARK: updateSuction
 	/** Runs the local emitter while the backpack count is going up. */
 	function updateSuction(): void {
-		const carried = BubbleField.getLocalCarriedTotal()
+		const carried = previewCount ?? BubbleField.getLocalCarriedTotal()
 		const now     = Date.now()
 		if (carried > lastCarried) suckUntil = now + SUCK_HOLD_MS
 		lastCarried = carried
 
 		const wanted = now < suckUntil
-		if (emitter === null || wanted === sucking) return
+		if (emitter === null) return
+		if (wanted) syncCone(emitter)
+		if (wanted === sucking) return
 		sucking = wanted
 		ParticleSystem.getMutable(emitter).active = wanted
 	}
@@ -134,7 +163,46 @@ export namespace Vacuums {
 			emitter = createEmitter(pack)
 		}
 
-		return { spine, pack, layers: new Map(), heights: [], timeLeft: 0, counts: [], capacity: 0 }
+		const pivot   = engine.addEntity()
+		const counter = engine.addEntity()
+		const limit   = engine.addEntity()
+		Transform.create(pivot, {
+			parent  : pack,
+			position: Vector3.create(COUNT_RIGHT, TANK_CENTER.y + 0.632, TANK_CENTER.z - 0.09),
+		})
+		Billboard.create(pivot, { billboardMode: BillboardMode.BM_ALL })
+		Transform.create(counter, { parent: pivot })
+		Transform.create(limit, { parent: pivot, position: Vector3.create(0, -LIMIT_DROP, 0) })
+		const style = {
+			textColor   : Color4.White(),
+			outlineWidth: TEXT_OUTLINE_WIDTH + 0.1,
+			outlineColor: Color3.Black(),
+			font        : Font.F_SANS_SERIF,
+			fontSrc     : DYNAPUFF_FONT,
+		}
+		TextShape.create(counter, { ...style, text: '0', fontSize: COUNT_SIZE })
+		TextShape.create(limit, { ...style, text: '', fontSize: LIMIT_SIZE })
+
+		return { spine, pack, pivot, counter, limit, total: -1, pulseAt: -Infinity, layers: new Map(), heights: [], timeLeft: 0, counts: [], capacity: -1 }
+	}
+
+
+	// MARK: updateCounter
+	function updateCounter(
+		view : VacuumView,
+		total: number
+	): void {
+		const now = Date.now()
+		if (total !== view.total) {
+			TextShape.getMutable(view.counter).text = formatNumber(total)
+			if (view.total >= 0 && now - view.pulseAt >= PULSE_GAP_MS) view.pulseAt = now
+			view.total = total
+		}
+
+		const age = now - view.pulseAt
+		if (age > PULSE_MS && Transform.get(view.counter).scale.x === 1) return
+		const size = age >= PULSE_MS ? 1 : 1 + PULSE_SCALE * Math.sin(Math.PI * age / PULSE_MS)
+		Transform.getMutable(view.counter).scale = Vector3.create(size, size, size)
 	}
 
 
@@ -152,8 +220,12 @@ export namespace Vacuums {
 		address: string,
 		dt     : number
 	): void {
-		const counts   = BubbleField.getCarried(address)
+		const counts   = previewCount !== null && isSameUserId(address, getPlayer()?.userId)
+			? [previewCount, ...Array(CARRY_SLOTS - 1).fill(0)]
+			: BubbleField.getCarried(address)
 		const capacity = BubbleField.getStatsFor(address).backpackCapacity
+		updateCounter(view, sumCounts(counts))
+		if (capacity !== view.capacity) TextShape.getMutable(view.limit).text = `of ${formatNumber(capacity)}`
 		if (capacity !== view.capacity || counts.some((count, i) => count !== view.counts[i])) {
 			view.counts   = counts
 			view.capacity = capacity
@@ -166,7 +238,7 @@ export namespace Vacuums {
 		const blend     = 1 - (remaining / view.timeLeft) ** 2
 		view.timeLeft   = remaining
 
-		const unit = TANK_HEIGHT / Math.max(1, capacity, sumCounts(counts))
+		const unit = TANK_HEIGHT / Math.max(1, capacity, view.total)
 		let bottom = TANK_CENTER.y - TANK_HEIGHT / 2
 		for (let i = 0; i < counts.length; i++) {
 			const start  = view.heights[i] ?? 0
@@ -218,23 +290,37 @@ export namespace Vacuums {
 			rotation: Quaternion.fromEulerDegrees(90, 0, 0),
 		})
 
-		const reach = Math.hypot(SUCK_RADIUS, SUCK_HEIGHT)
 		ParticleSystem.create(entity, {
 			active              : false,
 			rate                : SUCK_RATE,
 			maxParticles        : 60,
-			lifetime            : reach / SUCK_SPEED,
+			lifetime            : SUCK_LIFETIME,
 			initialSize         : { start: 0.04, end: 0.11 },
 			sizeOverTime        : { start: 1, end: 0.25 },
-			initialVelocitySpeed: { start: -SUCK_SPEED, end: -SUCK_SPEED },
 			initialColor        : { start: Color4.fromHexString('#ffffffff'), end: GLOW_COLOR },
 			colorOverTime       : { start: Color4.create(1, 1, 1, 0.3), end: Color4.create(1, 1, 1, 1) },
 			blendMode           : PBParticleSystem_BlendMode.PSB_ADD,
 			billboard           : true,
 			gravity             : 0,
 			simulationSpace     : PBParticleSystem_SimulationSpace.PSS_LOCAL,
-			shape               : ParticleSystem.Shape.Cone({ angle: SUCK_ANGLE, radius: SUCK_RADIUS }),
 		})
+		suckRadius = 0
+		syncCone(entity)
 		return entity
+	}
+
+
+	// MARK: syncCone
+	/** Aim the outer edge at the fixed intake and cover the longer path in the same time. */
+	function syncCone(entity: Entity): void {
+		const radius = BubbleField.getLocalStats().pickupDiameter / 2 + SUCK_MARGIN
+		if (radius === suckRadius) return
+
+		const particles = ParticleSystem.getMutable(entity)
+		const angle     = Math.atan2(radius, SUCK_HEIGHT) * 180 / Math.PI
+		const speed     = -Math.hypot(radius, SUCK_HEIGHT) / SUCK_LIFETIME
+		particles.shape                = ParticleSystem.Shape.Cone({ angle, radius })
+		particles.initialVelocitySpeed = { start: speed, end: speed }
+		suckRadius = radius
 	}
 }
