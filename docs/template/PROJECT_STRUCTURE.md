@@ -204,15 +204,13 @@ The game for this scene. Rules and tuning live in
   Bubbles travel as batched `NOTIFY_BUBBLES_*` messages, never as synced entities.
   A new `epoch` makes clients drop their bubbles and request a snapshot.
 - Client: [`src/client/bubbles/`](../../src/client/bubbles/). Each pop is a pooled
-  entity drawn as a camera-facing quad (plane, `Billboard`, alpha-tested sprite
-  `assets/images/pop-sprite.png` tinted per colour). The pool is fixed at 25k
-  entities (`POOL_SIZE`), built in batches after load and never resized; pops beyond
-  it are not drawn. Pools are per colour; a pop's
+  entity drawn with the low-poly glTF for its colour (`assets/gltf/pops/`, regenerate
+  with `scripts/gen-pop-mesh.js`). Pools are per colour, pre-warmed in batches after
+  load, and grow on demand up to `POOL_LIMIT`; pops beyond it are not drawn. Pooled
+  entities are hidden with `VisibilityComponent`. A pop's
   colour comes from its id (`getPopColorIndex`), so the server can tally
   `PlayerBubbleStats.popsByColor`. Falls use a Tween, removed on landing. The Debug
-  menu switches the mesh (billboard, low-poly glTF, sphere) and an optional draw
-  distance for frame-rate comparisons. Regenerate the sprite and glTFs with
-  `scripts/gen-pop-sprite.js` and `scripts/gen-pop-mesh.js`. Pickup rings are
+  menu has an optional draw distance for frame-rate comparisons. Pickup rings are
   parented to their player so they move in the same frame. Pickups are
   predicted locally and restored if the server does not confirm them. Every pickup,
   local or remote, flies to the collector before it pops (`startZoom` is the only way

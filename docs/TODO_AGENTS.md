@@ -2,7 +2,6 @@
 
 Work for an agent. During feature development, add items here when an agent should do them: code, documentation, and follow-up implementation.
 
-- [ ] Add a "low-poly bubbles" debug toggle (box instead of sphere) to separate the cost of entity count from triangle count in the stress test.
 - [ ] Remove the unused `assets/gltf/example_model.*` once the scene has its own ground art.
 - [ ] Launch effect polish: a launch sound (only the pop sound plays now) and a particle burst at the tank mouth.
 - [ ] Gamepad and mobile Zoop (mortar) controls: F fires straight ahead.

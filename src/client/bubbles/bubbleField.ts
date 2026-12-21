@@ -1,5 +1,5 @@
-import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, GltfContainer, GltfNodeModifiers, Material, MaterialTransparencyMode, MeshRenderer, PlayerIdentityData, Transform, Tween, VisibilityComponent } from '@dcl/sdk/ecs'
-import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { ColliderLayer, EasingFunction, engine, Entity, GltfContainer, GltfNodeModifiers, PlayerIdentityData, Transform, Tween, VisibilityComponent } from '@dcl/sdk/ecs'
+import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, canCollectColor, CARRY_SLOTS, getLevelInfo, getSpawnStaggerMs, POP_COLORS, RAIN_COLORS, unpackColor, unpackX, unpackZ } from 'src/shared/bubbles'
@@ -59,16 +59,7 @@ type Pending = {
 }
 
 
-/**
- * How each pop is drawn. `billboard` is a camera-facing quad with a shaded
- * ball sprite (2 triangles); `lowpoly` is an 80-triangle glTF icosphere;
- * `sphere` is the built-in primitive.
- */
-export type PopMesh = 'billboard' | 'lowpoly' | 'sphere'
-
-
 export type PopRenderSettings = {
-	mesh        : PopMesh
 	/** Landed pops further than this (metres) have no entity. 0 draws all. */
 	drawDistance: number
 }
@@ -96,21 +87,15 @@ const POOL_LIMIT          = BS.DEFAULT_MAX_BUBBLES + 1500
 const POOL_WARM_PER_COLOR = 500
 const POOL_BATCH          = 500
 const POP_GLTF_PREFIX    = 'assets/gltf/pops/pop_'
-const POP_SPRITE         = 'assets/images/pop-sprite.png'
 
-export const POP_MESHES          : PopMesh[] = ['billboard', 'lowpoly', 'sphere']
 export const DRAW_DISTANCE_PRESETS: number[] = [0, 40, 28, 16]
-
-/** Pop colours from the shared list, white included. The low-poly glTFs bake the same values. */
-const BUBBLE_COLORS: Color4[] = RAIN_COLORS.map((color) => Color4.fromHexString(`${color.hex}ff`))
-const EMISSIVE_INTENSITY      = 0.3
 
 
 /**
  * Client view of the bubble rain. Each drawn pop is one pooled entity: a
- * Transform plus a camera-facing quad (MeshRenderer plane, Billboard, and an
- * alpha-tested sprite Material shared per colour). The Debug menu can switch
- * to a low-poly glTF or the sphere primitive for comparison. Falling uses a Tween, removed on landing so the renderer
+ * Transform plus the low-poly glTF for its colour (`scripts/gen-pop-mesh.js`
+ * bakes the `RAIN_COLORS` values into those files). Falling uses a Tween,
+ * removed on landing so the renderer
  * stops evaluating it. Landed pops beyond the draw distance hold no entity
  * at all (debug option; the default draws every pop); the grid still tracks
  * them for pickups. The entity pool is pre-warmed over the
@@ -148,7 +133,7 @@ export namespace BubbleField {
 	let lastCullCell   = -1
 	let poolBuilt      = 0
 	let poolWarned     = false
-	let render         : PopRenderSettings = { mesh: 'lowpoly', drawDistance: 0 }
+	let render         : PopRenderSettings = { drawDistance: 0 }
 
 
 	// MARK: init
@@ -1181,22 +1166,10 @@ export namespace BubbleField {
 
 	// MARK: getRenderSettings
 	/**
-	 * Current pop mesh and draw distance (debug, this client only).
+	 * Current draw distance (debug, this client only).
 	 */
 	export function getRenderSettings(): PopRenderSettings {
 		return render
-	}
-
-
-	// MARK: setPopMesh
-	/**
-	 * Switches every pop entity, pooled ones included, to `mesh`.
-	 */
-	export function setPopMesh(mesh: PopMesh): void {
-		if (render.mesh === mesh) return
-		render = { ...render, mesh }
-		for (const [entity, colorIndex] of entityColor) applyMesh(entity, colorIndex)
-		console.log('BubbleField: setPopMesh:', mesh, 'entities', entityColor.size)
 	}
 
 
@@ -1210,61 +1183,6 @@ export namespace BubbleField {
 		lastCullCell = -1
 		lastCullAt   = 0
 		console.log('BubbleField: setDrawDistance:', metres)
-	}
-
-
-	// MARK: applyMesh
-	/** Gives an entity the current pop mesh in its colour. */
-	function applyMesh(
-		entity    : Entity,
-		colorIndex: number
-	): void {
-		const color = BUBBLE_COLORS[colorIndex]
-
-		if (render.mesh === 'billboard') {
-			GltfContainer.deleteFrom(entity)
-			GltfNodeModifiers.deleteFrom(entity)
-			MeshRenderer.setPlane(entity)
-			Billboard.createOrReplace(entity, { billboardMode: BillboardMode.BM_ALL })
-			Material.setPbrMaterial(entity, {
-				texture          : Material.Texture.Common({ src: POP_SPRITE }),
-				albedoColor      : color,
-				emissiveColor    : Color3.create(color.r, color.g, color.b),
-				emissiveIntensity: EMISSIVE_INTENSITY,
-				emissiveTexture  : Material.Texture.Common({ src: POP_SPRITE }),
-				transparencyMode : MaterialTransparencyMode.MTM_ALPHA_TEST,
-				alphaTest        : 0.5,
-				metallic         : 0,
-				roughness        : 1,
-				castShadows      : false,
-			})
-			return
-		}
-
-		Billboard.deleteFrom(entity)
-		if (render.mesh === 'lowpoly') {
-			MeshRenderer.deleteFrom(entity)
-			Material.deleteFrom(entity)
-			GltfContainer.createOrReplace(entity, {
-				src                         : `${POP_GLTF_PREFIX}${colorIndex}.gltf`,
-				visibleMeshesCollisionMask  : ColliderLayer.CL_NONE,
-				invisibleMeshesCollisionMask: ColliderLayer.CL_NONE,
-			})
-			GltfNodeModifiers.createOrReplace(entity, { modifiers: [{ path: '', castShadows: false }] })
-			return
-		}
-
-		GltfContainer.deleteFrom(entity)
-		GltfNodeModifiers.deleteFrom(entity)
-		MeshRenderer.setSphere(entity)
-		Material.setPbrMaterial(entity, {
-			albedoColor      : color,
-			emissiveColor    : Color3.create(color.r, color.g, color.b),
-			emissiveIntensity: EMISSIVE_INTENSITY,
-			roughness        : 0.3,
-			metallic         : 0,
-			castShadows      : false,
-		})
 	}
 
 
@@ -1348,7 +1266,12 @@ export namespace BubbleField {
 		const entity = engine.addEntity()
 		Transform.create(entity, { position: Vector3.Zero(), rotation: Quaternion.Identity(), scale: BUBBLE_SCALE })
 		VisibilityComponent.create(entity, { visible: false })
-		applyMesh(entity, colorIndex)
+		GltfContainer.create(entity, {
+			src                         : `${POP_GLTF_PREFIX}${colorIndex}.gltf`,
+			visibleMeshesCollisionMask  : ColliderLayer.CL_NONE,
+			invisibleMeshesCollisionMask: ColliderLayer.CL_NONE,
+		})
+		GltfNodeModifiers.create(entity, { modifiers: [{ path: '', castShadows: false }] })
 		entityColor.set(entity, colorIndex)
 		entityCount += 1
 		return entity

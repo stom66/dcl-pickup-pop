@@ -29,6 +29,9 @@ assets/tex/
 assets/images/src/
 assets/audio/src/
 
+# Source models the scene does not load. The factory exports carry their own copies.
+assets/gltf/quaternius/
+
 # Notes and local tooling
 README.md
 AGENTS.md

@@ -24,7 +24,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { AscensionTerminal } from 'src/client/bubbles/ascensionTerminal'
-import { BubbleField, DRAW_DISTANCE_PRESETS, POP_MESHES, PopMesh } from 'src/client/bubbles/bubbleField'
+import { BubbleField, DRAW_DISTANCE_PRESETS } from 'src/client/bubbles/bubbleField'
 import { playFactoryTour } from 'src/client/bubbles/factoryTour'
 import { FrameRate } from 'src/client/bubbles/frameRate'
 import { GuideArrows } from 'src/client/bubbles/guideArrows'
@@ -633,28 +633,13 @@ export class DebugMenuPanelLayer extends Layer {
 
 
 	// MARK: renderRows
-	/** Pop mesh and draw distance. Local to this client, for A/B testing frame rate. */
+	/** Draw distance. Local to this client, for A/B testing frame rate. */
 	private renderRows(): ReactEcs.JSX.Element[] {
 		const theme    = getTheme()
 		const settings = BubbleField.getRenderSettings()
-		const meshName = (mesh: PopMesh) => mesh === 'billboard' ? 'Billboard' : mesh === 'lowpoly' ? 'Low-poly' : 'Sphere'
 		const distName = (metres: number) => metres <= 0 ? 'All' : `${metres}m`
 
 		return [
-			menuSectionHeader('debug-header-mesh', `POP MESH: ${meshName(settings.mesh)}`),
-			<Row key="debug-mesh-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
-				{POP_MESHES.map((mesh) => (
-					<ButtonText
-						key       = {`debug-mesh-${mesh}`}
-						id        = {`debug-mesh-${mesh}`}
-						textLabel = {meshName(mesh)}
-						cols      = {4}
-						height    = {DEBUG_BUTTON_HEIGHT}
-						fontSize  = {theme.typography.size.small}
-						callback  = {() => BubbleField.setPopMesh(mesh)}
-					/>
-				))}
-			</Row>,
 			menuSectionHeader('debug-header-draw', `DRAW DISTANCE: ${distName(settings.drawDistance)}`),
 			<Row key="debug-draw-buttons" spacing={DEBUG_STACK_GAP} width="100%" height={DEBUG_BUTTON_HEIGHT}>
 				{DRAW_DISTANCE_PRESETS.map((metres) => (
