@@ -1,5 +1,5 @@
 import { Billboard, BillboardMode, engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
-import { Color3, Color4, Vector2, Vector3 } from '@dcl/sdk/math'
+import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 
@@ -15,10 +15,8 @@ type DustSprite = {
 	size   : number
 	/** Stays on the line from the anchor to the camera. Trail clouds do not. */
 	follow : boolean
-	sheet  : string
-	cols   : number
-	rows   : number
-	frames : number
+	/** Plane UVs for each picture on the sheet. */
+	cells  : number[][]
 	fps    : number
 }
 
@@ -44,6 +42,34 @@ const PUFF_FRAMES     = 60
 const PUFF_FPS        = 40
 const PUFF_SIZE       = 0.7
 const PUFF_POOL       = 18
+const DUST_CELLS      = sheetCells(DUST_COLS, DUST_ROWS, DUST_FRAMES)
+const PUFF_CELLS      = sheetCells(PUFF_COLS, PUFF_ROWS, PUFF_FRAMES)
+
+
+// MARK: sheetCells
+/**
+ * Plane UVs for every picture on a sprite sheet, rows from the top of the
+ * image. Each face lists bottom-left, top-left, top-right, bottom-right; the
+ * back face is mirrored, as on the SDK's default plane.
+ */
+function sheetCells(
+	cols  : number,
+	rows  : number,
+	frames: number
+): number[][] {
+	const cells: number[][] = []
+	for (let frame = 0; frame < frames; frame++) {
+		const left   = (frame % cols) / cols
+		const right  = left + 1 / cols
+		const bottom = 1 - (Math.floor(frame / cols) + 1) / rows
+		const top    = bottom + 1 / rows
+		cells.push([
+			left, bottom, left, top, right, top, right, bottom,
+			right, bottom, right, top, left, top, left, bottom,
+		])
+	}
+	return cells
+}
 
 
 /**
@@ -86,7 +112,7 @@ export namespace DustSprites {
 		z: number
 	): void {
 		init()
-		const dust = borrowSprite(rings, ringNext, DUST_POOL, () => createSprite(DUST_SHEET, DUST_COLS, DUST_ROWS, DUST_FRAMES, DUST_FPS))
+		const dust = borrowSprite(rings, ringNext, DUST_POOL, () => createSprite(DUST_SHEET, DUST_CELLS, DUST_FPS))
 		ringNext += 1
 		dust.follow  = true
 		dust.size    = DUST_SIZE
@@ -94,7 +120,7 @@ export namespace DustSprites {
 		dust.anchorY = BS.FLOOR_Y + RING_LIFT
 		dust.anchorZ = z
 		placeDust(dust)
-		paintDust(dust)
+		showFrame(dust)
 	}
 
 
@@ -109,7 +135,7 @@ export namespace DustSprites {
 		z: number
 	): void {
 		init()
-		const dust = borrowSprite(puffs, puffNext, PUFF_POOL, () => createSprite(PUFF_SHEET, PUFF_COLS, PUFF_ROWS, PUFF_FRAMES, PUFF_FPS))
+		const dust = borrowSprite(puffs, puffNext, PUFF_POOL, () => createSprite(PUFF_SHEET, PUFF_CELLS, PUFF_FPS))
 		puffNext += 1
 		dust.follow  = false
 		dust.size    = PUFF_SIZE * (0.85 + Math.random() * 0.4)
@@ -117,7 +143,7 @@ export namespace DustSprites {
 		dust.anchorY = y
 		dust.anchorZ = z + (Math.random() - 0.5) * 0.3
 		placeDust(dust)
-		paintDust(dust)
+		showFrame(dust)
 	}
 
 
@@ -142,17 +168,18 @@ export namespace DustSprites {
 			if (!dust.active) continue
 			if (dust.follow) placeDust(dust)
 			dust.acc += dt
+			const before   = dust.frame
 			const stepTime = 1 / dust.fps
 			while (dust.acc >= stepTime) {
 				dust.acc   -= stepTime
 				dust.frame += 1
-				if (dust.frame >= dust.frames) {
+				if (dust.frame >= dust.cells.length) {
 					dust.active = false
 					Transform.getMutable(dust.entity).scale = Vector3.Zero()
 					break
 				}
-				paintDust(dust)
 			}
+			if (dust.active && dust.frame !== before) showFrame(dust)
 		}
 	}
 
@@ -181,15 +208,25 @@ export namespace DustSprites {
 	 * A camera-facing plane for one cell of a sprite sheet. Hidden until played.
 	 */
 	function createSprite(
-		sheet : string,
-		cols  : number,
-		rows  : number,
-		frames: number,
-		fps   : number
+		sheet: string,
+		cells: number[][],
+		fps  : number
 	): DustSprite {
 		const entity = engine.addEntity()
 		Transform.create(entity, { scale: Vector3.Zero() })
-		MeshRenderer.setPlane(entity)
+		// The material is set once. Playing the sheet only moves the plane's UVs.
+		const texture = Material.Texture.Common({ src: sheet })
+		Material.setPbrMaterial(entity, {
+			texture,
+			albedoColor      : Color4.White(),
+			emissiveTexture  : texture,
+			emissiveColor    : Color3.create(0.85, 0.8, 0.7),
+			emissiveIntensity: 0.45,
+			transparencyMode : MaterialTransparencyMode.MTM_ALPHA_BLEND,
+			metallic         : 0,
+			roughness        : 1,
+			castShadows      : false,
+		})
 		Billboard.create(entity, { billboardMode: BillboardMode.BM_ALL })
 		const dust: DustSprite = {
 			entity,
@@ -201,13 +238,10 @@ export namespace DustSprites {
 			anchorZ: 0,
 			size   : 1,
 			follow : false,
-			sheet,
-			cols,
-			rows,
-			frames,
+			cells,
 			fps,
 		}
-		paintDust(dust)
+		showFrame(dust)
 		return dust
 	}
 
@@ -251,24 +285,9 @@ export namespace DustSprites {
 	}
 
 
-	// MARK: paintDust
-	/** Shows one cell of a dust sheet. Rows run from the top of the image. */
-	function paintDust(dust: DustSprite): void {
-		const col     = dust.frame % dust.cols
-		const row     = Math.floor(dust.frame / dust.cols)
-		const tiling  = Vector2.create(1 / dust.cols, 1 / dust.rows)
-		const offset  = Vector2.create(col / dust.cols, 1 - (row + 1) / dust.rows)
-		const texture = Material.Texture.Common({ src: dust.sheet, offset, tiling })
-		Material.setPbrMaterial(dust.entity, {
-			texture,
-			albedoColor      : Color4.White(),
-			emissiveTexture  : texture,
-			emissiveColor    : Color3.create(0.85, 0.8, 0.7),
-			emissiveIntensity: 0.45,
-			transparencyMode : MaterialTransparencyMode.MTM_ALPHA_BLEND,
-			metallic         : 0,
-			roughness        : 1,
-			castShadows      : false,
-		})
+	// MARK: showFrame
+	/** Shows the sprite's current picture. */
+	function showFrame(dust: DustSprite): void {
+		MeshRenderer.setPlane(dust.entity, dust.cells[dust.frame])
 	}
 }

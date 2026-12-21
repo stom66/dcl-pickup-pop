@@ -12,7 +12,7 @@ import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
 import { getExtraReindeerSource, getRainFallDuration, getReindeerDropPose } from "src/shared/reindeer"
-import { CHRISTMAS_REINDEER, IS_DEV } from "src/shared/settings"
+import { CHRISTMAS_REINDEER } from "src/shared/settings"
 import { ABILITY_SPOTS, isAscensionTerminalVisible, isNearShopSpot, isShopOpen, isShopStationOpen, ROOMBA_SPEED_SPOT, ShopSettings, ShopStation, TANK_RANGE_SPOT } from "src/shared/shop"
 import { avoidTanks, convertLaunch, ExchangeSettings, getTankCapacity, getTankLaunchXp, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, sumCounts, TankSettings } from "src/shared/tanks"
 import type { RequestBubblesMortarPayload } from "src/shared/types/shared-types"
@@ -24,7 +24,7 @@ import { BoostManager } from "src/server/managers/boostManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
 import { PlayerStatsTracker } from "src/server/metrics/playerStats"
-import { findPlayerPosition } from "src/server/utils/playerPosition"
+import { findPlayerPosition, forgetPlayerPosition } from "src/server/utils/playerPosition"
 
 
 type Bubble = {
@@ -84,6 +84,9 @@ export namespace BubbleManager {
 	const lastPulseAt      = new Map<string, number>()
 	const zoops            = new Map<string, Zoop>()
 	const lastMortarAt     = new Map<string, number>()
+	const lastSnapshotAt   = new Map<string, number>()
+	// Players owed a snapshot once `SNAPSHOT_MIN_MS` has passed since their last
+	const snapshotDue      = new Map<string, string>()
 	// Fractions of XP owed from the XP perks, and pickups toward the next bonus pop
 	const xpCarry          = new Map<string, number>()
 	const bonusCount       = new Map<string, number>()
@@ -102,6 +105,7 @@ export namespace BubbleManager {
 	// When each active colour's cloud started dropping out of the vent
 	const colorSince       : number[] = [0]
 	const ACTIVE_CHECK_MS  = 1000
+	const SNAPSHOT_MIN_MS  = 3000
 
 	let epoch           = 0
 	let nextId          = 1
@@ -161,6 +165,7 @@ export namespace BubbleManager {
 			batchElapsedMs = 0
 			flushSpawns()
 			flushCollects()
+			sendDueSnapshots()
 		}
 
 		statsElapsedMs += dtMs
@@ -517,15 +522,12 @@ export namespace BubbleManager {
 		const range    = getStatsFor(userId).depositRange
 		if (position !== null && !isNearTank(color, position.x, position.z, range, TankSettings.BANK_TOLERANCE)) {
 			const tank = getTankPosition(color)
-			const dx   = position.x - tank.x
-			const dz   = position.z - tank.z
-			const dist = Math.sqrt(dx * dx + dz * dz)
 			console.log(
 				'BubbleManager: bank: rejected, too far from tank',
 				userId,
 				color,
 				'server', position.x.toFixed(1), position.z.toFixed(1),
-				'dist', dist.toFixed(1),
+				'tank', tank.x.toFixed(1), tank.z.toFixed(1),
 				'allow', (getTankRadius(color) + range + TankSettings.BANK_TOLERANCE).toFixed(1)
 			)
 			return
@@ -835,7 +837,10 @@ export namespace BubbleManager {
 
 
 	// MARK: fireZoop
-	/** Launches a ring from the sender's server position with their current stats. */
+	/**
+	 * Launches a ring from the sender's server position with their current
+	 * stats, or from the position they sent when the server has none.
+	 */
 	export function fireZoop(
 		userId: string,
 		data  : RequestBubblesMortarPayload
@@ -843,8 +848,8 @@ export namespace BubbleManager {
 		if (data?.epoch !== epoch || !progressReady(userId) || !ownsAbility(userId, 'mortar')) return
 		const { x, z } = data
 		const length   = Math.hypot(x, z)
-		const position = findPlayerPosition(userId) ?? (IS_DEV ? { x: data.originX, z: data.originZ } : null)
-		if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return
+		const position = findPlayerPosition(userId) ?? { x: data.originX, z: data.originZ }
+		if (!Number.isFinite(position.x) || !Number.isFinite(position.z)) return
 		if (!Number.isFinite(length) || length <= 0) return
 
 		const key      = normalizeUserId(userId)
@@ -902,8 +907,9 @@ export namespace BubbleManager {
 			const rx     = bx - shot.x
 			const rz     = bz - shot.z
 			const along  = Math.min(end, Math.max(shot.distance, rx * shot.dx + rz * shot.dz))
-			const offset = Math.hypot(rx - along * shot.dx, rz - along * shot.dz)
-			if (offset > shot.radius) return true
+			const ox     = rx - along * shot.dx
+			const oz     = rz - along * shot.dz
+			if (ox * ox + oz * oz > shot.radius * shot.radius) return true
 
 			const bubble = bubbles.get(id)
 			if (!bubble) return true
@@ -1446,12 +1452,28 @@ export namespace BubbleManager {
 	}
 
 
-	// MARK: getSpawnRate
+	// MARK: requestSnapshot
 	/**
-	 * The configured base spawn rate, before boosts and extra clouds.
+	 * Queues every live bubble for one player. Requests that come within
+	 * `SNAPSHOT_MIN_MS` of their last snapshot share one, sent when that time
+	 * is up, so repeated requests cost little and none are lost.
 	 */
-	export function getSpawnRate(): number {
-		return spawnRate
+	export function requestSnapshot(userId: string): void {
+		snapshotDue.set(normalizeUserId(userId), userId)
+	}
+
+
+	// MARK: sendDueSnapshots
+	function sendDueSnapshots(): void {
+		if (snapshotDue.size === 0) return
+
+		const now = Date.now()
+		for (const [key, userId] of snapshotDue) {
+			if (now - (lastSnapshotAt.get(key) ?? -Infinity) < SNAPSHOT_MIN_MS) continue
+			snapshotDue.delete(key)
+			lastSnapshotAt.set(key, now)
+			sendSnapshot(userId)
+		}
 	}
 
 
@@ -1459,7 +1481,7 @@ export namespace BubbleManager {
 	/**
 	 * Sends every live bubble to one player, in chunks.
 	 */
-	export function sendSnapshot(userId: string): void {
+	function sendSnapshot(userId: string): void {
 		let ids      : number[] = []
 		let positions: number[] = []
 		let sent     = 0
@@ -1625,6 +1647,9 @@ export namespace BubbleManager {
 		missingTransform.delete(key)
 		lastPulseAt.delete(key)
 		lastMortarAt.delete(key)
+		lastSnapshotAt.delete(key)
+		snapshotDue.delete(key)
+		forgetPlayerPosition(userId)
 		zoops.delete(key)
 		xpCarry.delete(key)
 		bonusCount.delete(key)

@@ -519,7 +519,7 @@ export namespace serverHandler {
 			console.error('serverHandler: handleRequestBubblesSnapshot: missing sender')
 			return
 		}
-		BubbleManager.sendSnapshot(userId)
+		BubbleManager.requestSnapshot(userId)
 	}
 
 

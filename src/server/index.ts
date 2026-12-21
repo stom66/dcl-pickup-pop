@@ -26,6 +26,7 @@ import { Metrics } from "src/server/metrics/client"
 import { PlayerStatsTracker } from "src/server/metrics/playerStats"
 import { serverHandler } from "src/server/serverHandler"
 import { ServerMessaging } from "src/server/serverMessaging"
+import { installWriteGuard } from "src/server/writeGuard"
 
 
 const acceptedPlayers     = new Set<string>()
@@ -89,7 +90,10 @@ function seedPresentPlayers(): void {
  * Boots authoritative state, persistence, metrics, and player lifecycle.
  */
 export async function initServer(): Promise<void> {
-		console.log("initServer: starting")
+	console.log("initServer: starting")
+
+	// First, so no client write can arrive before it
+	installWriteGuard()
 
 	await ProgressReset.init()
 	await Metrics.init()

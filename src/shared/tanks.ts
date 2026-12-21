@@ -21,8 +21,6 @@ export const TankSettings = {
 	GLASS_RADIUS   : 1.95,
 	GLASS_BOTTOM   : 1.9,
 	GLASS_TOP      : 9.6,
-	/** Height of the ceiling the tank's pipe runs up through, above the floor. */
-	PIPE_TOP       : 17.7,
 	/** Height of the pipe's bend above the roof, where it turns north. */
 	PIPE_BEND      : 19.6,
 	/** Extra metres the server allows for latency when checking a bank request. */
@@ -183,28 +181,6 @@ export function isNearExchange(
 }
 
 
-// MARK: getTankInRange
-/**
- * Index of the tank whose banking zone (`range` metres from its wall)
- * contains (x, z), or -1.
- */
-export function getTankInRange(
-	x    : number,
-	z    : number,
-	range: number
-): number {
-	for (let i = 0; i < POP_COLORS.length; i++) {
-		const reach   = getTankRadius(i) + range
-		const reachSq = reach * reach
-		const tank    = getTankPosition(i)
-		const dx      = x - tank.x
-		const dz      = z - tank.z
-		if (dx * dx + dz * dz <= reachSq) return i
-	}
-	return -1
-}
-
-
 // MARK: isNearTank
 /**
  * True when (x, z) is within `range` metres of a colour's tank wall,
@@ -240,9 +216,10 @@ export function avoidTanks(
 		const tank  = getTankPosition(i)
 		const dx   = x - tank.x
 		const dz   = z - tank.z
-		const dist = Math.sqrt(dx * dx + dz * dz)
-		if (dist >= clear) continue
+		const distSq = dx * dx + dz * dz
+		if (distSq >= clear * clear) continue
 
+		const dist = Math.sqrt(distSq)
 		// Push straight out; a point at the exact centre goes south
 		const nx = dist > 0.001 ? dx / dist : 0
 		const nz = dist > 0.001 ? dz / dist : -1
