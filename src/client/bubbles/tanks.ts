@@ -48,17 +48,6 @@ type Tank = {
 }
 
 
-/**
- * Plays a bank that went up a converter pipe; returns false when the
- * colour's pipe is off, so the pops fly straight into the tank.
- */
-export type PipeBankHandler = (
-	color   : number,
-	banked  : number,
-	position: Vector3
-) => boolean
-
-
 export type TankBanner = {
 	text   : string
 	color  : Color4
@@ -108,9 +97,10 @@ const BANK_WAIT_MS      = 3000
  * front of it. Walking onto a tank's pad asks the server to bank that
  * colour; when the backpack count for it drops, the client flies those pops
  * from the player into the tank's mouth. A launch
- * (`NOTIFY_BUBBLES_TANK_LAUNCH`) flashes the tank and sends a fountain of
- * pops up its pipe, with a banner for the local player. The next locked
- * tank shows an unlock bar: how many tanks of the newest colour are sent.
+ * (`NOTIFY_BUBBLES_TANK_LAUNCH`) flashes the tank and, when the next tank
+ * is still locked, sends a fountain of pops up its pipe, with a banner
+ * for the local player. The next locked tank shows an unlock bar: how
+ * many tanks of the newest colour are sent.
  */
 export namespace Tanks {
 
@@ -123,7 +113,6 @@ export namespace Tanks {
 	let statsSeenAt  = 0
 	let introShown   = false
 	let didInit      = false
-	let pipeBank     : PipeBankHandler | null = null
 
 
 	// MARK: init
@@ -140,16 +129,6 @@ export namespace Tanks {
 
 		POP_COLORS.forEach((popColor, index) => tanks.push(createTank(index, Color4.fromHexString(`${popColor.hex}ff`))))
 		engine.addSystem(update, undefined, 'Tanks.update')
-	}
-
-
-	// MARK: setPipeBankHandler
-	/**
-	 * Lets the converter pipes play banks that go up them, without this
-	 * module importing theirs.
-	 */
-	export function setPipeBankHandler(handler: PipeBankHandler): void {
-		pipeBank = handler
 	}
 
 
@@ -200,7 +179,10 @@ export namespace Tanks {
 		const position = getTankPosition(data.color)
 
 		tank.flashUntil = Date.now() + FLASH_MS
-		BubbleField.launchFlights(data.color, position.x, BS.FLOOR_Y + TS.HEIGHT, position.z, tank.sky, LAUNCH_POPS, LAUNCH_SPREAD_MS, LAUNCH_FLIGHT_MS, isLocal, tank.radius * 2)
+		// A tank whose pipe is on sends its pops sideways into the next tank
+		if (!isLocal || !isPipeOn(data.color, BubbleField.getLocalUnlocked())) {
+			BubbleField.launchFlights(data.color, position.x, BS.FLOOR_Y + TS.HEIGHT, position.z, tank.sky, LAUNCH_POPS, LAUNCH_SPREAD_MS, LAUNCH_FLIGHT_MS, isLocal, tank.radius * 2)
+		}
 
 		if (isLocal) {
 			// The full column rises up the pipe and away; the fill then starts over
@@ -230,7 +212,7 @@ export namespace Tanks {
 		tanks.forEach((tank, index) => {
 			updateLock(tank, index >= unlocked)
 			updateFill(tank, tank.locked ? 0 : fill[index] / getTankCapacity(index), dt, now)
-			updateLabel(tank, index, fill[index], isPipeOn(index, unlocked))
+			updateLabel(tank, index, fill[index])
 			updateUnlockBar(tank, index, unlocked, objective)
 			updateFlash(tank, now)
 		})
@@ -360,17 +342,14 @@ export namespace Tanks {
 
 	// MARK: updateLabel
 	function updateLabel(
-		tank      : Tank,
-		index     : number,
-		fill      : number,
-		converting: boolean
+		tank : Tank,
+		index: number,
+		fill : number
 	): void {
 		const name = POP_COLORS[index].name.toUpperCase()
 		const text = tank.locked
 			? `${name}\nLOCKED`
-			: converting
-				? `${name}\nCONVERTING TO ${POP_COLORS[index + 1].name.toUpperCase()}`
-				: `${name}\n${formatNumber(fill)} / ${formatNumber(getTankCapacity(index))}`
+			: `${name}\n${formatNumber(fill)} / ${formatNumber(getTankCapacity(index))}`
 		if (text === tank.labelText) return
 		tank.labelText = text
 		TextShape.getMutable(tank.label).text = text
@@ -479,7 +458,6 @@ export namespace Tanks {
 			if (banked <= 0) continue
 			if (now - bankAskedAt[at] > BANK_WAIT_MS) continue
 			bankAskedAt[at] = 0
-			if (pipeBank !== null && pipeBank(at, banked, player.position)) continue
 			flyDeposit(at, banked, player.position)
 		}
 	}

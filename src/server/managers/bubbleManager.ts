@@ -14,7 +14,7 @@ import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings
 import { getExtraReindeerSource, getRainFallDuration, getReindeerDropPose } from "src/shared/reindeer"
 import { CHRISTMAS_REINDEER } from "src/shared/settings"
 import { ABILITY_SPOTS, isAscensionTerminalVisible, isNearShopSpot, isShopOpen, isShopStationOpen, ROOMBA_SPEED_SPOT, ShopSettings, ShopStation, TANK_RANGE_SPOT } from "src/shared/shop"
-import { avoidTanks, ExchangeSettings, getTankCapacity, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, routeThroughPipes, sumCounts, TankSettings } from "src/shared/tanks"
+import { avoidTanks, convertLaunch, ExchangeSettings, getTankCapacity, getTankLaunchXp, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, sumCounts, TankSettings } from "src/shared/tanks"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
 import { isSameUserId, normalizeUserId } from "src/shared/utils/userId"
 import { activeExtraUntil, getEffectiveSpawnRate, getRainScale, getRateWander, getStormSpawnRate, perCloudRate } from "src/shared/weather"
@@ -39,7 +39,7 @@ type PendingCollect = {
 }
 
 
-/** The tank fields a deposit, an unlock, or a pipe drain reads and writes. */
+/** The tank fields a deposit, a launch, or an unlock reads and writes. */
 type RunStats = {
 	tankFill        : number[]
 	tanksLaunched   : number
@@ -78,8 +78,6 @@ export namespace BubbleManager {
 	// land in the queue after the leave has already copied progress out.
 	const departed         = new Set<string>()
 	const waitingLogged    = new Set<string>()
-	/** Players whose open pipes are being emptied, so a launch cannot start a second pass. */
-	const draining         = new Set<string>()
 	// Spatial grid of bubble ids, for Roomba searches
 	const GRID_CELL        = 4
 	const GRID_COLS        = Math.ceil((BS.ARENA_OFFSET + BS.ARENA_SIZE_X) / GRID_CELL)
@@ -480,9 +478,8 @@ export namespace BubbleManager {
 	 * if the server has no transform for them). Every
 	 * `getTankCapacity` banked launches the tank: bonus XP, and a broadcast so every
 	 * client plays the launch. Extra pops roll over into the next tankful.
-	 * While the next tank is unlocked, its converter pipe is on and the pops
-	 * go up the pipes instead (`routeThroughPipes`). Tanks of locked colours
-	 * are refused.
+	 * A launched tank whose next colour is unlocked then converts into that
+	 * tank (`convertLaunch`). Tanks of locked colours are refused.
 	 */
 	export function bank(
 		userId: string,
@@ -537,11 +534,9 @@ export namespace BubbleManager {
 
 		const unlocked = clampUnlocked(stats.unlockedColors)
 		const pipesOn  = pipesOnForUnlocks(unlocked)
-		const route    = routeThroughPipes(readCounts(stats.pipeHeld), color, amount, unlocked)
 		if (stats.pipesOn !== pipesOn) stats.pipesOn = pipesOn
-		stats.pipeHeld = route.held
-		if (route.amount > 0) depositToTank(userId, stats, route.color, route.amount)
-		console.log('BubbleManager: bank:', userId, 'colour', color, 'banked', amount, 'into', route.color, 'as', route.amount, 'held', route.held)
+		depositToTank(userId, stats, color, amount)
+		console.log('BubbleManager: bank:', userId, 'colour', color, 'banked', amount)
 	}
 
 
@@ -551,7 +546,8 @@ export namespace BubbleManager {
 	 * the tank: bonus XP and a broadcast for the launch effect. Extra pops
 	 * roll over into the next tankful. The launch that finishes a stage
 	 * (`TANKS_PER_STAGE` of the newest colour) unlocks the next colour, and
-	 * its cloud starts dropping out of the vent.
+	 * its cloud starts dropping out of the vent. If the next tank is then
+	 * unlocked, the launched pops convert into it.
 	 */
 	function depositToTank(
 		userId: string,
@@ -577,11 +573,35 @@ export namespace BubbleManager {
 		stats.tanksLaunched  += launches
 		PlayerStatsTracker.increment(userId, PlayerStatsEnum.TANKS_BANKED, launches)
 		PlayerStatsTracker.increment(userId, TANKS_BY_COLOR_STATS[color], launches)
-		const xp = awardXp(userId, launches * TankSettings.LAUNCH_XP)
+		const xp = awardXp(userId, launches * getTankLaunchXp(color))
 		void net.send(MessageType.NOTIFY_BUBBLES_TANK_LAUNCH, stampSentAt({ userId, color, xp }))
 		console.log('BubbleManager: depositToTank: tank launched', userId, 'colour', color, 'xp', xp)
 
 		applyEarnedUnlocks(userId, stats)
+		feedNextTank(userId, stats, color, launches * capacity)
+	}
+
+
+	// MARK: feedNextTank
+	/**
+	 * Sends a launched tank's pops up its converter pipe, if the next tank
+	 * is unlocked. The converted pops fill that next tank, which may launch
+	 * in turn.
+	 */
+	function feedNextTank(
+		userId: string,
+		stats : RunStats,
+		color : number,
+		amount: number
+	): void {
+		const unlocked = clampUnlocked(stats.unlockedColors)
+		if (!isPipeOn(color, unlocked) || amount <= 0) return
+
+		const converted = convertLaunch(readCounts(stats.pipeHeld), color, amount, unlocked)
+		stats.pipeHeld  = converted.held
+		console.log('BubbleManager: feedNextTank:', userId, 'colour', color, 'sent', amount, 'as', converted.amount, 'held', converted.held)
+		void net.send(MessageType.NOTIFY_BUBBLES_PIPE_DRAIN, stampSentAt({ userId, color, amount }))
+		if (converted.amount > 0) depositToTank(userId, stats, color + 1, converted.amount)
 	}
 
 
@@ -605,66 +625,6 @@ export namespace BubbleManager {
 		stats.pipesOn        = pipesOnForUnlocks(earned)
 		refreshActiveColors()
 		console.log('BubbleManager: applyEarnedUnlocks:', userId, 'unlocked colours', unlocked, '->', earned)
-		drainOpenPipesOn(userId, stats)
-	}
-
-
-	// MARK: drainOpenPipes
-	/**
-	 * Sends the pops already sitting in every tank whose converter pipe is
-	 * on up that pipe, at `PipeSettings.RATIO` to 1, and leaves the tank
-	 * empty. The share that arrives may launch the tank it lands in.
-	 * No-op until the player's saved progress is loaded.
-	 */
-	export function drainOpenPipes(userId: string): void {
-		if (!progressReady(userId)) return
-		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
-		if (stats === null) return
-		drainOpenPipesOn(userId, stats)
-	}
-
-
-	// MARK: drainOpenPipesOn
-	/**
-	 * `drainOpenPipes` for a stats record already in hand. A pipe that turns
-	 * on while this is running, because the fed tank launched, is emptied
-	 * on the next pass.
-	 */
-	function drainOpenPipesOn(
-		userId: string,
-		stats : RunStats
-	): void {
-		const key = normalizeUserId(userId)
-		if (!key || draining.has(key)) return
-		draining.add(key)
-		try {
-			let guard = 0
-			while (guard++ < POP_COLORS.length) {
-				const unlocked = clampUnlocked(stats.unlockedColors)
-				const mask     = pipesOnForUnlocks(unlocked)
-				if (stats.pipesOn !== mask) stats.pipesOn = mask
-
-				for (let color = 0; color < POP_COLORS.length - 1; color++) {
-					if (!isPipeOn(color, unlocked)) continue
-					const fill   = readCounts(stats.tankFill)
-					const amount = fill[color]
-					if (amount <= 0) continue
-
-					fill[color]    = 0
-					stats.tankFill = fill
-					const route    = routeThroughPipes(readCounts(stats.pipeHeld), color, amount, unlocked)
-					stats.pipeHeld = route.held
-					console.log('BubbleManager: drainOpenPipes:', userId, 'colour', color, 'sent', amount, 'into', route.color, 'as', route.amount)
-					void net.send(MessageType.NOTIFY_BUBBLES_PIPE_DRAIN, stampSentAt({ userId, color, amount }))
-					if (route.amount > 0) depositToTank(userId, stats, route.color, route.amount)
-					if (clampUnlocked(stats.unlockedColors) !== unlocked) break
-				}
-
-				if (clampUnlocked(stats.unlockedColors) === unlocked) break
-			}
-		} finally {
-			draining.delete(key)
-		}
 	}
 
 
@@ -1173,9 +1133,10 @@ export namespace BubbleManager {
 
 	// MARK: addCarried
 	/**
-	 * Puts up to `amount` pops of `color` (a tank colour or white) in a
-	 * player's backpack, as much as it has room for, and counts them as
-	 * collected. Returns how many went in.
+	 * Puts `amount` pops of `color` (a tank colour or white) in a player's
+	 * backpack and counts them as collected. Reward pops may overflow the
+	 * pack's capacity, so none are lost; pickups still stop at a full pack.
+	 * Returns how many went in.
 	 */
 	export function addCarried(
 		userId: string,
@@ -1188,7 +1149,7 @@ export namespace BubbleManager {
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
 		if (stats === null) return 0
 
-		const added = Math.min(Math.max(0, Math.floor(amount)), getBackpackRoom(userId))
+		const added = Math.max(0, Math.floor(amount))
 		if (added <= 0) return 0
 
 		const carried  = readCounts(stats.carried, CARRY_SLOTS)

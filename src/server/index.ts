@@ -156,8 +156,6 @@ export async function initServer(): Promise<void> {
 		if (!PlayerSessionManager.isActive(userId)) return
 		const progress = PlayerProgressManager.get(userId)
 		RoombaManager.ensureOwned(userId, progress.roombasByColor)
-		// A pipe that is already on should not leave pops sitting in its tank
-		BubbleManager.drainOpenPipes(userId)
 		// Nothing saved yet: a first visit gets an early rain burst
 		if (progress.score === 0) WeatherManager.introBurst(userId)
 	})

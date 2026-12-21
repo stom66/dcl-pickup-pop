@@ -32,7 +32,7 @@ export const SpecialPopSettings = {
 	MAX_ACTIVE         : 4,
 	/** Share of the XP the collector's current level requires. */
 	GOLDEN_XP_SHARE    : 0.5,
-	/** Pops of the collector's newest colour a golden pop adds, up to backpack room. */
+	/** Pops of the collector's newest colour a golden pop adds. They may overflow the backpack. */
 	GOLDEN_POPS        : 25,
 	/** Share of the level's XP an `XP_BURST` lucky reward gives. */
 	LUCKY_XP_SHARE     : 0.25,

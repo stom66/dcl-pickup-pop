@@ -14,7 +14,7 @@
 
 - **Collect:** Run through the rain. Pops inside your pickup ring zip into your hip vacuum.
 - **Bank:** When your backpack is full, walk onto the matching colour's tank pad to empty it into the tank.
-- **Launch:** A full tank (500 pops for red, doubling each colour up to 16,000 for purple) launches up its pipe and out through the roof for bonus XP.
+- **Launch:** A full tank (500 pops for red, doubling each colour up to 16,000 for purple) launches for bonus XP that doubles each colour (400 for red). If the next tank is unlocked, those pops then feed it at 3 to 1.
 - **Level up:** Each level gives one upgrade point, spent on one of three offered upgrades.
 - **Spend:** Spend pops in the shop on abilities, Roombas and weather.
 - **Unlock:** Launching three tanks of your newest colour unlocks the next colour, which arrives as a new cloud from the ceiling vent.
@@ -49,7 +49,7 @@ The backpack holds 50 pops at first and doubles with each Backpack upgrade. Six 
 
 ### 4.5 Colour Progression
 
-Players start with red. Three launches of the newest colour unlock the next, with a short camera shot of the new cloud dropping out of the ceiling vent. Converter pipes between the tanks turn on when the next tank is unlocked, and send banked pops up to the next colour at 3 to 1, with leftovers kept in a small holding tank for the next bank.
+Players start with red. Three launches of the newest colour unlock the next, with a short camera shot of the new cloud dropping out of the ceiling vent. Converter pipes between the tanks turn on when the next tank is unlocked. Banked pops still fill their own tank; when that tank launches it pays its XP and sends its pops to the next colour at 3 to 1, with leftovers kept in a small holding tank for the next launch.
 
 ### 4.6 The Shop
 

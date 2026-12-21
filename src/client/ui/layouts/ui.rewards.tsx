@@ -82,8 +82,6 @@ export class RewardsLayer extends Layer {
 
 		const theme  = getTheme()
 		const xp     = getRewardXp(offer, BubbleField.getLocalTotal())
-		const pops   = offer.pops.reduce((sum, count) => sum + count, 0)
-		const room   = BubbleField.getLocalRoom()
 		const isGift = offer.kind === RewardKind.GIFT
 		const lines  : ReactEcs.JSX.Element[] = []
 
@@ -103,9 +101,6 @@ export class RewardsLayer extends Layer {
 		offer.pops.forEach((count, color) => {
 			if (count > 0) lines.push(this.grantLine(`reward-pops-${color}`, 'circle', SWATCHES[color], `+${formatNumber(count)} ${POP_COLORS[color].name.toLowerCase()} pops`))
 		})
-		if (pops > room) {
-			lines.push(<Text key="reward-full" value={`Your backpack only has room for ${formatNumber(room)}. Bank some pops first to keep them all.`} fontSize={13} fontColor={theme.colors.danger} textAlign="middle-center" uiTransform={{ width: '100%', height: 40 }} />)
-		}
 
 		return [
 			<UiEntity

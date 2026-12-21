@@ -532,9 +532,8 @@ export namespace RewardsManager {
 
 	// MARK: claim
 	/**
-	 * Grants a pending reward: its XP, and its pops into the backpack up to
-	 * the room there. Pops that do not fit are lost, so the client warns
-	 * before claiming with a full backpack.
+	 * Grants a pending reward: its XP, and its pops into the backpack.
+	 * Reward pops may overflow the pack, so none are lost.
 	 */
 	export function claim(
 		userId: string,

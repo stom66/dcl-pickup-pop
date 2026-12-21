@@ -57,11 +57,11 @@ const SHOT_DELAY_MS    = 600
  * next colour while on, and the clear holding tank in its middle shows
  * the pops waiting there (a third or two thirds full).
  * A pipe turns on by itself once the next tank is unlocked, and stays on.
- * While a bank flows through, pops fly from the player into the holding
- * tank and on up the chain, and the holding tank stays full until the last
- * of them land, then shows what is left over, so it never flickers. The
- * first time the local player unlocks a second colour, a shot shows the
- * first holding tank.
+ * Banked pops still fill their own tank. When that tank launches, its
+ * pops fly into the holding tank and on to the next tank, and the holding
+ * tank stays full until the last of them land, then shows what is left
+ * over, so it never flickers. The first time the local player unlocks a
+ * second colour, a shot shows the first holding tank.
  */
 export namespace Pipes {
 
@@ -80,99 +80,62 @@ export namespace Pipes {
 		didInit = true
 
 		for (let from = 0; from < POP_COLORS.length - 1; from++) views.push(createPipe(from))
-		Tanks.setPipeBankHandler(playBank)
 		engine.addSystem(update, undefined, 'Pipes.update')
-	}
-
-
-	// MARK: isOn
-	/**
-	 * True when the local player's pipe from `from` is on and can carry pops.
-	 */
-	export function isOn(from: number): boolean {
-		return isPipeOn(from, BubbleField.getLocalUnlocked())
-	}
-
-
-	// MARK: playBank
-	/**
-	 * Plays a bank of `banked` pops of `color` that the server sent up the
-	 * local player's pipes: they fly from the player into the holding tank,
-	 * then hop up each pipe that is on, as the next colour, into the tank
-	 * where they stop. Every holding tank on the way shows full until the
-	 * pops have passed. Returns false, playing nothing, when the colour's
-	 * pipe is off, so the caller flies the pops straight into the tank.
-	 */
-	export function playBank(
-		color   : number,
-		banked  : number,
-		position: Vector3
-	): boolean {
-		if (!isOn(color)) return false
-		return playThrough(color, banked, position.x, position.y + 1, position.z, false)
 	}
 
 
 	// MARK: playDrain
 	/**
-	 * Plays pops leaving the local player's tank of `color` through its
-	 * converter pipe. Other players' drains are ignored: a pipe shows only
-	 * the local player's own state.
+	 * Plays a launched tank of `color` sending its pops through its
+	 * converter pipe into the next tank. Other players' drains are ignored:
+	 * a pipe shows only the local player's own state.
 	 */
 	export function playDrain(data: NotifyBubblesPipeDrainPayload): void {
 		if (!isSameUserId(data.userId, getPlayer()?.userId)) return
 		if (!views[data.color] || data.amount <= 0) return
 		const position = getTankPosition(data.color)
-		playThrough(data.color, data.amount, position.x, BS.FLOOR_Y + TS.HEIGHT, position.z, true)
+		playThrough(data.color, data.amount, position.x, BS.FLOOR_Y + TS.HEIGHT, position.z)
 	}
 
 
 	// MARK: playThrough
 	/**
 	 * Flies `amount` pops of `color` from (`x`, `y`, `z`) into that pipe's
-	 * holding tank, then up every pipe that is on. `forceFirst` plays the
-	 * first hop even when the unlock has not reached this client yet.
+	 * holding tank, then as the next colour into the next tank. Plays even
+	 * when the unlock has not reached this client yet, so a launch that
+	 * opens the next colour still shows the transfer.
 	 */
 	function playThrough(
-		color     : number,
-		amount    : number,
-		x         : number,
-		y         : number,
-		z         : number,
-		forceFirst: boolean
-	): boolean {
-		const now   = Date.now()
-		let at      = color
-		let delay   = 0
-		let carried = amount
+		color : number,
+		amount: number,
+		x     : number,
+		y     : number,
+		z     : number
+	): void {
+		const view = views[color]
+		if (!view) return
 
-		BubbleField.launchFlights(at, x, y, z, views[at].inlet, Math.min(FLY_MAX, Math.max(1, carried)), FLY_SPREAD_MS, FLY_FLIGHT_MS, false)
+		const now    = Date.now()
+		const next   = color + 1
+		const out    = Math.floor(amount / PS.RATIO)
+		const target = Tanks.getMouth(next)
+		let delay    = 0
+
+		BubbleField.launchFlights(color, x, y, z, view.inlet, Math.min(FLY_MAX, Math.max(1, amount)), FLY_SPREAD_MS, FLY_FLIGHT_MS, false)
 		delay += FLY_FLIGHT_MS + FLY_SPREAD_MS
+		view.busyUntil = Math.max(view.busyUntil, now + delay + HOP_MS + TRANSFER_HOLD_MS)
 
-		while (at < views.length && (isOn(at) || (forceFirst && at === color))) {
-			const view   = views[at]
-			const next   = at + 1
-			const out    = Math.floor(carried / PS.RATIO)
-			const target = isOn(next) ? views[next]?.inlet : Tanks.getMouth(next)
-			view.busyUntil = Math.max(view.busyUntil, now + delay + HOP_MS + TRANSFER_HOLD_MS)
-
-			const inlet = Transform.get(view.inlet).position
-			const count = Math.min(FLY_MAX, Math.max(1, out))
-			const start = delay
-			if (target !== null && target !== undefined) {
-				timers.setTimeout(() => {
-					BubbleField.launchFlights(next, inlet.x, inlet.y + BS.ZOOM_TARGET_LIFT, inlet.z, target, count, FLY_SPREAD_MS, HOP_MS, false, 0.3)
-				}, start)
-			}
-
-			delay      += HOP_MS + FLY_SPREAD_MS / 2
-			carried     = Math.max(1, out)
-			at          = next
-			forceFirst  = false
+		const inlet = Transform.get(view.inlet).position
+		const count = Math.min(FLY_MAX, Math.max(1, out))
+		const start = delay
+		if (target !== null) {
+			timers.setTimeout(() => {
+				BubbleField.launchFlights(next, inlet.x, inlet.y + BS.ZOOM_TARGET_LIFT, inlet.z, target, count, FLY_SPREAD_MS, HOP_MS, false, 0.3)
+			}, start)
 		}
 
+		delay += HOP_MS + FLY_SPREAD_MS / 2
 		timers.setTimeout(() => PopAudio.playDeposit(), delay)
-		return true
 	}
 
 
@@ -205,9 +168,9 @@ export namespace Pipes {
 	// MARK: announceFirstPipe
 	/**
 	 * When the local player unlocks their second colour, a shot of the
-	 * first holding tank plays after the cloud shot, and a banner says the pipe
-	 * now converts their pops. Saved progress already past that point
-	 * plays nothing.
+	 * first holding tank plays after the cloud shot, and a banner says a
+	 * full red tank now feeds the new colour. Saved progress already past
+	 * that point plays nothing.
 	 */
 	function announceFirstPipe(
 		hasStats: boolean,
@@ -241,7 +204,7 @@ export namespace Pipes {
 			UnlockCamera.playShot(from, at, INTRO_HOLD_MS, () => {
 				const name = POP_COLORS[1].name.toUpperCase()
 				PopAudio.playChime()
-				Tanks.showHint(`YOU CAN NOW CONVERT YOUR POPS!   THE PIPE SENDS RED POPS TO ${name}`, Color4.fromHexString(`${POP_COLORS[1].hex}ff`), INTRO_BANNER_MS)
+				Tanks.showHint(`FILL THE RED TANK TO SEND POPS TO ${name}`, Color4.fromHexString(`${POP_COLORS[1].hex}ff`), INTRO_BANNER_MS)
 			})
 		}, SHOT_DELAY_MS)
 	}

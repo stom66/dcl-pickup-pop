@@ -238,9 +238,11 @@ The game for this scene. Rules and tuning live in
 - Backpack and tanks ([`src/shared/tanks.ts`](../../src/shared/tanks.ts)): pickups go
   into a backpack (`PlayerBubbleStats.carried`; capacity 50, doubled by each Backpack
   rank).
-  A full pack takes nothing; the server caps each collect at the free space. While the
-  pack is full the HUD shows BACKPACK FULL at the top of its column, so it stays above
-  the level-up cards and at least a third of the way up the screen.
+  A full pack takes nothing; the server caps each collect at the free space. Reward
+  pops from achievements, login gifts and golden pops may overflow that capacity, so
+  none are lost. While the pack is full the HUD shows BACKPACK FULL at the top of
+  its column, so it stays above the level-up cards and at least a third of the way
+  up the screen.
   Every player wears a vacuum on the hip ([`vacuums.ts`](../../src/client/bubbles/vacuums.ts),
   `AvatarAttach`). Only the local player's has a particle emitter: a floor cone with
   negative speed, so particles converge on the nozzle while the pack count rises. Walking
@@ -250,11 +252,14 @@ The game for this scene. Rules and tuning live in
   off the factory; code adds the tinted glass and fill column inside its window,
   `GLASS_*` in `TankSettings`, and an invisible collider) sends
   `REQUEST_BUBBLES_BANK`; `BubbleManager.bank` checks the distance and moves that
-  colour into `tankFill`, and every `CAPACITY` (500)
-  banked launches the tank for `LAUNCH_XP` bonus score and a
-  `NOTIFY_BUBBLES_TANK_LAUNCH`. The client ([`tanks.ts`](../../src/client/bubbles/tanks.ts))
+  colour into `tankFill`, and every `getTankCapacity` (500 for red, doubling
+  each colour) banked launches the tank for `getTankLaunchXp` bonus score
+  (400 for red, doubling each colour) and a `NOTIFY_BUBBLES_TANK_LAUNCH`.
+  If the next tank is unlocked, the launched pops then convert into it at
+  3 to 1 (`convertLaunch`). The client ([`tanks.ts`](../../src/client/bubbles/tanks.ts))
   shows the local fill, flies banked pops into the tank, and on launch drains the column
-  up the pipe while pops fly to the pipe's bend above the roof. Each tank's name and
+  up the pipe while pops fly to the pipe's bend above the roof, or sideways
+  into the next tank when that pipe is on. Each tank's name and
   fill label floats in front of it, toward the middle of the hall. Tanks are built in code (not the
   composite) because the server uses their positions. Score is XP: one per pop plus
   launch bonuses. While a player has only red and a full backpack,

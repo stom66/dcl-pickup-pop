@@ -31,12 +31,11 @@ const CANVAS_HEIGHT = { desktop: 1080, mobile: 720 }
 const ENTER_MS      = 380
 const EXIT_MS       = 400
 const GOLD          = Color4.fromHexString('#ffd257ff')
-const FULL_RED      = Color4.fromHexString('#ff4d4dff')
 
 
 type QueuedToast = {
 	achievement  : AchievementDef
-	/** Pops that went into the backpack. 0 when it was full. */
+	/** Pops that went into the backpack. */
 	pops         : number
 	/** `RAIN_COLORS` index the pops were paid in. */
 	color        : number
@@ -248,15 +247,10 @@ export namespace AchievementToasts {
 
 
 // MARK: rewardLine
-/** The toast's reward line: how many pops landed, or that the backpack was full. */
+/** The toast's reward line: how many pops went into the backpack. */
 function rewardLine(toast: QueuedToast): { text: string, color: Color4 } {
-	if (toast.pops <= 0) return { text: 'Backpack full', color: FULL_RED }
-
-	const offered = getAchievementPops(toast.achievement.target)
-	const text    = toast.pops < offered
-		? `+${formatNumber(toast.pops)} pops - backpack full`
-		: `+${formatNumber(toast.pops)} pops`
-	return { text, color: popTint(toast.color) }
+	const pops = toast.pops > 0 ? toast.pops : getAchievementPops(toast.achievement.target)
+	return { text: `+${formatNumber(pops)} pops`, color: popTint(toast.color) }
 }
 
 

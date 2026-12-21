@@ -29,7 +29,7 @@ export const TankSettings = {
 	BANK_TOLERANCE : 3,
 	/** Pops the first (red) tank holds before it launches; each colour after holds double (`getTankCapacity`). */
 	BASE_CAPACITY  : 500,
-	/** XP for launching a full tank. */
+	/** XP for launching a full red tank; each colour after doubles (`getTankLaunchXp`). */
 	LAUNCH_XP      : 400,
 	/**
 	 * Each colour's pod is this much wider than red's, per colour: red 1x,
@@ -71,6 +71,17 @@ export function getTankCapacity(colorIndex: number): number {
 }
 
 
+// MARK: getTankLaunchXp
+/**
+ * XP for launching a full tank of `colorIndex`: `LAUNCH_XP` doubled once
+ * per colour after red (400, 800, 1,600 ... 12,800 for purple).
+ */
+export function getTankLaunchXp(colorIndex: number): number {
+	const steps = Math.max(0, Math.min(POP_COLORS.length - 1, Math.floor(colorIndex) || 0))
+	return TankSettings.LAUNCH_XP * Math.pow(2, steps)
+}
+
+
 /**
  * The tank exchange: a screen in the shop (the side room), on its west
  * wall beside the door from the hall. It shows how many full tanks of each colour the
@@ -98,11 +109,10 @@ export const ExchangeSettings = {
  * Converter pipes: one between each tank and the next colour's, five in
  * all, each with a small clear holding tank at its middle. Pipes are
  * per player. A pipe turns on by itself once the next
- * colour's tank is unlocked, and stays on. While it is on, pops banked
- * into its tank (and pops arriving from the pipe below) skip that tank
- * and go up to the next at `RATIO` to 1. Turning the pipe on also
- * empties the tank it leaves, and feeds those pops up the same way.
- * What does not divide evenly waits in the holding tank for the next bank.
+ * colour's tank is unlocked, and stays on. Banked pops still fill their
+ * own tank. When that tank launches, its full load goes up the pipe at
+ * `RATIO` to 1 into the next tank, if that tank is unlocked. What does
+ * not divide evenly waits in the holding tank for the next launch.
  */
 export const PipeSettings = {
 	/** Pops in for each pop out. */
@@ -116,14 +126,11 @@ export const PipeSettings = {
 } as const
 
 
-export type PipeRoute = {
-	/** The tank the pops end up in, and how many arrive there. */
-	color  : number
-	amount : number
-	/** Pops entering each pipe on the way, by source colour; zero where the pops did not pass. */
-	through: number[]
+export type PipeConvert = {
+	/** Pops of the next colour produced by this conversion. */
+	amount: number
 	/** Each pipe's holding tank afterwards. */
-	held   : number[]
+	held  : number[]
 }
 
 
@@ -295,33 +302,26 @@ export function isPipeOn(
 }
 
 
-// MARK: routeThroughPipes
+// MARK: convertLaunch
 /**
- * Where `amount` pops banked into `color`'s tank end up: while the next
- * tank is unlocked, they join this pipe's holding tank, `RATIO` of them
- * become one pop of the next colour, and the remainder stays held. Pipes
- * chain, so the pops climb until the next tank is still locked (or
- * nothing is left to carry). Pure: returns the new holding tanks instead
- * of changing `held`.
+ * Converts a launched tank of `color` into the next colour: while the
+ * next tank is unlocked, `amount` pops join this pipe's holding tank,
+ * `RATIO` of them become one pop of the next colour, and the remainder
+ * stays held. Conversion stops at the next tank; that tank fills and
+ * launches on its own. Pure: returns the new holding tanks instead of
+ * changing `held`.
  */
-export function routeThroughPipes(
+export function convertLaunch(
 	held    : readonly number[],
 	color   : number,
 	amount  : number,
 	unlocked: number
-): PipeRoute {
+): PipeConvert {
 	const nextHeld = POP_COLORS.map((_c, i) => Math.max(0, Math.floor(held[i] ?? 0)))
-	const through  = POP_COLORS.map(() => 0)
-	let at         = color
-	let carry      = Math.max(0, Math.floor(amount))
+	const carry    = Math.max(0, Math.floor(amount))
+	if (carry <= 0 || !isPipeOn(color, unlocked)) return { amount: 0, held: nextHeld }
 
-	while (carry > 0 && isPipeOn(at, unlocked)) {
-		const total  = nextHeld[at] + carry
-		through[at]  = carry
-		nextHeld[at] = total % PipeSettings.RATIO
-		carry        = Math.floor(total / PipeSettings.RATIO)
-		at          += 1
-	}
-
-	return { color: at, amount: carry, through, held: nextHeld }
+	const total     = nextHeld[color] + carry
+	nextHeld[color] = total % PipeSettings.RATIO
+	return { amount: Math.floor(total / PipeSettings.RATIO), held: nextHeld }
 }

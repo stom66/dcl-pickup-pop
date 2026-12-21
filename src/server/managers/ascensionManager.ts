@@ -99,7 +99,6 @@ export namespace AscensionManager {
 		stats.launchesByColor = launches
 		stats.unlockedColors  = POP_COLORS.length
 		stats.pipesOn         = pipesOnForUnlocks(POP_COLORS.length)
-		BubbleManager.drainOpenPipes(userId)
 		console.log('AscensionManager: debugUnlock:', userId)
 	}
 

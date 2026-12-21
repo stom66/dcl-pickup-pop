@@ -14,9 +14,9 @@
 ## 2. Core Gameplay Loop
 
 - **Collect** - Walk or run through the rain. Pops that land inside your pickup ring hop up and zip into your hip vacuum. Each pop is 1 XP.
-- **Fill the backpack** - Pops go into your backpack (50 at first). A full pack stops pickups and shows BACKPACK FULL, with floor arrows to the tank.
+- **Fill the backpack** - Pops go into your backpack (50 at first). A full pack stops pickups and shows BACKPACK FULL, with floor arrows to the tank. Reward pops from achievements, login gifts and golden pops still go in, even past capacity, so none are wasted.
 - **Bank** - Walk onto the pad of the matching colour's tank. Your pops fly into its glass column.
-- **Launch** - Filling a tank (500 pops for red, doubling each colour) launches it: the column drains up its pipe and out through the roof, for 400 bonus XP.
+- **Launch** - Filling a tank (500 pops for red, doubling each colour) launches it: the column drains up its pipe, for bonus XP that doubles each colour (400 for red, 800 for orange, 1,600 for yellow, and so on). If the next tank is unlocked, those pops then feed it at 3 to 1.
 - **Level up** - Each level gives one upgrade point; pick one of three offered upgrades (reach, speed, backpack, and pulse upgrades once you own Auto pulse).
 - **Spend** - Once a stall is open, spend backpack pops in the shop on abilities, Roombas, Roomba speed, tank range and weather.
 - **Unlock** - Launch three tanks of your newest colour to unlock the next. A new cloud of that colour drops out of the ceiling vent in a short camera shot.
@@ -56,7 +56,7 @@
 
 ### 4.3 Levels and Upgrades
 
-- XP comes from pops (1 each) and tank launches (400 each). Levels cost 100, 150, 225, 338, 507, 757 XP, then 250 more each level (level 30 takes 88,488 XP in total).
+- XP comes from pops (1 each) and tank launches (400 for red, doubling each colour). Levels cost 100, 150, 225, 338, 507, 757 XP, then 250 more each level (level 30 takes 88,488 XP in total).
 - Each level gives one upgrade point. Upgrade cards offer three choices, picked with keys 1-3 or a click. The first three offers always include Backpack.
 - Upgrades and their caps:
 
@@ -74,7 +74,7 @@
 ### 4.4 Backpack and Tanks
 
 - One giant glass pod per colour stands along the north wall, 20 m apart. Walking onto its pad within deposit range banks every carried pop of that colour.
-- Each colour's tank holds twice as many pops as the one before (table below). Filling it launches it: pops drain up the pipe and over the roof, the tank empties, and the player gets 400 XP and one full tank of that colour to their name.
+- Each colour's tank holds twice as many pops as the one before (table below). Filling it launches it: pops drain up the pipe, the tank empties, and the player gets launch XP that doubles each colour (400 for red) and one full tank of that colour to their name. If the next tank is unlocked, the launched pops then feed it at 3 to 1.
 - Tank fill is per player. Each tank has a floating name, a fill label, and an unlock bar in front of the next locked tank.
 - **Doubling tank sizes (built, V0):** each colour's tank holds twice as many pops as the one before, and each pod is 10% wider than the one before (purple 1.5x red). Only the width grows, so heights, pipes and the roof exits stay the same:
 
@@ -82,8 +82,8 @@
 |---|---|---|---|---|---|---|
 | Pops to fill | 500 | 1,000 | 2,000 | 4,000 | 8,000 | 16,000 |
 
-  - On its own this doubles the time between colour unlocks. Converter pipes (section 4.13) shorten it, because lower colours keep feeding the newest tank. Without pipes, the three launches per colour add up to 94,500 pops from red to the third purple launch.
-  - *(Open: does the 400 XP launch bonus scale with tank size?)*
+  - On its own this doubles the time between colour unlocks. Converter pipes (section 4.13) shorten it, because a launched lower tank feeds the next tank. Without pipes, the three launches per colour add up to 94,500 pops from red to the third purple launch.
+  - Launch XP doubles with each colour, matching the doubling tank sizes: 400, 800, 1,600, 3,200, 6,400, 12,800.
 
 ### 4.5 Colour Progression
 
@@ -189,12 +189,12 @@ Notes on the proposal:
 
 - **What:** a pipe between each tank and the next colour up, at about 3.4 m, with a small clear **holding tank** in its middle. Five pipes in all.
 - **Control:** a pipe turns on by itself when the next colour's tank is unlocked, and stays on for that run. There is no valve switch. Each pipe is per player.
-- **First pipe:** unlocking the second colour plays a camera shot of the first holding tank, after the cloud shot, with a banner saying red pops now convert into the new colour.
-- **Effect:** while a tank's pipe is on, pops banked into that tank do not stay there (and do not count toward its launches). They fly into the holding tank and on to the next tank up, 3 to 1. Banking 300 red pops with the red pipe on puts 100 pops into orange. When the pipe turns on, the pops already in its tank go up it too, and that tank is left empty.
-- **Remainder:** pops that do not divide by 3 wait in the holding tank, shown one or two thirds full, and join the next bank. While a bank flows through, the holding tank shows full until the last pops pass, then shows what is left, so it never flickers.
-- **Chaining:** pipes chain. Each pipe whose next tank is unlocked is on, so red pops flow to orange, then orange pops, both banked and arriving, flow on to yellow, and so on, at 3 to 1 at each step. Everything a player banks ends up in the newest unlocked tank.
-- **Why:** with doubling tank sizes, the climb to purple, and so to ascension, takes much longer, but pops of earlier colours stay useful instead of pointless.
-- **Signal:** an enabled pipe glows in the next colour, pops fly along it, the label over the holding tank reads "CONVERTING TO ORANGE" with its fill, and so does the source tank's label. The glow is part of the pipe being on, so it is there again when the player comes back.
+- **First pipe:** unlocking the second colour plays a camera shot of the first holding tank, after the cloud shot, with a banner saying a full red tank now feeds the new colour.
+- **Effect:** banked pops still fill their own tank, even while its pipe is on. When that tank launches, the player gets its launch XP, and if the next tank is unlocked the launched pops fly into the holding tank and on to the next tank, 3 to 1. A full red tank of 500 sends 166 orange pops, with 2 left in the holding tank.
+- **Remainder:** pops that do not divide by 3 wait in the holding tank, shown one or two thirds full, and join the next launch of that tank. While a launch flows through, the holding tank shows full until the last pops pass, then shows what is left, so it never flickers.
+- **Chaining:** each pipe whose next tank is unlocked is on. A launched red tank feeds orange; if that fills orange, orange launches, pays its own XP, and feeds yellow. Each tank still has to fill before it converts.
+- **Why:** with doubling tank sizes, the climb to purple, and so to ascension, takes much longer, but pops of earlier colours stay useful instead of pointless, and every full tank still pays its launch XP.
+- **Signal:** an enabled pipe glows in the next colour, launched pops fly along it, and the label over the holding tank reads "CONVERTING TO ORANGE" with its fill. The source tank keeps showing its own fill. The glow is part of the pipe being on, so it is there again when the player comes back.
 - The tank exchange is switched off (section 4.6), since with doubling sizes it beat the pipe's rate.
 
 ---

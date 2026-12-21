@@ -245,7 +245,7 @@ const Messages = {
 		xp    : Schemas.Int,
 	}),
 
-	// Pops already in a tank left through its converter pipe when that pipe turned on
+	// A launched tank sent its pops through its converter pipe into the next tank
 	[MessageType.NOTIFY_BUBBLES_PIPE_DRAIN]: notifySchema({
 		userId: Schemas.String,
 		color : Schemas.Int,
@@ -279,7 +279,7 @@ const Messages = {
 	}),
 
 	// A player reached an achievement; only that player shows the toast.
-	// `pops` is how many of `color` fit in their backpack.
+	// `pops` is how many of `color` went into the backpack. Reward pops may overflow it.
 	[MessageType.NOTIFY_ACHIEVEMENT_UNLOCKED]: notifySchema({
 		userId: Schemas.String,
 		id    : Schemas.String,
