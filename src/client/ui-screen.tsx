@@ -12,6 +12,7 @@ import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsL
 import { HudLayer, UpgradePickLayer, UpgradePromptLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
 import { ObjectivesLayer } from 'src/client/ui/layouts/ui.objectives'
+import { OnlinePlayersLayer } from 'src/client/ui/layouts/ui.onlinePlayers'
 import { ParticlesLayer } from 'src/client/ui/layouts/ui.particles'
 import { PlayerSettingsLayer, PlayerSettingsPanelLayer } from 'src/client/ui/layouts/ui.playerSettings'
 import { PlayerStatsLayer, PlayerStatsPanelLayer } from 'src/client/ui/layouts/ui.playerStats'
@@ -62,6 +63,7 @@ export function SetupUI() {
 		toastHostLayer,
 		new ParticlesLayer(),
 		new ObjectivesLayer(),
+		new OnlinePlayersLayer(),
 		new PlayerSettingsLayer(),
 		new PlayerSettingsPanelLayer(),
 		new PlayerStatsLayer(),
