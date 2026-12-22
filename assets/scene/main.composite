@@ -816,10 +816,6 @@
             "email": "",
             "tags": [],
             "layout": {
-              "base": {
-                "x": -6,
-                "y": -2
-              },
               "parcels": [
                 {
                   "x": -6,
@@ -1269,7 +1265,11 @@
                   "x": 7,
                   "y": 5
                 }
-              ]
+              ],
+              "base": {
+                "x": -6,
+                "y": -2
+              }
             },
             "silenceVoiceChat": false,
             "disablePortableExperiences": false,
