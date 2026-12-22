@@ -1,6 +1,5 @@
 import { AvatarAnchorPointType, AvatarAttach, Billboard, BillboardMode, engine, Entity, Font, GltfContainer, Material, MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, PlayerIdentityData, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { CARRY_SLOTS, POP_COLORS, RAIN_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -12,6 +11,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type VacuumView = {
@@ -163,7 +163,7 @@ export namespace Vacuums {
 			invisibleMeshesCollisionMask: 0,
 		})
 
-		if (isSameUserId(address, getPlayer()?.userId) && emitter === null) {
+		if (isSameUserId(address, getLocalUserId()) && emitter === null) {
 			emitter = createEmitter(pack)
 		}
 
@@ -239,7 +239,7 @@ export namespace Vacuums {
 		address: string,
 		dt     : number
 	): void {
-		const counts   = previewCount !== null && isSameUserId(address, getPlayer()?.userId)
+		const counts   = previewCount !== null && isSameUserId(address, getLocalUserId())
 			? [previewCount, ...Array(CARRY_SLOTS - 1).fill(0)]
 			: BubbleField.getCarried(address)
 		const capacity = BubbleField.getStatsFor(address).backpackCapacity

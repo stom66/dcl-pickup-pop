@@ -1,6 +1,5 @@
 import { ColliderLayer, EasingFunction, engine, Entity, GltfContainer, InputModifier, MainCamera, Transform, Tween, VirtualCamera } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -12,6 +11,7 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type DoorState = 'unknown' | 'closed' | 'waiting' | 'opening' | 'open'
@@ -102,7 +102,7 @@ export namespace ShopDoor {
 	// MARK: update
 	function update(): void {
 		if (previewing) return
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		if (stats === null) return
 		const now = Date.now()

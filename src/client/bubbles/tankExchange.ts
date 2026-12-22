@@ -1,6 +1,5 @@
 import { ColliderLayer, engine, Entity, Font, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -12,6 +11,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type Column = {
@@ -139,7 +139,7 @@ export namespace TankExchange {
 	// MARK: getHeld
 	/** Full tanks the local player holds, per colour. */
 	function getHeld(): number[] {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		return POP_COLORS.map((_, index) => stats?.launchesByColor?.[index] ?? 0)
 	}

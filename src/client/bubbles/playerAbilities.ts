@@ -1,5 +1,4 @@
 import { AvatarLocomotionSettings, engine, InputAction, inputSystem, PointerEventType, Transform } from '@dcl/sdk/ecs'
-import { getPlayer } from '@dcl/sdk/players'
 import { emitConfetti, getScreenCenter, ParticleHostLayer } from '@stom66/dcl-ui-component-kit'
 
 import { getOfferedUpgrades, getUpgradedStats, PlayerStats, UpgradeDefinition, UpgradeId } from 'src/shared/upgrades'
@@ -10,6 +9,7 @@ import { PickupRings } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenStage } from 'src/client/ui/screenStage'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -176,7 +176,7 @@ export namespace PlayerAbilities {
 		const points = Math.max(BubbleField.getLocalUnspentPoints(), previewing ? 1 : 0)
 		if (points <= 0) return { points: 0, options: [], waiting: false }
 
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		const ranks  = BubbleField.getRanks(userId)
 		const bonus  = BubbleField.getReachBonus(userId)
 		const stats  = BubbleField.getLocalStats()
@@ -221,7 +221,7 @@ export namespace PlayerAbilities {
 		)
 		if (!isReal) return
 
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		pendingChoice   = id
 		pendingRank     = BubbleField.getRanks(userId)[id] ?? 0
 		choiceToken     = choiceToken >= 0x7ffffffe ? 1 : choiceToken + 1
@@ -263,7 +263,7 @@ export namespace PlayerAbilities {
 	function settleChoice(): void {
 		if (pendingChoice === null) return
 
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		const rank   = BubbleField.getRanks(userId)[pendingChoice] ?? 0
 		if (rank > pendingRank) {
 			pendingChoice = null

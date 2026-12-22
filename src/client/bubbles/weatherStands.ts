@@ -1,6 +1,5 @@
 import { engine, InputAction, pointerEventsSystem, TextShape } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedWeather } from 'src/shared/components/definitions/shared.weather'
@@ -16,6 +15,7 @@ import { createShopComputer, setComputerScreenColor, setShopComputerVisible, Sho
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type StandView = {
@@ -243,7 +243,7 @@ export namespace WeatherStands {
 
 	// MARK: carriedPops
 	function carriedPops(): number {
-		return sumCounts(BubbleField.getCarried(getPlayer()?.userId))
+		return sumCounts(BubbleField.getCarried(getLocalUserId()))
 	}
 
 

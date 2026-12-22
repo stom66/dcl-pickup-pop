@@ -1,6 +1,5 @@
 import { ColliderLayer, EasingFunction, engine, Entity, GltfContainer, GltfNodeModifiers, PlayerIdentityData, Transform, Tween, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, canCollectColor, CARRY_SLOTS, getLevelInfo, getSpawnStaggerMs, POP_COLORS, RAIN_COLORS, unpackColor, unpackX, unpackZ } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -20,6 +19,7 @@ import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { SystemProfiler } from 'src/client/bubbles/systemProfiler'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type BubbleView = {
@@ -188,7 +188,7 @@ export namespace BubbleField {
 	 * shown to them and cannot be collected.
 	 */
 	export function getLocalUnlocked(): number {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		return clampUnlocked(userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.unlockedColors : 1)
 	}
 
@@ -209,7 +209,7 @@ export namespace BubbleField {
 	 * so the progress meter moves the moment a bubble is picked up.
 	 */
 	export function getLocalTotal(): number {
-		return getScore(getPlayer()?.userId) + pending.size
+		return getScore(getLocalUserId()) + pending.size
 	}
 
 
@@ -244,7 +244,7 @@ export namespace BubbleField {
 	 * a full pack while the bar is empty.
 	 */
 	export function getLocalCarriedTotal(): number {
-		return sumCounts(getCarried(getPlayer()?.userId)) + pending.size
+		return sumCounts(getCarried(getLocalUserId())) + pending.size
 	}
 
 
@@ -256,7 +256,7 @@ export namespace BubbleField {
 	export function isLocalPackFull(): boolean {
 		const capacity = getLocalStats().backpackCapacity
 		if (capacity <= 0) return false
-		return sumCounts(getCarried(getPlayer()?.userId)) >= capacity
+		return sumCounts(getCarried(getLocalUserId())) >= capacity
 	}
 
 
@@ -415,7 +415,7 @@ export namespace BubbleField {
 	 * True once the local player has bought an ability at the ability shop.
 	 */
 	export function localOwns(ability: AbilityId): boolean {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		if (stats === null) return false
 		return ability === 'pulse' ? stats.ownsPulse === true : stats.ownsMortar === true
@@ -446,7 +446,7 @@ export namespace BubbleField {
 	 * changes the moment a level is reached.
 	 */
 	export function getLocalStats(): PlayerStats {
-		return getCachedStats(LOCAL_STATS_KEY, getPlayer()?.userId, getLocalTotal())
+		return getCachedStats(LOCAL_STATS_KEY, getLocalUserId(), getLocalTotal())
 	}
 
 
@@ -479,7 +479,7 @@ export namespace BubbleField {
 	 * so the server agrees the points exist.
 	 */
 	export function getLocalUnspentPoints(): number {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		return getUnspentPoints(getLevelInfo(getScore(userId)).level, getRanks(userId))
 	}
 
@@ -559,7 +559,7 @@ export namespace BubbleField {
 	export function handleCollect(data: NotifyBubblesCollectPayload): void {
 		if (data.epoch !== epoch) return
 
-		const isLocal = isSameUserId(data.userId, getPlayer()?.userId)
+		const isLocal = isSameUserId(data.userId, getLocalUserId())
 		// A collector we cannot see still gets a visible flight, up and away
 		const target  = isLocal ? engine.PlayerEntity : findPlayerEntity(data.userId)
 		const now     = Date.now()
@@ -615,7 +615,7 @@ export namespace BubbleField {
 	 * (an ascension), drops the pops they can no longer collect.
 	 */
 	function checkUnlocked(): void {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		// No stats yet is not "only red": wiping the field here would hide
 		// colours that load a moment later

@@ -1,5 +1,4 @@
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { ButtonText, Column, FontAwesome, Layer, Row, Text, ZoneType, getTheme } from '@stom66/dcl-ui-component-kit'
 
@@ -14,6 +13,7 @@ import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
 import { ScreenStage } from 'src/client/ui/screenStage'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -92,7 +92,7 @@ export class RewardsLayer extends Layer {
 	/** True while the local player still has a reward waiting to be claimed. */
 	private hasPending(): boolean {
 		if (this.previewing) return true
-		const userId  = getPlayer()?.userId
+		const userId  = getLocalUserId()
 		const pending = userId ? ComponentStore.getOrNull(PlayerRewards, userId)?.pending : undefined
 		return (pending?.length ?? 0) > 0
 	}
@@ -105,7 +105,7 @@ export class RewardsLayer extends Layer {
 		const now = Date.now()
 		if (now - this.joinedAt < RewardSettings.FIRST_POPUP_DELAY_MS || now < this.showAfter) return []
 
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		const offer  = this.previewing
 			? PREVIEW_OFFER
 			: userId ? ComponentStore.getOrNull(PlayerRewards, userId)?.pending[0] : undefined

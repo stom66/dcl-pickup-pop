@@ -1,5 +1,4 @@
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { Column, Layer, Text, ZoneType, getTheme } from '@stom66/dcl-ui-component-kit'
 
@@ -13,6 +12,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Roombas } from 'src/client/bubbles/roombas'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type StatRow = {
@@ -167,7 +167,7 @@ export class PlayerStatsPanelLayer extends Layer {
 
 	// MARK: body
 	protected body() {
-		const userId   = getPlayer()?.userId
+		const userId   = getLocalUserId()
 		const byColor  = BubbleField.getPopsByColor(userId)
 		const tankFill = BubbleField.getTankFill(userId)
 		const launched = (userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.tanksLaunched : 0) ?? 0

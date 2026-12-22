@@ -39,6 +39,12 @@ type PendingCollect = {
 	colors: number[]
 }
 
+/** Pops a player's Roombas took since the last flush, by colour. */
+type PendingRoomba = {
+	userId: string
+	colors: number[]
+}
+
 
 /** The tank fields a deposit, a launch, or an unlock reads and writes. */
 type RunStats = {
@@ -80,6 +86,8 @@ export namespace BubbleManager {
 	const bubbles          = new Map<number, Bubble>()
 	const pendingSpawn     : number[] = []
 	const pendingCollect   = new Map<string, PendingCollect>()
+	// Roomba pickups are applied with the next collect flush, not one stats write per pickup
+	const pendingRoomba    = new Map<string, PendingRoomba>()
 	const missingTransform = new Set<string>()
 	const lastPulseAt      = new Map<string, number>()
 	const zoops            = new Map<string, Zoop>()
@@ -342,6 +350,7 @@ export namespace BubbleManager {
 	 * first so a client never sees its prediction confirmed before the count.
 	 */
 	function flushCollects(): void {
+		flushRoombaAwards()
 		if (pendingCollect.size === 0) return
 
 		for (const { userId, ids, colors } of pendingCollect.values()) {
@@ -354,6 +363,23 @@ export namespace BubbleManager {
 		}
 
 		pendingCollect.clear()
+	}
+
+
+	// MARK: flushRoombaAwards
+	/**
+	 * Applies queued Roomba pickups to each owner's score and backpack. Each
+	 * Roomba can pick up ten times a second, and every backpack write sends
+	 * the owner's whole synced stats to every client, so they are batched
+	 * into the collect flush.
+	 */
+	function flushRoombaAwards(): void {
+		if (pendingRoomba.size === 0) return
+		for (const { userId, colors } of pendingRoomba.values()) {
+			awardXp(userId, colors.length)
+			countColors(userId, colors)
+		}
+		pendingRoomba.clear()
 	}
 
 
@@ -704,6 +730,7 @@ export namespace BubbleManager {
 	export function dropPending(userId: string): void {
 		const key = normalizeUserId(userId)
 		pendingCollect.delete(key)
+		pendingRoomba.delete(key)
 		lastPulseAt.delete(key)
 		lastMortarAt.delete(key)
 		zoops.delete(key)
@@ -1127,7 +1154,8 @@ export namespace BubbleManager {
 	 * Free space in a player's backpack, counting pickups still queued.
 	 */
 	export function getBackpackRoom(userId: string): number {
-		const queued  = pendingCollect.get(normalizeUserId(userId))?.ids.length ?? 0
+		const key     = normalizeUserId(userId)
+		const queued  = (pendingCollect.get(key)?.ids.length ?? 0) + (pendingRoomba.get(key)?.colors.length ?? 0)
 		const carried = sumCounts(ComponentStore.getOrNull(PlayerBubbleStats, userId)?.carried ?? [])
 		return Math.max(0, getStatsFor(userId).backpackCapacity - carried - queued)
 	}
@@ -1163,8 +1191,10 @@ export namespace BubbleManager {
 		for (const id of ids) removeBubble(id)
 		totalCollected += ids.length
 
-		awardXp(owner, ids.length)
-		countColors(owner, ids.map(() => color))
+		const key   = normalizeUserId(owner)
+		const entry = pendingRoomba.get(key)
+		if (entry) for (let i = 0; i < ids.length; i++) entry.colors.push(color)
+		else pendingRoomba.set(key, { userId: owner, colors: ids.map(() => color) })
 		void net.send(MessageType.NOTIFY_ROOMBAS_COLLECT, stampSentAt({ epoch, roombaId, ids }))
 	}
 
@@ -1640,6 +1670,12 @@ export namespace BubbleManager {
 			awardXp(entry.userId, entry.ids.length)
 			countColors(entry.userId, entry.colors)
 		}
+		const roomba = pendingRoomba.get(key)
+		if (roomba) {
+			pendingRoomba.delete(key)
+			awardXp(roomba.userId, roomba.colors.length)
+			countColors(roomba.userId, roomba.colors)
+		}
 
 		departed.add(key)
 		choiceTokens.delete(key)
@@ -1666,6 +1702,8 @@ export namespace BubbleManager {
 		pendingSpawn.length = 0
 		zoops.clear()
 		pendingCollect.clear()
+		// Already taken and shown flying into Roombas, so still awarded
+		flushRoombaAwards()
 		spawnAccum = 0
 		void net.send(MessageType.NOTIFY_BUBBLES_CLEAR, stampSentAt({ epoch }))
 		publishStats()

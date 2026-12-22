@@ -1,6 +1,5 @@
 import { engine, InputAction, pointerEventsSystem, TextShape } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { ShopSettings, TANK_RANGE_SPOT } from 'src/shared/shop'
 import { sumCounts } from 'src/shared/tanks'
@@ -12,6 +11,7 @@ import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, 
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -86,7 +86,7 @@ export namespace TankRangeShop {
 	// MARK: labelText
 	function labelText(): string {
 		const upgrade = getUpgrade(UpgradeId.DEPOSIT_RANGE)
-		const ranks   = BubbleField.getRanks(getPlayer()?.userId)
+		const ranks   = BubbleField.getRanks(getLocalUserId())
 		const rank    = ranks[UpgradeId.DEPOSIT_RANGE]
 		const max     = upgrade?.maxRank ?? 0
 		const stats   = BubbleField.getLocalStats()
@@ -103,7 +103,7 @@ export namespace TankRangeShop {
 	function tryUpgrade(): void {
 		if (computer === null) return
 
-		const ranks = BubbleField.getRanks(getPlayer()?.userId)
+		const ranks = BubbleField.getRanks(getLocalUserId())
 		if (!canUpgrade(ranks, UpgradeId.DEPOSIT_RANGE)) {
 			Tanks.showHint('Your tank range is as long as it gets', HINT_COLOR)
 			return
@@ -111,7 +111,7 @@ export namespace TankRangeShop {
 
 		const rank    = ranks[UpgradeId.DEPOSIT_RANGE]
 		const cost    = getDepositRangeCost(rank)
-		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
+		const carried = sumCounts(BubbleField.getCarried(getLocalUserId()))
 		if (carried < cost) {
 			Tanks.showHint(`That upgrade costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return

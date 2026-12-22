@@ -1,6 +1,5 @@
 import { Billboard, BillboardMode, ColliderLayer, engine, Entity, Font, GltfContainer, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import type { GameIconId } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS, POP_COLORS, WHITE_POP } from 'src/shared/bubbles'
@@ -21,6 +20,7 @@ import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type Tank = {
@@ -179,7 +179,7 @@ export namespace Tanks {
 		const tank = tanks[data.color]
 		if (!tank) return
 
-		const isLocal  = isSameUserId(data.userId, getPlayer()?.userId)
+		const isLocal  = isSameUserId(data.userId, getLocalUserId())
 		const position = getTankPosition(data.color)
 
 		tank.flashUntil = Date.now() + FLASH_MS
@@ -200,7 +200,7 @@ export namespace Tanks {
 
 	// MARK: update
 	function update(dt: number): void {
-		const userId    = getPlayer()?.userId
+		const userId    = getLocalUserId()
 		const fill      = BubbleField.getTankFill(userId)
 		const now       = Date.now()
 		const unlocked  = BubbleField.getLocalUnlocked()

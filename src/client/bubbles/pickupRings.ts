@@ -1,11 +1,11 @@
 import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, PlayerIdentityData, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type Ring = {
@@ -78,7 +78,7 @@ export namespace PickupRings {
 	function update(): void {
 		for (const ring of rings.values()) ring.seen = false
 
-		const localId = getPlayer()?.userId
+		const localId = getLocalUserId()
 		const local   = Transform.getOrNull(engine.PlayerEntity)
 		if (localId && local) {
 			placeRing(localId, engine.PlayerEntity, local.position.y, localDiameter(BubbleField.getLocalStats().pickupDiameter), true)

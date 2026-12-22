@@ -1,12 +1,12 @@
 import { engine, Transform, UiCanvasInformation } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import { easingFunctions } from '@stom66/dcl-ui-component-kit'
 
 import { RAIN_COLORS } from 'src/shared/bubbles'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Vacuums } from 'src/client/bubbles/vacuums'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -306,7 +306,7 @@ export namespace ScreenParticles {
 	// MARK: carriedTints
 	/** Colours of the pops the local player carries, one entry per colour held. */
 	function carriedTints(): Color4[] {
-		const carried = BubbleField.getCarried(getPlayer()?.userId)
+		const carried = BubbleField.getCarried(getLocalUserId())
 		const tints   = POP_TINTS.filter((_, index) => (carried[index] ?? 0) > 0)
 		return tints.length > 0 ? tints : [POP_TINTS[0]]
 	}

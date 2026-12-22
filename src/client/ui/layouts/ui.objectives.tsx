@@ -1,5 +1,4 @@
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs from '@dcl/sdk/react-ecs'
 import { Column, FontAwesome, Layer, ProgressBar, Row, Text, ZoneType, alpha, getTheme } from '@stom66/dcl-ui-component-kit'
 
@@ -12,6 +11,7 @@ import { getTankCapacity } from 'src/shared/tanks'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -168,7 +168,7 @@ export class ObjectivesLayer extends Layer {
 	// MARK: body
 	protected body() {
 		const theme     = getTheme()
-		const userId    = getPlayer()?.userId
+		const userId    = getLocalUserId()
 		const stats     = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		const unlocked  = BubbleField.getLocalUnlocked()
 		const objective = getObjective({

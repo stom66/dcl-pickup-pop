@@ -13,6 +13,7 @@ import { isSameUserId } from 'src/shared/utils/userId'
 
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuSectionHeader, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type AdminTarget = {
@@ -45,7 +46,7 @@ let sentAt   = 0
  * admin request against the admin list itself.
  */
 function canUseAdmin(): boolean {
-	return IS_DEV || isAdmin(getPlayer()?.userId)
+	return IS_DEV || isAdmin(getLocalUserId())
 }
 
 

@@ -1,6 +1,5 @@
 import { engine } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import type { GameIconId } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
@@ -21,6 +20,7 @@ import { TankRangeShop } from 'src/client/bubbles/tankRangeShop'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { WeatherStands } from 'src/client/bubbles/weatherStands'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type StationShot = {
@@ -243,7 +243,7 @@ export namespace ShopStations {
 
 	// MARK: localProgress
 	function localProgress(): { level: number, ascensions: number, launchesByColor: readonly number[] } | null {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		if (stats === null) return null
 		return {

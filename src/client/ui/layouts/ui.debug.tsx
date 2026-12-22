@@ -1,6 +1,5 @@
 import { MapComponentDefinition } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { ButtonText, Code, Column, H5, Header, Layer, PropsController, Row, Text, ZoneType, getTheme, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
@@ -42,6 +41,7 @@ import { previewReward } from 'src/client/ui/layouts/ui.rewards'
 import { showWelcomeLetter } from 'src/client/ui/layouts/ui.welcome'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
 import { ScreenStage } from 'src/client/ui/screenStage'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type DebugField = {
@@ -309,7 +309,7 @@ function readLocalScore(userId: string | undefined): number {
  * request against the admin list itself.
  */
 function canUseDebug(): boolean {
-	return IS_DEV || isAdmin(getPlayer()?.userId)
+	return IS_DEV || isAdmin(getLocalUserId())
 }
 
 
@@ -367,7 +367,7 @@ function requestBubbleMax(maxBubbles: number): void {
 // MARK: requestReachChange
 /** Adds `delta` metres to the local player's reach bonus; 0 resets it. */
 function requestReachChange(delta: number): void {
-	const current = BubbleField.getReachBonus(getPlayer()?.userId)
+	const current = BubbleField.getReachBonus(getLocalUserId())
 	const next    = delta === 0 ? 0 : Math.max(0, Math.min(UpgradeSettings.MAX_REACH_BONUS, current + delta))
 	ClientMessaging.requestBubblesReach(next)
 }
@@ -423,7 +423,7 @@ function requestScoreChange(delta: number): void {
 
 // MARK: requestScoreReset
 function requestScoreReset(): void {
-	const current = readLocalScore(getPlayer()?.userId)
+	const current = readLocalScore(getLocalUserId())
 	if (current === 0) return
 	ClientMessaging.requestPlayerScoreChange(-current)
 }
@@ -626,7 +626,7 @@ export class DebugMenuPanelLayer extends Layer {
 	// MARK: scoreRows
 	/** Local score. The server accepts changes only in development or from an admin wallet. */
 	private scoreRows(): ReactEcs.JSX.Element[] {
-		const score = readLocalScore(getPlayer()?.userId)
+		const score = readLocalScore(getLocalUserId())
 
 		return [
 			this.sectionHeader('score', `POPS (SCORE): ${formatNumber(score)}`),
@@ -774,7 +774,7 @@ export class DebugComponentsLayer extends Layer {
 
 		if (this.didBindPlayer) return
 
-		this.userId = getPlayer()?.userId
+		this.userId = getLocalUserId()
 		if (!this.userId) return
 
 		this.didBindPlayer = true

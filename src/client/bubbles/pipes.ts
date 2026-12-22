@@ -1,6 +1,5 @@
 import { Billboard, BillboardMode, engine, Entity, Font, Material, MaterialTransparencyMode, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -15,6 +14,7 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type PipeView = {
@@ -90,7 +90,7 @@ export namespace Pipes {
 	 * a pipe shows only the local player's own state.
 	 */
 	export function playDrain(data: NotifyBubblesPipeDrainPayload): void {
-		if (!isSameUserId(data.userId, getPlayer()?.userId)) return
+		if (!isSameUserId(data.userId, getLocalUserId())) return
 		if (!views[data.color] || data.amount <= 0) return
 		const position = getTankPosition(data.color)
 		playThrough(data.color, data.amount, position.x, BS.FLOOR_Y + TS.HEIGHT, position.z)
@@ -159,7 +159,7 @@ export namespace Pipes {
 
 	// MARK: getLocalStats
 	function getLocalStats() {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		return userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 	}
 

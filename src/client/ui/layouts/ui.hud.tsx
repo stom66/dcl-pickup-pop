@@ -1,6 +1,5 @@
 import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
 import { Background, GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getRotatedUVs, getTheme, tweenValue } from '@stom66/dcl-ui-component-kit'
 
@@ -15,6 +14,7 @@ import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
 import { fitFontSize } from 'src/client/ui/fitFontSize'
 import { ScreenStage } from 'src/client/ui/screenStage'
 import { upgradeCardRestCenter, upgradeCardSize } from 'src/client/ui/upgradeCardPlace'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -557,7 +557,7 @@ export class HudLayer extends Layer {
 	 */
 	private packRow(): ReactEcs.JSX.Element {
 		const theme     = getTheme()
-		const carried   = BubbleField.getCarried(getPlayer()?.userId)
+		const carried   = BubbleField.getCarried(getLocalUserId())
 		const held      = sumCounts(carried)
 		const capacity  = Math.max(1, BubbleField.getLocalStats().backpackCapacity)
 		const full      = BubbleField.isLocalPackFull()
@@ -722,7 +722,7 @@ export class HudLayer extends Layer {
 	protected body() {
 		const total   = BubbleField.getLocalTotal()
 		const banner  = Tanks.getBanner()
-		const full    = getPlayer() !== null && BubbleField.isLocalPackFull()
+		const full    = getLocalUserId() !== undefined && BubbleField.isLocalPackFull()
 		const canvas  = virtualCanvas().height
 		// Keeps BACKPACK FULL about a third of the way up, higher when the stack is taller
 		const minimum = Math.round(canvas / 3) - ROOT_MARGIN - FULL_GAP

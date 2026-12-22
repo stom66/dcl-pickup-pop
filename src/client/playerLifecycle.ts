@@ -3,6 +3,8 @@ import { getPlayer, onEnterScene, onLeaveScene } from '@dcl/sdk/players'
 import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
 
+import { getLocalUserId } from 'src/client/localPlayer'
+
 
 type ScenePlayer = NonNullable<ReturnType<typeof getPlayer>>
 
@@ -18,7 +20,7 @@ export type ClientPlayerSceneEventPayload = {
  * Compares wallet/guest ids, never ECS entity references.
  */
 function isLocalPlayerId(userId: string): boolean {
-	return isSameUserId(getPlayer()?.userId, userId)
+	return isSameUserId(getLocalUserId(), userId)
 }
 
 

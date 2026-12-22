@@ -1,6 +1,5 @@
 import { engine, InputAction, pointerEventsSystem, TextShape } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
@@ -16,6 +15,7 @@ import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type ShopView = {
@@ -184,7 +184,7 @@ export namespace AbilityShop {
 
 	// MARK: mortarRank
 	function mortarRank(): number {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		if (!userId) return 0
 		return ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0
 	}
@@ -203,7 +203,7 @@ export namespace AbilityShop {
 
 	// MARK: carriedPops
 	function carriedPops(): number {
-		return sumCounts(BubbleField.getCarried(getPlayer()?.userId))
+		return sumCounts(BubbleField.getCarried(getLocalUserId()))
 	}
 
 

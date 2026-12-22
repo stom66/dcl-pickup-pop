@@ -1,6 +1,5 @@
 import { Billboard, BillboardMode, EasingFunction, engine, Entity, Font, Material, MeshRenderer, TextShape, Transform, Tween } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { FontAwesome, Text, getTheme, resolveFontAwesomeIcon, showToast } from '@stom66/dcl-ui-component-kit'
 
@@ -20,6 +19,7 @@ import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type View = {
@@ -154,7 +154,7 @@ export namespace SpecialPops {
 	 * confetti and a toast saying what it gave.
 	 */
 	export function handleCollected(data: NotifySpecialPopCollectedPayload): void {
-		if (!isSameUserId(data.userId, getPlayer()?.userId)) return
+		if (!isSameUserId(data.userId, getLocalUserId())) return
 
 		const golden = data.kind === SpecialPopKind.GOLDEN
 		const parts  : string[] = []

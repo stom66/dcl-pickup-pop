@@ -1,7 +1,6 @@
 import { engine } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { FontAwesome, hideToast, Text, getTheme, showToast } from '@stom66/dcl-ui-component-kit'
 
@@ -17,6 +16,7 @@ import { PopAudio } from 'src/client/bubbles/popAudio'
 import { fitFontSize } from 'src/client/ui/fitFontSize'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
 import { ScreenStage } from 'src/client/ui/screenStage'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -74,7 +74,7 @@ export namespace MilestoneToasts {
 
 	// MARK: handleUnlocked
 	export function handleUnlocked(data: NotifyMilestoneUnlockedPayload): void {
-		if (!isSameUserId(data.userId, getPlayer()?.userId)) return
+		if (!isSameUserId(data.userId, getLocalUserId())) return
 
 		const milestone = MILESTONES_BY_ID.get(data.id)
 		if (!milestone) {

@@ -1,5 +1,4 @@
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { FontAwesome, Layer, Row, Text, ZoneType, alpha, getTheme, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
@@ -13,6 +12,7 @@ import { clockSync } from 'src/shared/utils/clockSync'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { restRemainingMs } from 'src/client/ui/layouts/ui.rest'
 import { weatherClearance } from 'src/client/ui/layouts/ui.weather'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type Chip = {
@@ -80,7 +80,7 @@ export class BoostsLayer extends Layer {
 
 	// MARK: body
 	protected body() {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		if (!userId) return []
 
 		const now    = Date.now() - clockSync.getOffset()

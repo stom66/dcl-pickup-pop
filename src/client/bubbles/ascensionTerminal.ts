@@ -1,6 +1,5 @@
 import { engine, InputAction, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { AscensionSettings as AS, getPerkPoints, isAscensionUnlocked, isNearTerminal } from 'src/shared/ascension'
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
@@ -14,6 +13,7 @@ import { ShopSigns } from 'src/client/bubbles/shopSigns'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 export type AscensionView = {
@@ -114,7 +114,7 @@ export namespace AscensionTerminal {
 	 * The local player's ascension state, for the panel.
 	 */
 	export function getView(): AscensionView {
-		const userId     = getPlayer()?.userId
+		const userId     = getLocalUserId()
 		const stats      = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		const ascensions = stats?.ascensions ?? 0
 		const perks      = stats?.perks ?? 0
@@ -224,7 +224,7 @@ export namespace AscensionTerminal {
 	 * Saved progress that is already unlocked plays nothing.
 	 */
 	function announceUnlock(view: AscensionView): void {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		if (!userId || ComponentStore.getOrNull(PlayerBubbleStats, userId) === null) return
 		const now = Date.now()
 		if (statsSeen === 0) statsSeen = now

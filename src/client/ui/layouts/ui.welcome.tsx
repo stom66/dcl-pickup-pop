@@ -1,5 +1,4 @@
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { Backdrop, ButtonText, Column, FontAwesome, H1, Layer, Text, ZoneType, getTheme } from '@stom66/dcl-ui-component-kit'
 
@@ -9,6 +8,7 @@ import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 
 import { playFactoryTour } from 'src/client/bubbles/factoryTour'
 import { ScreenStage } from 'src/client/ui/screenStage'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -33,7 +33,7 @@ const LINES = [
  * visit as it starts, so a first login is `sessionsPlayed === 1`.
  */
 function isFirstLogin(): boolean {
-	const userId = getPlayer()?.userId
+	const userId = getLocalUserId()
 	if (!userId) return false
 	return Number(ComponentStore.getOrNull(PlayerActivity, userId)?.sessionsPlayed) === 1
 }

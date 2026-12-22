@@ -1,6 +1,5 @@
 import { ColliderLayer, engine, Entity, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextAlignMode, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerMilestones } from 'src/shared/components/definitions/shared.playerMilestones'
@@ -11,6 +10,7 @@ import { MilestoneWallSettings as AW } from 'src/shared/shop'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BOARD_BOTTOM, createBoardGlyph, createBoardPanel, createBoardRoot, createBoardText, FACE_Z, isLocalPlayerInShop, setBoardVisible, setTextIfChanged } from 'src/client/bubbles/shopBoardKit'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type Tile = {
@@ -147,7 +147,7 @@ export namespace MilestoneWall {
 		}
 		if (!inShop) return
 
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		if (!userId) return
 
 		const unlocked = new Set(ComponentStore.getOrNull(PlayerMilestones, userId)?.ids ?? [])

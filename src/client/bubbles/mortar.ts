@@ -1,6 +1,5 @@
 import { engine, Entity, Font, InputAction, inputSystem, MeshRenderer, ParticleSystem, PBParticleSystem_SimulationSpace, PointerEvents, PointerEventType, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import { resolveGameIcon } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
@@ -15,6 +14,7 @@ import { DustSprites } from 'src/client/bubbles/dustSprites'
 import { applyRingMaterial, RING_ROTATION } from 'src/client/bubbles/pickupRings'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { getLocalPlayerPreferences } from 'src/client/playerPreferences'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type Shot = {
@@ -163,7 +163,7 @@ export namespace Mortar {
 		const length = Math.hypot(forward.x, forward.z)
 		if (!length || !BubbleField.fireZoop(forward, player.position)) return
 
-		const userId   = getPlayer()?.userId
+		const userId   = getLocalUserId()
 		const rank     = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId)?.mortarCooldownRank ?? 0 : 0
 		const stats    = BubbleField.getLocalStats()
 		const heading  = Math.atan2(forward.x, forward.z) * 180 / Math.PI

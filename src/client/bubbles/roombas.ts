@@ -1,6 +1,5 @@
 import { Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, Font, InputAction, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, Tween, TweenLoop, TweenSequence } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -27,6 +26,7 @@ import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type RoombaView = {
@@ -328,7 +328,7 @@ export namespace Roombas {
 	 * How many Roombas the local player owns, of every colour.
 	 */
 	export function getOwnedCount(): number {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		let count = 0
 		for (const roomba of latest) if (isSameUserId(roomba.owner, userId)) count += 1
 		return count
@@ -340,7 +340,7 @@ export namespace Roombas {
 	 * How many Roombas of `color` the local player owns.
 	 */
 	export function getOwnedOfColor(color: number): number {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		let count = 0
 		for (const roomba of latest) if (roomba.color === color && isSameUserId(roomba.owner, userId)) count += 1
 		return count
@@ -369,7 +369,7 @@ export namespace Roombas {
 			return
 		}
 		BubbleField.handleRoombaCollect(data, view?.intake ?? null)
-		if (!view || !isSameUserId(view.owner, getPlayer()?.userId)) return
+		if (!view || !isSameUserId(view.owner, getLocalUserId())) return
 
 		const count = Math.min(data.ids.length, TO_OWNER_MAX)
 		timers.setTimeout(() => {
@@ -851,7 +851,7 @@ export namespace Roombas {
 	// MARK: isOtherOwner
 	/** True when this Roomba belongs to someone other than the local player. */
 	function isOtherOwner(owner: string): boolean {
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		if (!userId) return false
 		return !isSameUserId(owner, userId)
 	}
@@ -1029,7 +1029,7 @@ export namespace Roombas {
 	 */
 	function syncOwnMarks(view: RoombaView): void {
 		if (view.ownMarks !== null) return
-		const userId = getPlayer()?.userId
+		const userId = getLocalUserId()
 		if (!userId) return
 		if (!isSameUserId(view.owner, userId)) {
 			view.ownMarks = []
@@ -1333,7 +1333,7 @@ export namespace Roombas {
 	 * Roombas the local player may own at once, with their Roomba perks.
 	 */
 	export function getLocalCap(): number {
-		return getRoombaCap(BubbleField.getPerks(getPlayer()?.userId))
+		return getRoombaCap(BubbleField.getPerks(getLocalUserId()))
 	}
 
 
@@ -1455,7 +1455,7 @@ export namespace Roombas {
 		}
 
 		const cost    = getNextCost(color)
-		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
+		const carried = sumCounts(BubbleField.getCarried(getLocalUserId()))
 		if (carried < cost) {
 			Tanks.showHint(`A Roomba costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
@@ -1501,8 +1501,8 @@ export namespace Roombas {
 	function updateSpeedShop(): void {
 		if (speedShop === null) return
 		const shop   = speedShop
-		const rank   = speedRankOf(getPlayer()?.userId)
-		const lights = hasLights(getPlayer()?.userId)
+		const rank   = speedRankOf(getLocalUserId())
+		const lights = hasLights(getLocalUserId())
 		const total  = RS.MAX_SPEED_RANK + 1
 		const speed  = rank < RS.MAX_SPEED_RANK
 		const text   = getOwnedCount() === 0
@@ -1527,7 +1527,7 @@ export namespace Roombas {
 				},
 			},
 			() => {
-				if (speedRankOf(getPlayer()?.userId) < RS.MAX_SPEED_RANK) trySpeed()
+				if (speedRankOf(getLocalUserId()) < RS.MAX_SPEED_RANK) trySpeed()
 				else tryLights()
 			}
 		)
@@ -1541,14 +1541,14 @@ export namespace Roombas {
 			Tanks.showHint('Buy a Roomba before upgrading its speed', HINT_COLOR)
 			return
 		}
-		const rank = speedRankOf(getPlayer()?.userId)
+		const rank = speedRankOf(getLocalUserId())
 		if (rank >= RS.MAX_SPEED_RANK) {
 			Tanks.showHint('Your Roombas are as fast as they get', HINT_COLOR)
 			return
 		}
 
 		const cost    = getRoombaSpeedCost(rank)
-		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
+		const carried = sumCounts(BubbleField.getCarried(getLocalUserId()))
 		if (carried < cost) {
 			Tanks.showHint(`That upgrade costs ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return
@@ -1567,7 +1567,7 @@ export namespace Roombas {
 	 * why not.
 	 */
 	function tryLights(): void {
-		if (hasLights(getPlayer()?.userId)) {
+		if (hasLights(getLocalUserId())) {
 			Tanks.showHint('Your Roombas already have lights', HINT_COLOR)
 			return
 		}
@@ -1575,13 +1575,13 @@ export namespace Roombas {
 			Tanks.showHint('Buy a Roomba before giving it lights', HINT_COLOR)
 			return
 		}
-		if (speedRankOf(getPlayer()?.userId) < RS.MAX_SPEED_RANK) {
+		if (speedRankOf(getLocalUserId()) < RS.MAX_SPEED_RANK) {
 			Tanks.showHint('Finish the speed upgrades first', HINT_COLOR)
 			return
 		}
 
 		const cost    = RS.LIGHTS_COST
-		const carried = sumCounts(BubbleField.getCarried(getPlayer()?.userId))
+		const carried = sumCounts(BubbleField.getCarried(getLocalUserId()))
 		if (carried < cost) {
 			Tanks.showHint(`Roomba lights cost ${formatNumber(cost)} pops - you carry ${formatNumber(carried)}`, HINT_COLOR)
 			return

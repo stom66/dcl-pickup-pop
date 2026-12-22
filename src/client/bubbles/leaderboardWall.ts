@@ -1,6 +1,5 @@
 import { engine, Entity, Material, MeshRenderer, TextAlignMode, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import { resolveFontAwesomeIcon } from '@stom66/dcl-ui-component-kit'
 
 import { ComponentStore } from 'src/shared/components/componentStore'
@@ -10,6 +9,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { BOARD_BOTTOM, createBoardGlyph, createBoardPanel, createBoardRoot, createBoardText, FACE_Z, isLocalPlayerInShop, setBoardVisible, setTextIfChanged } from 'src/client/bubbles/shopBoardKit'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 type BoardRow = {
@@ -168,7 +168,7 @@ export namespace LeaderboardWall {
 		}
 		if (!inShop) return
 
-		const localId = getPlayer()?.userId
+		const localId = getLocalUserId()
 		for (const board of boards) {
 			const data = board.read()
 			board.rows.forEach((row, index) => drawRow(row, data[index], localId))

@@ -1,6 +1,5 @@
 import { executeTask } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { getPlayer } from '@dcl/sdk/players'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { Backdrop, ButtonText, Column, FontAwesome, H1, Layer, ProgressBar, Text, ZoneType, getTheme } from '@stom66/dcl-ui-component-kit'
 import { teleportTo } from '~system/RestrictedActions'
@@ -11,6 +10,7 @@ import { RewardSettings } from 'src/shared/rewards'
 import { clockSync } from 'src/shared/utils/clockSync'
 
 import { ScreenStage } from 'src/client/ui/screenStage'
+import { getLocalUserId } from 'src/client/localPlayer'
 
 
 // MARK: Vars
@@ -36,7 +36,7 @@ function formatClock(ms: number): string {
 // MARK: restLeaveBy
 /** Server time the local player's rest window ends, or 0. */
 export function localRestLeaveBy(): number {
-	const userId = getPlayer()?.userId
+	const userId = getLocalUserId()
 	return userId ? Number(ComponentStore.getOrNull(PlayerRewards, userId)?.restLeaveBy ?? 0) : 0
 }
 
