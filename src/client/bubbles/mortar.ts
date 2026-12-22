@@ -25,6 +25,8 @@ type Shot = {
 	speed    : number
 	duration : number
 	nextPuff : number
+	/** Ring diameter at launch; it shrinks from this to 0 after the run. */
+	diameter : number
 }
 
 
@@ -37,6 +39,8 @@ export type MortarSlot = {
 const GROUND_Y     = BS.FLOOR_Y + 0.07
 const HIDDEN_SCALE = Vector3.create(0, 0, 0)
 const MINT         = Color4.fromHexString('#70ffe1ff')
+/** How long the ring takes to shrink to nothing where its run ends. */
+const SHRINK_MS    = 300
 
 
 export namespace Mortar {
@@ -112,9 +116,16 @@ export namespace Mortar {
 		const elapsed   = now - firedAt
 		const transform = Transform.getMutable(root)
 		if (elapsed >= shot.duration) {
-			transform.scale = HIDDEN_SCALE
-			if (ParticleSystem.has(emitter)) ParticleSystem.getMutable(emitter).active = false
-			shot = null
+			if (ParticleSystem.has(emitter) && ParticleSystem.get(emitter).active) ParticleSystem.getMutable(emitter).active = false
+			const t = (elapsed - shot.duration) / SHRINK_MS
+			if (t >= 1) {
+				transform.scale = HIDDEN_SCALE
+				shot = null
+				return
+			}
+			// Ease in, so the ring lingers a moment then snaps shut
+			const size = shot.diameter * (1 - t * t)
+			transform.scale = Vector3.create(size, size, size)
 			return
 		}
 
@@ -178,6 +189,7 @@ export namespace Mortar {
 			speed   : stats.runSpeed * MS.SPEED_MULTIPLIER,
 			duration: getMortarDurationMs(rank),
 			nextPuff: now,
+			diameter,
 		}
 		const transform = Transform.getMutable(entity)
 		transform.scale    = Vector3.create(diameter, diameter, diameter)
