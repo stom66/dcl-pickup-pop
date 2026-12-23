@@ -20,10 +20,11 @@ import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
  */
 export namespace ScreenStage {
 
-	let cinematic       = false
-	let welcomeOccupies: () => boolean = () => false
-	let rewardOccupies : () => boolean = () => false
-	let restOccupies   : () => boolean = () => false
+	let cinematic        = false
+	let welcomeOccupies : () => boolean = () => false
+	let rewardOccupies  : () => boolean = () => false
+	let restOccupies    : () => boolean = () => false
+	let feedbackOccupies: () => boolean = () => false
 
 
 	// MARK: setWelcomeOccupier
@@ -54,6 +55,16 @@ export namespace ScreenStage {
 	 */
 	export function setRestOccupier(occupies: () => boolean): void {
 		restOccupies = occupies
+	}
+
+
+	// MARK: setFeedbackOccupier
+	/**
+	 * Registers the feedback panel. It sits in the middle of the screen, so
+	 * rewards, the rest prompt and notices wait until it closes.
+	 */
+	export function setFeedbackOccupier(occupies: () => boolean): void {
+		feedbackOccupies = occupies
 	}
 
 
@@ -88,9 +99,9 @@ export namespace ScreenStage {
 
 
 	// MARK: allowsReward
-	/** True when the reward popup may draw. The letter or a cinematic keeps it queued. */
+	/** True when the reward popup may draw. The letter, a cinematic, or the feedback panel keeps it queued. */
 	export function allowsReward(): boolean {
-		return !welcomeOccupies() && !isCinematic()
+		return !welcomeOccupies() && !isCinematic() && !feedbackOccupies()
 	}
 
 
@@ -100,7 +111,7 @@ export namespace ScreenStage {
 	 * reward popup keeps it queued.
 	 */
 	export function allowsRest(): boolean {
-		return !welcomeOccupies() && !isCinematic() && !rewardOccupies()
+		return !welcomeOccupies() && !isCinematic() && !rewardOccupies() && !feedbackOccupies()
 	}
 
 
@@ -111,6 +122,6 @@ export namespace ScreenStage {
 	 * prompt.
 	 */
 	export function allowsNotices(): boolean {
-		return !welcomeOccupies() && !isCinematic() && !rewardOccupies() && !restOccupies()
+		return !welcomeOccupies() && !isCinematic() && !rewardOccupies() && !restOccupies() && !feedbackOccupies()
 	}
 }

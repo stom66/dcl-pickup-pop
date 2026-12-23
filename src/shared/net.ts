@@ -192,6 +192,7 @@ const Messages = {
 		particles             : Schemas.EnumString<ParticleLevel>(ParticleLevel, ParticleLevel.FULL),
 		screenShakeEnabled    : Schemas.Boolean,
 		reducedFlashingEnabled: Schemas.Boolean,
+		feedbackPromptEnabled : Schemas.Boolean,
 	}),
 
 	// Debug: resets all of the sender's saved progress, ascension included, to a new player's

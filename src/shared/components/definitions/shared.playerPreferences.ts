@@ -18,5 +18,6 @@ export const PlayerPreferences = engine.defineComponent(
 		particles             : Schemas.EnumString<ParticleLevel>(ParticleLevel, ParticleLevel.FULL),
 		screenShakeEnabled    : Schemas.Boolean,
 		reducedFlashingEnabled: Schemas.Boolean,
+		feedbackPromptEnabled : Schemas.Boolean,
 	}
 )

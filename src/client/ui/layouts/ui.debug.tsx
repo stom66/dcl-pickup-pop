@@ -43,6 +43,7 @@ import { showWelcomeLetter } from 'src/client/ui/layouts/ui.welcome'
 import { MENU_PANEL_TOP, closeMenuPanel, menuButton, menuButtonRight, menuPanelHeader, menuToggleRow, registerMenuPanel, toggleMenuPanel } from 'src/client/ui/menus'
 import { ScreenStage } from 'src/client/ui/screenStage'
 import { getLocalUserId } from 'src/client/localPlayer'
+import { PlayerFeedback } from 'src/client/playerFeedback'
 
 
 type DebugField = {
@@ -74,7 +75,7 @@ type UiPreview = {
 
 // MARK: Vars
 const DEBUG_PANEL_ID            = 'debug'
-const DEBUG_SLOT                = 2      // left of Stats
+const DEBUG_SLOT                = 3      // left of Feedback
 const DEBUG_PANEL_WIDTH         = 420
 const DEBUG_PANEL_PADDING       = 16
 const DEBUG_COMPONENTS_WIDTH_VW = 20
@@ -110,6 +111,7 @@ const POPUP_PREVIEWS: UiPreview[] = [
 	{ label: 'Rest prompt',     play: previewRest, closesPanel: true },
 	{ label: 'Old version',     play: previewOutdated, closesPanel: true },
 	{ label: 'Level-up cards',  play: previewLevelUp, closesPanel: true },
+	{ label: 'Feedback prompt', play: () => PlayerFeedback.previewPrompt(), closesPanel: true },
 	{ label: 'Ascension panel', play: () => AscensionTerminal.previewPanel(), closesPanel: true },
 ]
 const ACTIVITY_TIMESTAMP_FIELDS = new Set([

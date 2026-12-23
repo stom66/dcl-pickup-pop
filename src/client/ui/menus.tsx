@@ -1,6 +1,6 @@
 import { isMobile } from '@dcl/sdk/platform'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { FontAwesome, Layer, Text, Toggle, getTheme } from '@stom66/dcl-ui-component-kit'
+import { FontAwesome, Layer, Text, Toggle, getTheme, resolveTypographySize, scaleThemeFontSize } from '@stom66/dcl-ui-component-kit'
 
 import { fitFontSize } from 'src/client/ui/fitFontSize'
 
@@ -16,7 +16,8 @@ export const MENU_ROW_HEIGHT   = 44
 export const MENU_ROW_COMPACT  = 28
 
 const MENU_ICON_SIZE  = 32
-const MENU_LABEL_SIZE = 11
+/** Drawn size of a button label on every screen: the largest that fits FEEDBACK in the button. */
+const MENU_LABEL_SIZE = 12.5
 const MENU_LABEL_GAP  = 5
 
 /** Top-right menu panels by id. Opening one closes the others. */
@@ -66,6 +67,15 @@ export function isMenuPanelOpen(id: string): boolean {
 }
 
 
+// MARK: isAnyMenuPanelOpen
+/**
+ * True while any top-right menu panel is showing.
+ */
+export function isAnyMenuPanelOpen(): boolean {
+	return Array.from(panels.keys()).some(isMenuPanelOpen)
+}
+
+
 // MARK: closeMenuPanel
 /**
  * Slides the panel with `id` out of view. `duration` 0 hides it at once.
@@ -100,6 +110,18 @@ export function toggleMenuPanel(id: string): void {
 		if (otherId !== id) closeMenuPanel(otherId, 0)
 	}
 	panel.show()
+}
+
+
+// MARK: menuLabelFontSize
+/**
+ * Font size that makes kit text draw at `MENU_LABEL_SIZE`. Kit text grows with
+ * the screen width and on mobile, which would push labels out of the button.
+ */
+function menuLabelFontSize(): number {
+	const platform = resolveTypographySize(1)
+	const growth   = scaleThemeFontSize(1) - platform
+	return Math.max(1, (MENU_LABEL_SIZE - growth) / platform)
 }
 
 
@@ -146,7 +168,7 @@ export function menuButton(
 				</UiEntity>
 				<Text
 					value       = {label}
-					fontSize    = {MENU_LABEL_SIZE}
+					fontSize    = {menuLabelFontSize()}
 					fontColor   = {theme.colors.light}
 					textAlign   = "middle-center"
 					textWrap    = "nowrap"

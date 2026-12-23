@@ -14,7 +14,8 @@ const reported = new Set<string>()
  * Call once on the server, from `main()`. No component can be defined after
  * that, so one pass covers all of them. The server's own writes are not
  * validated. Each component has one global slot, so do not call
- * `X.validateBeforeChange(cb)` without an entity anywhere else.
+ * `X.validateBeforeChange(cb)` without an entity anywhere else. The vendored
+ * `src/scene-feedback/lib` does so for its own heartbeat, with the same rule.
  */
 export function installWriteGuard(): void {
 	for (const component of engine.componentsIter()) {

@@ -27,6 +27,7 @@ point:
 - `src/server/writeGuard.ts` - refuses every synced write that comes from a client
 - `src/server/managers/` - server owners of synced components (scoreboard, leaderboards, player activity, player session)
 - `src/shared/` - code and data definitions that both runtimes may import
+- `src/scene-feedback/` - Decentraland's feedback module, copied in. Edit only `questions.ts`; see [`docs/FEEDBACK.md`](../FEEDBACK.md)
 
 Keep server-only APIs and trusted game decisions under `server/`. Clients may request
 actions, but the server should validate and apply authoritative changes.
@@ -109,6 +110,8 @@ The top-right menu buttons are built from [`src/client/ui/menus.tsx`](../../src/
   `PlayerPreferences` component. Client code reads them with `getLocalPlayerPreferences()`
   where a setting is used. The template has no sound, particle or camera-shake code, so
   nothing reads them yet.
+- **Feedback** ([`ui.feedback.tsx`](../../src/client/ui/layouts/ui.feedback.tsx)) opens the
+  player feedback questions. See [`docs/FEEDBACK.md`](../FEEDBACK.md).
 - **Debug** ([`ui.debug.tsx`](../../src/client/ui/layouts/ui.debug.tsx)) shows in development
   or to an admin wallet. Outside development the server rejects every debug request
   unless the sender is in [`admins.ts`](../../src/shared/data/admins.ts). Server controls

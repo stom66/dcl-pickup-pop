@@ -37,6 +37,7 @@ import { WeatherStands } from 'src/client/bubbles/weatherStands'
 import { ClientHandler } from 'src/client/clientHandler'
 import { ClientStore } from 'src/client/clientStore'
 import { setLoadingNow } from 'src/client/loadingStatus'
+import { PlayerFeedback } from 'src/client/playerFeedback'
 import { ClientPlayerSceneEventPayload, initPlayerLifecycle } from 'src/client/playerLifecycle'
 
 
@@ -151,6 +152,7 @@ export async function initClient() {
 		MilestoneWall.init()
 		LeaderboardWall.init()
 		SpecialPops.init()
+		PlayerFeedback.init()
 		onGameLoaded()
 	}).catch((error: unknown) => {
 		console.error('initClient: load failed', error)

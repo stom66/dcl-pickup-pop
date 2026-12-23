@@ -21,6 +21,7 @@ export type PlayerPreferencesState = {
 	particles             : ParticleLevel
 	screenShakeEnabled    : boolean
 	reducedFlashingEnabled: boolean
+	feedbackPromptEnabled : boolean   // false once asked; not in the Settings menu
 }
 
 
@@ -38,6 +39,7 @@ export function createDefaultPlayerPreferences(): PlayerPreferencesState {
 		particles             : ParticleLevel.FULL,
 		screenShakeEnabled    : true,
 		reducedFlashingEnabled: false,
+		feedbackPromptEnabled : true,
 	}
 }
 
@@ -61,6 +63,7 @@ export function normalizePlayerPreferences(raw: unknown): PlayerPreferencesState
 		particles             : normalizeParticleLevel(value.particles,        defaults.particles),
 		screenShakeEnabled    : normalizeBoolean(value.screenShakeEnabled,     defaults.screenShakeEnabled),
 		reducedFlashingEnabled: normalizeBoolean(value.reducedFlashingEnabled, defaults.reducedFlashingEnabled),
+		feedbackPromptEnabled : normalizeBoolean(value.feedbackPromptEnabled,  defaults.feedbackPromptEnabled),
 	}
 }
 

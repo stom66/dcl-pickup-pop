@@ -9,6 +9,7 @@ import { AscensionLayer } from 'src/client/ui/layouts/ui.ascension'
 import { BoostsLayer } from 'src/client/ui/layouts/ui.boosts'
 import { CinematicBarsLayer, UnlockHintLayer } from 'src/client/ui/layouts/ui.cinematic'
 import { DebugComponentsLayer, DebugMenuLayer, DebugMenuPanelLayer, StressStatsLayer } from 'src/client/ui/layouts/ui.debug'
+import { FeedbackLayer } from 'src/client/ui/layouts/ui.feedback'
 import { HudLayer, UpgradePickLayer, UpgradePromptLayer } from 'src/client/ui/layouts/ui.hud'
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
 import { ObjectivesLayer } from 'src/client/ui/layouts/ui.objectives'
@@ -69,6 +70,7 @@ export function SetupUI() {
 		new PlayerSettingsPanelLayer(),
 		new PlayerStatsLayer(),
 		new PlayerStatsPanelLayer(),
+		new FeedbackLayer(),
 		new AscensionLayer(),
 		new AdminMenuLayer(),
 		new AdminMenuPanelLayer(),

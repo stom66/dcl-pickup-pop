@@ -24,7 +24,7 @@ type AdminTarget = {
 
 // MARK: Vars
 const ADMIN_PANEL_ID      = 'admin'
-const ADMIN_SLOT          = 3      // left of Debug
+const ADMIN_SLOT          = 4      // left of Debug
 const ADMIN_PANEL_WIDTH   = 420
 const ADMIN_PANEL_PADDING = 16
 const ADMIN_BUTTON_HEIGHT = 32
