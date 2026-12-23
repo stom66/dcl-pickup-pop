@@ -19,6 +19,7 @@ import { ProgressReset } from "src/server/managers/progressReset"
 import { RoombaManager } from "src/server/managers/roombaManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
 import { SpecialPopManager } from "src/server/managers/specialPopManager"
+import { VersionManager } from "src/server/managers/versionManager"
 import { WeatherManager } from "src/server/managers/weatherManager"
 import { isBlockedPlayer } from "src/server/metrics/blocklist"
 import { Metrics } from "src/server/metrics/client"
@@ -94,10 +95,13 @@ export async function initServer(): Promise<void> {
 	// First, so no client write can arrive before it
 	installWriteGuard()
 
+	// Before anything that can write storage
+	await VersionManager.init()
 	await ProgressReset.init()
 	await Metrics.init()
 
 	ComponentManager.init()
+	VersionManager.publish()
 	LeaderboardManager.init()
 	PlayerStatsTracker.init()
 	PlayerSessionManager.init()

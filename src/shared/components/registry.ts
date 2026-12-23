@@ -12,6 +12,7 @@ import { PlayerMilestones } from "src/shared/components/definitions/shared.playe
 import { PlayerPreferences } from "src/shared/components/definitions/shared.playerPreferences"
 import { PlayerStatsAllTime, PlayerStatsPerSession } from "src/shared/components/definitions/shared.playerStats"
 import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
+import { SharedServerVersion } from "src/shared/components/definitions/shared.serverVersion"
 import { SharedSpecialPops } from "src/shared/components/definitions/shared.specialPops"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
 import { PlayerStatsEnum, PlayerStatsRecord } from "src/shared/metrics/playerStats"
@@ -135,6 +136,14 @@ export const registry: ComponentRegistration[] = [
 		entityGroup: MAIN_GROUP_ID,
 		defaults   : () => ({
 			players: [],
+		}),
+	},
+	{
+		component  : SharedServerVersion,
+		mode       : 'synced',
+		entityGroup: MAIN_GROUP_ID,
+		defaults   : () => ({
+			newerVersion: '',
 		}),
 	},
 	{

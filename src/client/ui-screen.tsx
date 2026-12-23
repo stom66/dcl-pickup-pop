@@ -13,6 +13,7 @@ import { HudLayer, UpgradePickLayer, UpgradePromptLayer } from 'src/client/ui/la
 import { loadingLayer } from 'src/client/ui/layouts/ui.loading'
 import { ObjectivesLayer } from 'src/client/ui/layouts/ui.objectives'
 import { OnlinePlayersLayer } from 'src/client/ui/layouts/ui.onlinePlayers'
+import { OutdatedLayer } from 'src/client/ui/layouts/ui.outdated'
 import { ParticlesLayer } from 'src/client/ui/layouts/ui.particles'
 import { PlayerSettingsLayer, PlayerSettingsPanelLayer } from 'src/client/ui/layouts/ui.playerSettings'
 import { PlayerStatsLayer, PlayerStatsPanelLayer } from 'src/client/ui/layouts/ui.playerStats'
@@ -90,6 +91,7 @@ export function SetupUI() {
 			new UnlockHintLayer(),
 			new WelcomeLayer(),
 			loadingLayer,
+			new OutdatedLayer(),
 		],
 		theme: {
 			typography: {

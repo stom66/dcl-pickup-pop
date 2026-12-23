@@ -36,6 +36,7 @@ import { ClientMessaging } from 'src/client/clientMessaging'
 import { MilestoneToasts } from 'src/client/milestoneToasts'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
 import { fitFontSize } from 'src/client/ui/fitFontSize'
+import { previewOutdated } from 'src/client/ui/layouts/ui.outdated'
 import { previewRest } from 'src/client/ui/layouts/ui.rest'
 import { previewReward } from 'src/client/ui/layouts/ui.rewards'
 import { showWelcomeLetter } from 'src/client/ui/layouts/ui.welcome'
@@ -107,6 +108,7 @@ const POPUP_PREVIEWS: UiPreview[] = [
 	{ label: 'Welcome letter',  play: showWelcomeLetter, closesPanel: true },
 	{ label: 'Reward popup',    play: previewReward, closesPanel: true },
 	{ label: 'Rest prompt',     play: previewRest, closesPanel: true },
+	{ label: 'Old version',     play: previewOutdated, closesPanel: true },
 	{ label: 'Level-up cards',  play: previewLevelUp, closesPanel: true },
 	{ label: 'Ascension panel', play: () => AscensionTerminal.previewPanel(), closesPanel: true },
 ]

@@ -146,6 +146,11 @@ The synced components are the live state. Storage is a checkpoint:
   is tried again on the next operation. `isLoaded()` reports which case applies.
 - `PlayerBackedState` takes an optional `legacyKey`, read when `key` has no value, for
   renaming a storage key without losing data.
+- [`VersionManager`](../../src/server/managers/versionManager.ts) checks scene storage key
+  `latestVersion` at boot and before every write by these stores. A server from an older
+  deploy stops saving, and `SharedServerVersion` shows its players a relaunch warning.
+  Versions are ordered by the deploy time the GitHub deploy action writes into
+  `version.ts`. A production build without that stamp skips the check.
 
 ## Bubble rain (this project)
 

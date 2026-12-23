@@ -9,6 +9,12 @@ export type StorageBackedStateOptions<T extends object> = {
 	writeOnUpdate ?: boolean
 }
 
+/**
+ * Answer to "may this server write storage now?". `retry` tries the same
+ * write again shortly. `refuse` drops it and does not try again.
+ */
+export type SaveVerdict = 'allow' | 'retry' | 'refuse'
+
 
 // MARK: StorageBackedState
 /**
@@ -21,6 +27,7 @@ export type StorageBackedStateOptions<T extends object> = {
 export abstract class StorageBackedState<T extends object> {
 
 	private static readonly RETRY_DELAY_MS = 1000
+	private static saveGuard: (() => Promise<SaveVerdict>) | null = null
 
 	protected readonly key          : string
 	private   readonly createDefault: () => T
@@ -43,6 +50,16 @@ export abstract class StorageBackedState<T extends object> {
 		this.onPublish     = options.onPublish
 		this.writeOnUpdate = options.writeOnUpdate ?? true
 		this.state         = this.createDefault()
+	}
+
+
+	// MARK: setSaveGuard
+	/**
+	 * Sets the check every store runs before each write. `VersionManager`
+	 * uses it to stop an outdated server from saving. It must not throw.
+	 */
+	public static setSaveGuard(guard: () => Promise<SaveVerdict>): void {
+		StorageBackedState.saveGuard = guard
 	}
 
 
@@ -199,6 +216,12 @@ export abstract class StorageBackedState<T extends object> {
 	// MARK: persistBusy
 	private async persistBusy(): Promise<void> {
 		if (!this.isReady || !this.isDirty) {
+			return
+		}
+
+		const verdict = await StorageBackedState.saveGuard?.() ?? 'allow'
+		if (verdict !== 'allow') {
+			if (verdict === 'retry') this.scheduleRetry()
 			return
 		}
 

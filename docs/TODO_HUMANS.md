@@ -2,6 +2,7 @@
 
 Work a person does. During feature development, add items here when a human has to do them: playtests, art, deploys, accounts, and decisions.
 
+- [ ] Check the old-version warning. Look at Debug > UI tests > Old version on desktop and mobile. Then, once a deploy containing `VersionManager` is live, stay in the scene, run the deploy action again, and join from a second client on the new version. The first client should get the warning within about a minute, and its progress after that should not save.
 - [ ] Check the first-login factory tour and Debug > UI tests > Tutorial on desktop and mobile. After the welcome letter, the six shots should show the player, sample pops raining down, the backpack and pickup ring, the counter ticking up, the arrows to the red pad, and banking at that tank. Each step should use the same centred unlock modal as the shop notices, with the heading and body together. The real count and controls should return after the last shot.
 - [ ] Playtest the backpack pop count: it should sit to the player's right at the same height as before, with a larger current count, a larger limit underneath, and a stronger pulse when the count ticks up. Tune `COUNT_RIGHT`, `COUNT_SIZE`, `LIMIT_SIZE` and `PULSE_SCALE` in `src/client/bubbles/vacuums.ts` if the offset or sizes feel off.
 - [ ] Playtest the HUD backpack meter under the ability hotbar: colour segments, `current / capacity`, and the red PACK FULL state should match the world count on the backpack. Both displays should stay visible together.
