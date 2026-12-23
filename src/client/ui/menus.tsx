@@ -29,6 +29,9 @@ const panels = new Map<string, Layer>()
  */
 let pressedToggle: string | null = null
 
+/** Key of the close button under the pointer. */
+let hoveredClose: string | null = null
+
 
 // MARK: menuButtonRight
 /**
@@ -157,10 +160,48 @@ export function menuButton(
 }
 
 
+// MARK: menuCloseButton
+/** Square X button, placed absolutely inside its parent. Turns red under the pointer. */
+export function menuCloseButton(
+	key     : string,
+	position: { top: number, right: number },
+	onClose : () => void,
+	size    : number = MENU_CLOSE_SIZE,
+): ReactEcs.JSX.Element {
+	const theme   = getTheme()
+	const hovered = hoveredClose === key
+	const glyph   = size * 20 / MENU_CLOSE_SIZE * (hovered ? 1.2 : 1)
+
+	return (
+		<UiEntity
+			key         = {`${key}-close`}
+			uiTransform = {{
+				positionType  : 'absolute',
+				position,
+				width         : size,
+				height        : size,
+				alignItems    : 'center',
+				justifyContent: 'center',
+				borderRadius  : 6,
+				pointerFilter : 'block',
+			}}
+			uiBackground = {{ color: hovered ? theme.colors.danger : theme.colors.dark }}
+			onMouseEnter = {() => { hoveredClose = key }}
+			onMouseLeave = {() => { if (hoveredClose === key) hoveredClose = null }}
+			onMouseDown  = {() => {
+				hoveredClose = null
+				onClose()
+			}}
+		>
+			<FontAwesome icon="xmark" fontSize={Math.round(glyph)} fontColor={theme.colors.light} />
+		</UiEntity>
+	)
+}
+
+
 // MARK: menuPanelHeader
 /**
  * Title row of a menu panel, with a close button in its top-right corner.
- * `closeSize` enlarges the button without changing the row's height.
  */
 export function menuPanelHeader(
 	key    : string,
@@ -168,7 +209,6 @@ export function menuPanelHeader(
 	padding: number,
 	onClose: () => void,
 	fontSize: number = 20,
-	closeSize: number = MENU_CLOSE_SIZE,
 ): ReactEcs.JSX.Element[] {
 	const theme = getTheme()
 
@@ -184,22 +224,7 @@ export function menuPanelHeader(
 			height      = {MENU_CLOSE_SIZE}
 			uiTransform = {{ padding: { right: MENU_CLOSE_SIZE + 8 } }}
 		/>,
-		<UiEntity
-			key         = {`${key}-close`}
-			uiTransform = {{
-				positionType  : 'absolute',
-				position      : { top: padding, right: padding },
-				width         : closeSize,
-				height        : closeSize,
-				alignItems    : 'center',
-				justifyContent: 'center',
-				borderRadius  : 6,
-			}}
-			uiBackground = {{ color: theme.colors.dark }}
-			onMouseDown  = {onClose}
-		>
-			<FontAwesome icon="xmark" fontSize={Math.round(closeSize * 20 / MENU_CLOSE_SIZE)} fontColor={theme.colors.light} />
-		</UiEntity>,
+		menuCloseButton(key, { top: padding, right: padding }, onClose),
 	]
 }
 

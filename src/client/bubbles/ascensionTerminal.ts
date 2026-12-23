@@ -28,7 +28,6 @@ export type AscensionView = {
 // MARK: Vars
 const GOLD          = Color4.fromHexString('#ffd257ff')
 const LOCKED_COLOR  = Color4.fromHexString('#59616eff')
-const HINT_COLOR    = Color4.fromHexString('#ff4d4dff')
 const READY_GLOW    = 1.6
 const LOCKED_GLOW   = 0.15
 const SHOT_HOLD_MS  = 4500
@@ -48,13 +47,12 @@ const SIGN_WIDTH = 5
 
 /**
  * The Ascension terminal: a computer turned into the shop's northeast
- * corner (`AscensionSettings`). It reads "unavailable until ascension unlocked"
- * until the run has launched `UNLOCK_LAUNCHES` tanks of the last colour;
- * the launch that unlocks it plays a shot of the terminal with a banner.
- * Clicking it then opens the ascension panel (`ui.ascension.tsx`), which
- * ascends and spends perk points. A player with points left to spend can
- * open the panel even while it is locked, so the point from an ascension
- * can be spent straight after. The panel closes when they walk away.
+ * corner (`AscensionSettings`). On a first run it stays hidden until the
+ * run has launched `UNLOCK_LAUNCHES` tanks of the last colour; the launch
+ * that unlocks it plays a shot of the terminal with a banner. Clicking it
+ * opens the ascension panel (`ui.ascension.tsx`), at any time, even
+ * while the run is not ready to ascend. The panel closes when
+ * they walk away.
  */
 export namespace AscensionTerminal {
 
@@ -203,12 +201,6 @@ export namespace AscensionTerminal {
 	// MARK: use
 	function use(): void {
 		if (!visible) return
-		const view = getView()
-		if (!view.unlocked && view.points <= 0) {
-			const name = POP_COLORS[POP_COLORS.length - 1].name.toLowerCase()
-			Tanks.showHint(`Unavailable until ascension unlocked: send ${formatNumber(AS.UNLOCK_LAUNCHES)} ${name} tanks (${formatNumber(view.launched)} / ${formatNumber(AS.UNLOCK_LAUNCHES)})`, HINT_COLOR)
-			return
-		}
 		preview   = null
 		panelOpen = true
 	}
@@ -264,7 +256,7 @@ export namespace AscensionTerminal {
 			? 'ASCENSION\nready'
 			: view.points > 0
 				? `ASCENSION\n${formatNumber(view.points)} perk point${view.points === 1 ? '' : 's'} to spend`
-				: 'ASCENSION\nunavailable until\nascension unlocked'
+				: `ASCENSION\nview perks\n${formatNumber(view.launched)} / ${formatNumber(AS.UNLOCK_LAUNCHES)} to ascend`
 		if (text === shownKey) return
 		shownKey = text
 

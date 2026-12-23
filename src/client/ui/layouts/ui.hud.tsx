@@ -1,7 +1,7 @@
 import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import ReactEcs, { UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
-import { Background, GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getRotatedUVs, getTheme, tweenValue } from '@stom66/dcl-ui-component-kit'
+import { Background, GameIcon, Layer, ProgressBar, ProgressBarRadial, Text, ZoneType, alpha, atlasSpritesProgressRadialThick, easingFunctions, getTheme, tweenValue } from '@stom66/dcl-ui-component-kit'
 
 import { getLevelInfo, RAIN_COLORS } from 'src/shared/bubbles'
 import { sumCounts } from 'src/shared/tanks'
@@ -11,6 +11,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { AbilitySlot, PickTiming, PlayerAbilities, UpgradeOffer, UpgradeOption, UpgradePick } from 'src/client/bubbles/playerAbilities'
 import { TankBanner, Tanks } from 'src/client/bubbles/tanks'
+import { cardStripeUVs, FLASH_DELAY_MS, FLASH_MS, getCardFlash, STRIPE_LOOP_MS, STRIPE_TEXTURE } from 'src/client/ui/cardFlash'
 import { fitFontSize } from 'src/client/ui/fitFontSize'
 import { ScreenStage } from 'src/client/ui/screenStage'
 import { upgradeCardRestCenter, upgradeCardSize } from 'src/client/ui/upgradeCardPlace'
@@ -29,10 +30,6 @@ const SLOT_ICON      = 32
 const KEY_SIZE       = 22
 const CARD_HOVER     = 1.2
 const CARD_PULSE     = 0.1
-const STRIPE_SCALE   = 1.5
-const STRIPE_LOOP_MS = 4800 * STRIPE_SCALE
-const FLASH_MS       = 500
-const FLASH_DELAY_MS = 180
 const PICK_HEIGHT    = 0.6
 const PICK_SCALE     = 1.15
 const PICK_DROP      = 420
@@ -214,20 +211,6 @@ function tweenCardHover(
 }
 
 
-// MARK: cardStripeUVs
-/** Scroll left before rotation. One loop shifts both rotated axes by a full tile. */
-function cardStripeUVs(
-	width : number,
-	height: number,
-	phase : number,
-): number[] {
-	const left  = (phase % 1) * Math.SQRT2
-	const right = left + 1 / STRIPE_SCALE
-	const top   = height / width / STRIPE_SCALE
-	return getRotatedUVs([left, 0, left, top, right, top, right, 0], 45, { x: 0, y: 0 })
-}
-
-
 // MARK: upgradeCardFace
 /**
  * The face of one upgrade card: key, icon, name, the stat before and
@@ -247,8 +230,8 @@ function upgradeCardFace(
 	const id      = option.upgrade.id
 	const size    = upgradeCardSize()
 	const elapsed = flashMs ?? 0
-	const sweep   = progress(elapsed, 0, FLASH_MS)
-	const pulse   = 1 + CARD_PULSE * Math.sin(Math.PI * sweep)
+	const flash   = getCardFlash(elapsed)
+	const pulse   = 1 + CARD_PULSE * flash.beat
 	const scale   = offered && !waiting ? Math.max(baseScale, pulse) : baseScale
 	const height  = typeof place.height === 'number' ? place.height : size.height * scale
 	const zoom    = Math.min(size.contentScale * scale, height / 168)
@@ -257,9 +240,8 @@ function upgradeCardFace(
 	const inset   = 2 + 4 * shine
 
 	// Keep the UVs continuous if the pointer is already over the card.
-	const phase   = sweep + (elapsed - sweep * FLASH_MS) / STRIPE_LOOP_MS
-	const flash   = Math.min(1, sweep * 5, (1 - sweep) * 5)
-	const opacity = Math.max(flash, Math.min(1, shine * 1.25))
+	const phase   = flash.sweep + (elapsed - flash.sweep * FLASH_MS) / STRIPE_LOOP_MS
+	const opacity = Math.max(flash.opacity, Math.min(1, shine * 1.25))
 
 	return (
 		<UiEntity
@@ -289,7 +271,7 @@ function upgradeCardFace(
 					backgroundColor = {alpha(Color4.White(), opacity)}
 					uiTransform     = {{ pointerFilter: 'none' }}
 					uiBackground    = {{
-						texture    : { src: 'assets/images/ui/bg-gradient-two-stripes.png', wrapMode: 'repeat' },
+						texture    : { src: STRIPE_TEXTURE, wrapMode: 'repeat' },
 						textureMode: 'stretch',
 						uvs        : cardStripeUVs(size.width * scale - 2 * inset, size.height * scale - 2 * inset, phase),
 					}}

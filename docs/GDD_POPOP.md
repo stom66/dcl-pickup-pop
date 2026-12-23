@@ -141,9 +141,9 @@
 
 ### 4.12 Ascension *(built, V0)*
 
-- **Unlock:** the **Ascension terminal** is a computer in the shop. On a first run it stays hidden until the player has launched three purple tanks; that launch plays a camera shot of the terminal with an *Ascension unlocked* banner. After the first ascension the terminal stays in the room and reads *unavailable until ascension unlocked* until the current run has launched three purple tanks.
+- **Unlock:** the **Ascension terminal** is a computer in the shop. On a first run it stays hidden until the player has launched three purple tanks; that launch plays a camera shot of the terminal with an *Ascension unlocked* banner. After the first ascension the terminal stays in the room and can always be opened; it shows how many of the three purple launches the current run has made.
 - **Ascend:** at the terminal, the player can ascend (a second click confirms). Ascending reverts them to a new user: XP, levels, upgrades, backpack, tank fill, tanks held, colours, abilities, shop ranks, Roombas and pipes all reset. It keeps their perks, ascension count and all-time stats (pops by colour, tanks launched), and gives one perk point. Every further ascension needs three more purple launches.
-- **Spend:** the terminal opens the **ascension panel**: the count, the Ascend button, and the tree as connected icons. A perk can only be taken once a perk it connects from is owned. A player with a point to spend can open the panel while the terminal is locked, so the point from an ascension is spent straight after it.
+- **Spend:** the terminal opens the **ascension panel**, which has two tabs: **Ascend** and **Skill tree**. It opens on Ascend when an ascension is available, and otherwise on the tree. Ascending moves to the tree to choose the new perk. Owned perks are solid green, and perks that can be taken are hollow buttons that light up on hover. A perk can only be taken once a perk it connects from is owned. A point can be spent at any time.
 - **Badge:** each player's name tag gets a badge over their head, a star with the number of times they have ascended.
 - **Pops vs perks:** every ability and stat can be upgraded with pops during a run; the tree raises their **base values**, so each new run starts stronger.
 - **Length:** at least 20 ascension levels. One perk per ascension, so the proposed tree below takes 23 ascensions to complete.
@@ -165,13 +165,13 @@ One root perk, four branches that open from it, and a capstone. Each branch is a
 | 9 | Weather | +15% cloud rain rate | 8 |
 | 10 | Weather | +20% cloud rain rate | 9 |
 | 11 | Weather | +25% cloud rain rate | 10 |
-| 12 | Robotics | +20% Roomba speed | 1 |
-| 13 | Robotics | +40% Roomba speed | 12 |
-| 14 | Robotics | +1 Roomba cap *(added, from the earlier ascension notes)* | 13 |
-| 15 | Robotics | +60% Roomba speed | 14 |
-| 16 | Robotics | +80% Roomba speed | 15 |
-| 17 | Robotics | +1 Roomba cap *(added)* | 16 |
-| 18 | Robotics | +100% Roomba speed | 17 |
+| 12 | Roombas | +20% Roomba speed | 1 |
+| 13 | Roombas | +40% Roomba speed | 12 |
+| 14 | Roombas | +1 Roomba cap *(added, from the earlier ascension notes)* | 13 |
+| 15 | Roombas | +60% Roomba speed | 14 |
+| 16 | Roombas | +80% Roomba speed | 15 |
+| 17 | Roombas | +1 Roomba cap *(added)* | 16 |
+| 18 | Roombas | +100% Roomba speed | 17 |
 | 19 | Abilities | -20% Auto pulse cooldown | 1 |
 | 20 | Abilities | -20% Zoop cooldown | 19 |
 | 21 | Abilities | +20% Auto pulse radius *(added)* | 20 |
@@ -206,7 +206,7 @@ Notes on the proposal:
 - **Objective panel:** the current colour goal ("launch 3 red tanks", with progress).
 - **Weather icon:** top of the screen.
 - **Menus** (top right): Stats (progress, properties and upgrade ranks), Settings (sound effects and music volume, particles, screen shake, reduce flashing, tutorial tips), and an admin-only Debug menu (rain rate, cap, clear, reach bonus, unlock ascension, stress readout).
-- **Ascension panel:** opened at the Ascension terminal: ascension count, perk points, the Ascend button and the perk tree as connected icons. Name tags get a star badge with the player's ascension count.
+- **Ascension panel:** opened at the Ascension terminal: an Ascend tab and a Skill tree tab with the perks as connected icons. Name tags get a star badge with the player's ascension count.
 - **In world:** tank labels and unlock bars, shop wall headings, computer screens, floor chevrons for guidance, and announcement banners.
 - UI uses the DCL UI component kit and the Dynapuff font on desktop.
 
