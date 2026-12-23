@@ -20,7 +20,7 @@ type CameraShot = {
 	onStart?: () => void
 }
 
-type QueuedShot = CameraShot & { onEnd?: () => void }
+type QueuedShot = CameraShot & { onEnd?: () => void, skipHoldS?: number }
 
 
 // MARK: Vars
@@ -53,6 +53,8 @@ export namespace UnlockCamera {
 	/** What the shot on camera, or its whole sequence, runs when it ends. */
 	let shotEnd       : (() => void) | null = null
 	let sequenceEnd   : (() => void) | null = null
+	/** Seconds the skip button is held for the shot on camera, or null for the usual time. */
+	let shotSkipHoldS : number | null = null
 	const shotQueue   : QueuedShot[] = []
 	let otherCinematic: () => boolean = () => false
 	let previewTarget : PreviewTarget | null = null
@@ -181,36 +183,40 @@ export namespace UnlockCamera {
 	 * holding the view and freezing the avatar for `holdMs`. Waits for a
 	 * shot already playing to end first, including the shop opening and a
 	 * colour unlock that is itself waiting, so one shot plays at a time.
-	 * `onStart` runs as the shot begins.
+	 * `onStart` runs as the shot begins. `skipHoldS` shortens the hold on
+	 * the skip button, for a shot too brief for the usual one.
 	 */
 	export function playShot(
-		from    : Vector3,
-		lookAt  : Vector3,
-		holdMs  : number,
-		onStart?: () => void,
-		onEnd?  : () => void
+		from      : Vector3,
+		lookAt    : Vector3,
+		holdMs    : number,
+		onStart?  : () => void,
+		onEnd?    : () => void,
+		skipHoldS?: number
 	): void {
 		if (camera !== null || otherCinematic() || deferredColor !== null || shotWaiting) {
-			shotQueue.push({ from, lookAt, holdMs, onStart, onEnd })
+			shotQueue.push({ from, lookAt, holdMs, onStart, onEnd, skipHoldS })
 			shotWaiting = true
 			scheduleShotQueue()
 			return
 		}
-		startShot(from, lookAt, holdMs, onStart, onEnd)
+		startShot(from, lookAt, holdMs, onStart, onEnd, skipHoldS)
 	}
 
 
 	// MARK: startShot
 	/** Plays one still shot now. A sequence may replace the camera already in use. */
 	function startShot(
-		from    : Vector3,
-		lookAt  : Vector3,
-		holdMs  : number,
-		onStart?: () => void,
-		onEnd?  : () => void
+		from      : Vector3,
+		lookAt    : Vector3,
+		holdMs    : number,
+		onStart?  : () => void,
+		onEnd?    : () => void,
+		skipHoldS?: number
 	): void {
-		shotWaiting = false
-		shotEnd     = onEnd ?? null
+		shotWaiting   = false
+		shotEnd       = onEnd ?? null
+		shotSkipHoldS = skipHoldS ?? null
 
 		const previousCam    = camera
 		const previousTarget = shotTarget
@@ -268,6 +274,13 @@ export namespace UnlockCamera {
 	}
 
 
+	// MARK: getSkipHoldS
+	/** Seconds to hold the skip button for the shot on camera, or null for the usual time. */
+	export function getSkipHoldS(): number | null {
+		return shotSkipHoldS
+	}
+
+
 	// MARK: cancelShot
 	/** Withdraws a still shot by its original camera position object. */
 	export function cancelShot(from: Vector3): void {
@@ -305,7 +318,7 @@ export namespace UnlockCamera {
 			shotWaiting = false
 			return
 		}
-		startShot(next.from, next.lookAt, next.holdMs, next.onStart, next.onEnd)
+		startShot(next.from, next.lookAt, next.holdMs, next.onStart, next.onEnd, next.skipHoldS)
 	}
 
 
@@ -343,6 +356,7 @@ export namespace UnlockCamera {
 	 */
 	function release(): void {
 		previewTarget = null
+		shotSkipHoldS = null
 		const main = MainCamera.getMutableOrNull(engine.CameraEntity)
 		if (main) main.virtualCameraEntity = undefined
 		InputModifier.deleteFrom(engine.PlayerEntity)

@@ -6,6 +6,7 @@ import { ClientEvents, eventBus } from 'src/shared/utils/eventBus'
 
 import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { Tanks } from 'src/client/bubbles/tanks'
+import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { fitFontSize } from 'src/client/ui/fitFontSize'
 import { ScreenStage } from 'src/client/ui/screenStage'
 
@@ -108,7 +109,7 @@ export class CinematicBarsLayer extends Layer {
 						id              = {SKIP_ID}
 						width           = {SKIP_WIDTH}
 						height          = {SKIP_HEIGHT}
-						fillTime        = {SKIP_HOLD_S}
+						fillTime        = {UnlockCamera.getSkipHoldS() ?? SKIP_HOLD_S}
 						backgroundColor = {Color4.Clear()}
 						fillColor       = {Color4.Clear()}
 						borderColor     = {color}

@@ -221,6 +221,7 @@ const DELIVERY_LAND_GAP = 2.2
 const DELIVERY_LABEL_AT = Vector3.create(0, CHEVRON_AT.y + 0.6, 0)
 /** The doorway shot: hop, beat and dash, about 26 m at `DELIVERY_SPEED`, plus a short hold. */
 const DELIVERY_SHOT_MS  = 3400
+const DELIVERY_SKIP_HOLD_S = 0.65
 const DELIVERY_CONFETTI = 40
 // Locate beam, from the Roomba tally
 const BEAM_MS         = 5000
@@ -1145,7 +1146,7 @@ export namespace Roombas {
 		// Inside the doorway, looking back at the counter, so it zooms toward and past the camera
 		const from = Vector3.create(SHOP_DOOR.x + 4, BS.FLOOR_Y + 2.2, SHOP_DOOR.z + 3)
 		const at   = Vector3.create(landX, BS.FLOOR_Y + 0.8, landZ)
-		UnlockCamera.playShot(from, at, DELIVERY_SHOT_MS)
+		UnlockCamera.playShot(from, at, DELIVERY_SHOT_MS, undefined, undefined, DELIVERY_SKIP_HOLD_S)
 	}
 
 
