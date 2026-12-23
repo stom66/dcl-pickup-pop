@@ -433,7 +433,7 @@ function requestScoreReset(): void {
 
 // MARK: previewLevelUp
 function previewLevelUp(): void {
-	if (!PlayerAbilities.previewUpgradeOffer()) console.log('previewLevelUp: every upgrade is maxed, so there are no cards to show')
+	PlayerAbilities.previewUpgradeOffer()
 }
 
 

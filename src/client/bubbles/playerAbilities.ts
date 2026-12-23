@@ -1,7 +1,7 @@
 import { AvatarLocomotionSettings, engine, InputAction, inputSystem, PointerEventType, Transform } from '@dcl/sdk/ecs'
 import { emitConfetti, getScreenCenter, ParticleHostLayer } from '@stom66/dcl-ui-component-kit'
 
-import { getOfferedUpgrades, getUpgradedStats, PlayerStats, UpgradeDefinition, UpgradeId } from 'src/shared/upgrades'
+import { createEmptyRanks, getOfferedUpgrades, getPlayerStats, getUpgradedStats, PlayerStats, UpgradeDefinition, UpgradeId, UpgradeRanks } from 'src/shared/upgrades'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Mortar } from 'src/client/bubbles/mortar'
@@ -154,16 +154,58 @@ export namespace PlayerAbilities {
 	// MARK: previewUpgradeOffer
 	/**
 	 * Shows the level-up cards without a point to spend. Picking one plays
-	 * the pick animation and sends nothing. Does nothing when real points
-	 * are waiting, since the real cards are already up. Returns false when
-	 * there is no card to show.
+	 * the pick animation and sends nothing. Does nothing when real cards
+	 * are already up.
 	 */
-	export function previewUpgradeOffer(): boolean {
-		if (BubbleField.getLocalUnspentPoints() > 0) return true
-		previewing = true
-		if (getUpgradeOffer().options.length > 0) return true
-		previewing = false
-		return false
+	export function previewUpgradeOffer(): void {
+		previewing = !hasRealOffer()
+	}
+
+
+	// MARK: getOwnOptions
+	/** The upgrades the local player's own ranks leave open. Empty once all are maxed. */
+	function getOwnOptions(): UpgradeOption[] {
+		const ranks = BubbleField.getRanks(getLocalUserId())
+		return buildOptions(ranks, getOfferedUpgrades(ranks, BubbleField.localOwns('pulse'), BubbleField.localOwns('mortar')), BubbleField.getLocalStats())
+	}
+
+
+	// MARK: getPreviewOptions
+	/** Cards for a preview: the player's own, or a new player's when theirs are all maxed. */
+	function getPreviewOptions(): UpgradeOption[] {
+		const own = getOwnOptions()
+		if (own.length > 0) return own
+		const userId = getLocalUserId()
+		const ranks  = createEmptyRanks()
+		const stats  = getPlayerStats(BubbleField.getLocalStats().level, ranks, BubbleField.getReachBonus(userId), BubbleField.getPerks(userId))
+		return buildOptions(ranks, getOfferedUpgrades(ranks, true, true), stats)
+	}
+
+
+	// MARK: buildOptions
+	/** A card per upgrade, with its key and the stat before and after. */
+	function buildOptions(
+		ranks   : UpgradeRanks,
+		upgrades: UpgradeDefinition[],
+		stats   : PlayerStats
+	): UpgradeOption[] {
+		const userId = getLocalUserId()
+		const bonus  = BubbleField.getReachBonus(userId)
+		const perks  = BubbleField.getPerks(userId)
+		return upgrades.map((upgrade, index) => ({
+			upgrade,
+			key   : CHOICE_KEYS[index] ?? '',
+			rank  : ranks[upgrade.id],
+			before: upgrade.format(stats),
+			after : upgrade.format(getUpgradedStats(stats.level, ranks, bonus, upgrade.id, perks)),
+		}))
+	}
+
+
+	// MARK: hasRealOffer
+	/** True when the player has a point and an upgrade left to spend it on. */
+	function hasRealOffer(): boolean {
+		return BubbleField.getLocalUnspentPoints() > 0 && getOwnOptions().length > 0
 	}
 
 
@@ -173,24 +215,12 @@ export namespace PlayerAbilities {
 	 * the stat before and after. Empty when there are no points to spend.
 	 */
 	export function getUpgradeOffer(): UpgradeOffer {
-		const points = Math.max(BubbleField.getLocalUnspentPoints(), previewing ? 1 : 0)
-		if (points <= 0) return { points: 0, options: [], waiting: false }
-
-		const userId = getLocalUserId()
-		const ranks  = BubbleField.getRanks(userId)
-		const bonus  = BubbleField.getReachBonus(userId)
-		const stats  = BubbleField.getLocalStats()
-
-		const options = getOfferedUpgrades(ranks, BubbleField.localOwns('pulse'), BubbleField.localOwns('mortar'))
-			.map((upgrade, index) => ({
-				upgrade,
-				key   : CHOICE_KEYS[index] ?? '',
-				rank  : ranks[upgrade.id],
-				before: upgrade.format(stats),
-				after : upgrade.format(getUpgradedStats(stats.level, ranks, bonus, upgrade.id, BubbleField.getPerks(userId))),
-			}))
-
-		return { points, options, waiting: pendingChoice !== null }
+		const points  = BubbleField.getLocalUnspentPoints()
+		const waiting = pendingChoice !== null
+		const options = points > 0 ? getOwnOptions() : []
+		if (options.length > 0) return { points, options, waiting }
+		if (previewing) return { points: 1, options: getPreviewOptions(), waiting }
+		return { points, options, waiting }
 	}
 
 
@@ -206,7 +236,7 @@ export namespace PlayerAbilities {
 		if (!ScreenStage.allowsNotices()) return
 		if (pendingChoice !== null || pick !== null) return
 
-		const isReal = BubbleField.getLocalUnspentPoints() > 0
+		const isReal = hasRealOffer()
 		if (!isReal && !previewing) return
 
 		const options = getUpgradeOffer().options
