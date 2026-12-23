@@ -1,7 +1,7 @@
 import { engine, InputAction, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
 
-import { AscensionSettings as AS, getPerkPoints, isAscensionUnlocked, isNearTerminal } from 'src/shared/ascension'
+import { AscensionSettings as AS, getPerkPoints, isAscensionUnlocked, isNearTerminal, isPerkOpen } from 'src/shared/ascension'
 import { BubbleSettings as BS, POP_COLORS } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
@@ -61,8 +61,8 @@ export namespace AscensionTerminal {
 	let computer  : ShopComputer | null = null
 	let shownKey  = ''
 	let panelOpen = false
-	/** Opened from the debug menu, so distance does not close it. */
-	let previewing = false
+	/** Stand-in state while the panel is open from the debug menu, else null. */
+	let preview   : AscensionView | null = null
 	let seenReady : boolean | null = null
 	let statsSeen = 0
 	let visible   = true
@@ -105,15 +105,15 @@ export namespace AscensionTerminal {
 		visible = shown
 		setShopComputerVisible(computer, shown)
 		ShopSigns.setVisible('ascension', shown)
-		if (!shown) panelOpen = false
+		if (!shown && preview === null) panelOpen = false
 	}
 
 
 	// MARK: getView
 	/**
-	 * The local player's ascension state, for the panel.
+	 * The local player's ascension state.
 	 */
-	export function getView(): AscensionView {
+	function getView(): AscensionView {
 		const userId     = getLocalUserId()
 		const stats      = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		const ascensions = stats?.ascensions ?? 0
@@ -129,6 +129,13 @@ export namespace AscensionTerminal {
 	}
 
 
+	// MARK: getPanelView
+	/** What the panel shows: the stand-in state during a preview, else the player's own. */
+	export function getPanelView(): AscensionView {
+		return preview ?? getView()
+	}
+
+
 	// MARK: isPanelOpen
 	/** True while the ascension panel is showing. */
 	export function isPanelOpen(): boolean {
@@ -138,38 +145,54 @@ export namespace AscensionTerminal {
 
 	// MARK: previewPanel
 	/**
-	 * Opens the panel from anywhere, for Debug > UI tests. Its buttons are
-	 * live: Ascend and perks still work if the player has unlocked them.
+	 * Opens the panel from anywhere with a stand-in player who is ready for
+	 * a first ascension, for Debug > UI tests. Ascend and the perks work on
+	 * that stand-in only: nothing is sent to the server.
 	 */
 	export function previewPanel(): void {
-		panelOpen  = true
-		previewing = true
+		preview   = { ascensions: 0, perks: 0, points: 0, unlocked: true, launched: AS.UNLOCK_LAUNCHES }
+		panelOpen = true
 	}
 
 
 	// MARK: closePanel
 	/** Hides the ascension panel. */
 	export function closePanel(): void {
-		panelOpen  = false
-		previewing = false
+		panelOpen = false
+		preview   = null
 	}
 
 
 	// MARK: ascend
-	/** Asks the server to ascend the local player. */
+	/** Asks the server to ascend the local player. A preview ascends its stand-in instead. */
 	export function ascend(): void {
-		if (!getView().unlocked) return
-		ClientMessaging.requestAscensionAscend()
+		if (!getPanelView().unlocked) return
+		if (preview !== null) {
+			const ascensions = preview.ascensions + 1
+			preview = { ...preview, ascensions, points: getPerkPoints(ascensions, preview.perks), unlocked: false, launched: 0 }
+		} else {
+			ClientMessaging.requestAscensionAscend()
+		}
 		PopAudio.playDeposit()
 		Tanks.showHint('ASCENDED!   CHOOSE YOUR PERK', GOLD, BANNER_MS)
 	}
 
 
 	// MARK: choosePerk
-	/** Asks the server to spend a perk point on perk `id`. */
+	/**
+	 * Asks the server to spend a perk point on perk `id`. A preview gives it
+	 * to its stand-in, then unlocks Ascend again so the whole tree can be tried.
+	 */
 	export function choosePerk(id: number): void {
-		if (getView().points <= 0) return
-		ClientMessaging.requestAscensionPerk(id)
+		const view = getPanelView()
+		if (view.points <= 0) return
+		if (preview !== null) {
+			if (!isPerkOpen(preview.perks, id)) return
+			const perks = preview.perks | (1 << id)
+			preview = { ...preview, perks, points: getPerkPoints(preview.ascensions, perks), unlocked: true, launched: AS.UNLOCK_LAUNCHES }
+		} else {
+			ClientMessaging.requestAscensionPerk(id)
+		}
 		PopAudio.playDeposit()
 	}
 
@@ -183,8 +206,8 @@ export namespace AscensionTerminal {
 			Tanks.showHint(`Unavailable until ascension unlocked: send ${formatNumber(AS.UNLOCK_LAUNCHES)} ${name} tanks (${formatNumber(view.launched)} / ${formatNumber(AS.UNLOCK_LAUNCHES)})`, HINT_COLOR)
 			return
 		}
-		panelOpen  = true
-		previewing = false
+		preview   = null
+		panelOpen = true
 	}
 
 
@@ -194,7 +217,7 @@ export namespace AscensionTerminal {
 		if (visible) updateLabel(view)
 		announceUnlock(view)
 
-		if (!panelOpen || previewing) return
+		if (!panelOpen || preview !== null) return
 		const player = Transform.getOrNull(engine.PlayerEntity)
 		if (player && !isNearTerminal(player.position.x, player.position.z, CLOSE_EXTRA)) panelOpen = false
 	}
