@@ -1,4 +1,4 @@
-import { engine, InputAction, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { engine, InputAction, PBTouchScreenControls, pointerEventsSystem, TextShape, TouchScreenControls, Transform } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
 
 import { AscensionSettings as AS, getPerkPoints, isAscensionUnlocked, isNearTerminal, isPerkOpen } from 'src/shared/ascension'
@@ -63,6 +63,9 @@ export namespace AscensionTerminal {
 	let panelOpen = false
 	/** Stand-in state while the panel is open from the debug menu, else null. */
 	let preview   : AscensionView | null = null
+	/** True while the panel has the mobile controls hidden, and what they were before. */
+	let touchHidden = false
+	let touchBefore : PBTouchScreenControls | null = null
 	let seenReady : boolean | null = null
 	let statsSeen = 0
 	let visible   = true
@@ -217,9 +220,39 @@ export namespace AscensionTerminal {
 		if (visible) updateLabel(view)
 		announceUnlock(view)
 
-		if (!panelOpen || preview !== null) return
-		const player = Transform.getOrNull(engine.PlayerEntity)
-		if (player && !isNearTerminal(player.position.x, player.position.z, CLOSE_EXTRA)) panelOpen = false
+		if (panelOpen && preview === null) {
+			const player = Transform.getOrNull(engine.PlayerEntity)
+			if (player && !isNearTerminal(player.position.x, player.position.z, CLOSE_EXTRA)) panelOpen = false
+		}
+		syncTouchControls()
+	}
+
+
+	// MARK: syncTouchControls
+	/**
+	 * Hides the mobile joystick, buttons and crosshair while the panel is
+	 * open, since the panel covers most of a phone screen, and puts them
+	 * back as they were once it closes. Desktop ignores this component.
+	 */
+	function syncTouchControls(): void {
+		if (touchHidden === panelOpen) return
+		touchHidden = panelOpen
+
+		if (panelOpen) {
+			touchBefore = TouchScreenControls.getMutableOrNull(engine.RootEntity)
+			TouchScreenControls.hideAll()
+			TouchScreenControls.hideJoystick()
+			TouchScreenControls.hideCrosshair()
+			return
+		}
+		if (touchBefore !== null) {
+			TouchScreenControls.createOrReplace(engine.RootEntity, touchBefore)
+			touchBefore = null
+			return
+		}
+		TouchScreenControls.showDefault()
+		TouchScreenControls.showJoystick()
+		TouchScreenControls.showCrosshair()
 	}
 
 

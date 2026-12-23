@@ -160,6 +160,7 @@ export function menuButton(
 // MARK: menuPanelHeader
 /**
  * Title row of a menu panel, with a close button in its top-right corner.
+ * `closeSize` enlarges the button without changing the row's height.
  */
 export function menuPanelHeader(
 	key    : string,
@@ -167,6 +168,7 @@ export function menuPanelHeader(
 	padding: number,
 	onClose: () => void,
 	fontSize: number = 20,
+	closeSize: number = MENU_CLOSE_SIZE,
 ): ReactEcs.JSX.Element[] {
 	const theme = getTheme()
 
@@ -187,8 +189,8 @@ export function menuPanelHeader(
 			uiTransform = {{
 				positionType  : 'absolute',
 				position      : { top: padding, right: padding },
-				width         : MENU_CLOSE_SIZE,
-				height        : MENU_CLOSE_SIZE,
+				width         : closeSize,
+				height        : closeSize,
 				alignItems    : 'center',
 				justifyContent: 'center',
 				borderRadius  : 6,
@@ -196,7 +198,7 @@ export function menuPanelHeader(
 			uiBackground = {{ color: theme.colors.dark }}
 			onMouseDown  = {onClose}
 		>
-			<FontAwesome icon="xmark" fontSize={20} fontColor={theme.colors.light} />
+			<FontAwesome icon="xmark" fontSize={Math.round(closeSize * 20 / MENU_CLOSE_SIZE)} fontColor={theme.colors.light} />
 		</UiEntity>,
 	]
 }

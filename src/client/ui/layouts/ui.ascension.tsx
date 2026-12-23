@@ -19,6 +19,7 @@ type PanelSizes = {
 	title  : number
 	line   : number
 	button : number
+	close  : number
 }
 
 
@@ -47,9 +48,10 @@ const BRANCHES      : { id: PerkBranch, title: string }[] = [
 	{ id: 'robotics',  title: 'ROBOTICS' },
 	{ id: 'abilities', title: 'ABILITIES' },
 ]
+// With the joystick hidden, the close button is a phone player's only way out, so it is bigger there.
 // The tree is eight perks deep plus the capstone, so the shorter mobile canvas needs tighter rows
-const DESKTOP_SIZES: PanelSizes = { padding: 24, spacing: 8, node: 46, link: 10, title: 20, line: 26, button: 48 }
-const MOBILE_SIZES : PanelSizes = { padding: 16, spacing: 4, node: 34, link: 6,  title: 18, line: 22, button: 40 }
+const DESKTOP_SIZES: PanelSizes = { padding: 24, spacing: 8, node: 46, link: 10, title: 20, line: 26, button: 48, close: 36 }
+const MOBILE_SIZES : PanelSizes = { padding: 16, spacing: 4, node: 34, link: 6,  title: 18, line: 22, button: 40, close: 60 }
 
 // The first click on Ascend arms it; a second click within `CONFIRM_MS` ascends
 let confirmUntil = 0
@@ -249,7 +251,7 @@ export class AscensionLayer extends Layer {
 				borderWidth     = {2}
 				borderRadius    = {14}
 			>
-				{...menuPanelHeader('ascension', 'ASCENSION', sizes.padding, () => AscensionTerminal.closePanel())}
+				{...menuPanelHeader('ascension', 'ASCENSION', sizes.padding, () => AscensionTerminal.closePanel(), 20, sizes.close)}
 				{textLine('ascension-count', count, COUNT_PX, view.points > 0 ? OPEN_COLOR : GOLD, sizes.line)}
 				{textLine('ascension-prompt', promptText(view), PROMPT_PX, theme.colors.light, sizes.line)}
 				{...ascendButton(view)}
