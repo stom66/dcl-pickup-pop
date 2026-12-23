@@ -71,8 +71,10 @@ export type PlayerStats = {
 
 export const UpgradeSettings = {
 	// Pickup reach (circle diameter, metres)
-	BASE_PICKUP_DIAMETER   : 2,
+	BASE_PICKUP_DIAMETER   : 1,
 	REACH_PER_RANK         : 1,
+	/** Absolute cap on the pickup radius in metres, after ranks and the ascension perk. */
+	MAX_PICKUP_RADIUS      : 7.5,
 
 	// Movement (client defaults: jog 8, run 10)
 	BASE_JOG_SPEED         : 8,
@@ -114,7 +116,8 @@ export const UPGRADES: UpgradeDefinition[] = [
 		id     : UpgradeId.REACH,
 		label  : 'Reach',
 		icon   : 'magnet',
-		maxRank: 13,
+		// 9 ranks: 0.5 m to 5 m radius (1 m to 10 m across) from upgrades alone
+		maxRank: 9,
 		format : (stats) => `${formatNumber(stats.pickupDiameter, 1)}m`,
 	},
 	{
@@ -334,7 +337,7 @@ export function getPlayerStats(
 	const P     = getAscensionBonuses(perks)
 	const bonus = Math.max(0, Math.min(S.MAX_REACH_BONUS, reachBonus || 0))
 	const speed = (ranks[UpgradeId.SPEED] ?? 0) * S.SPEED_PER_RANK
-	const reach = (S.BASE_PICKUP_DIAMETER + (ranks[UpgradeId.REACH] ?? 0) * S.REACH_PER_RANK) * (1 + P[PerkStat.PICKUP_RANGE])
+	const reach = Math.min(S.MAX_PICKUP_RADIUS * 2, (S.BASE_PICKUP_DIAMETER + (ranks[UpgradeId.REACH] ?? 0) * S.REACH_PER_RANK) * (1 + P[PerkStat.PICKUP_RANGE]))
 	const pulse = S.BASE_PULSE_RADIUS + (ranks[UpgradeId.PULSE_RADIUS] ?? 0) * S.PULSE_RADIUS_PER_RANK
 	const wait  = S.BASE_PULSE_COOLDOWN_MS - (ranks[UpgradeId.PULSE_COOLDOWN] ?? 0) * S.PULSE_COOLDOWN_PER_RANK
 	const zoop  = S.BASE_ZOOP_COOLDOWN_MS - (ranks[UpgradeId.ZOOP_COOLDOWN] ?? 0) * S.ZOOP_COOLDOWN_PER_RANK

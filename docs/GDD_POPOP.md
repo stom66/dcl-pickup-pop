@@ -62,7 +62,7 @@
 
 | Upgrade | Per rank | Max rank |
 |---|---|---|
-| Reach | +1 m ring diameter (from 2 m) | 13 |
+| Reach | +1 m ring diameter (+0.5 m radius) from 1 m across (0.5 m radius), up to a 5 m radius (10 m across) from upgrades; perks are capped at a 7.5 m radius (15 m across) | 9 |
 | Speed | +0.5 jog and run speed (from 8 and 10) | 12 |
 | Backpack | Doubles capacity (from 50) | 10 |
 | Pulse radius *(needs Auto pulse)* | +1.5 m (from 6 m) | 10 |
