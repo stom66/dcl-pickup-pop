@@ -281,10 +281,12 @@ export const MilestoneWallSettings = {
  * The leaderboards: the shop's west wall north of the door (where the
  * switched-off tank exchange screen was), facing east. Pops on the left as
  * you face them, ascensions on the right.
+ * `LIFT` raises both off the floor, in metres, above the snow along the wall.
  */
 export const LeaderboardWallSettings = {
 	X       : 159.8,
 	CENTER_Z: [74.6, 81.6],
+	LIFT    : 0.75,
 	WIDTH   : 6.4,
 	HEIGHT  : 5.1,
 } as const

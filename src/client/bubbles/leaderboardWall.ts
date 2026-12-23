@@ -102,7 +102,7 @@ export namespace LeaderboardWall {
 		title: string,
 		read : () => readonly BoardRow[]
 	): BoardView {
-		const root = createBoardRoot(LW.X, z)
+		const root = createBoardRoot(LW.X, z, LW.LIFT)
 		const top  = BOARD_BOTTOM + LW.HEIGHT
 		entities.push(...createBoardPanel(root, LW.WIDTH, LW.HEIGHT))
 		entities.push(createBoardText(root, title, 0, top - TITLE_Y, 3.2, GOLD))

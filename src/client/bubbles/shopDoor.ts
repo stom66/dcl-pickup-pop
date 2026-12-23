@@ -246,7 +246,7 @@ export namespace ShopDoor {
 		card('You can now buy a Roomba to help you pick up pops.', 3200, 'vacuum-cleaner')
 		card('Roombas scoop up pops for you, straight into your backpack.', 3500, 'vacuum-cleaner')
 
-		move(Vector3.create(LW.X + 10, BS.FLOOR_Y + 3, LEADERBOARD_Z), Vector3.create(LW.X, BS.FLOOR_Y + 3, LEADERBOARD_Z), 2.3)
+		move(Vector3.create(LW.X + 10, BS.FLOOR_Y + 3, LEADERBOARD_Z), Vector3.create(LW.X, BS.FLOOR_Y + LW.LIFT + 3, LEADERBOARD_Z), 2.3)
 		card("There's also a leaderboard in here.", 2500)
 		move(Vector3.create(MW.X + 12, BS.FLOOR_Y + 4, MW.CENTER_Z), Vector3.create(MW.X, BS.FLOOR_Y + MW.LIFT + 3.4, MW.CENTER_Z), 2.3)
 		card('You can track your milestones here.', 2500)
