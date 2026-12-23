@@ -83,7 +83,8 @@ export const UpgradeSettings = {
 
 	// Pulse ability (E)
 	BASE_PULSE_RADIUS      : 6,
-	PULSE_RADIUS_PER_RANK  : 1.5,
+	/** Pulse radius at max rank, before the perk: 2x the fully upgraded pickup radius. Ranks split the gap from the base evenly. */
+	MAX_PULSE_RADIUS       : 10,
 	BASE_PULSE_COOLDOWN_MS : 8000,
 	PULSE_COOLDOWN_PER_RANK: 750,
 
@@ -164,6 +165,10 @@ export const UPGRADES: UpgradeDefinition[] = [
 		shop   : true,
 	},
 ]
+
+
+/** Pulse radius ranks, read from its upgrade definition. */
+const PULSE_RADIUS_RANKS = UPGRADES.find((upgrade) => upgrade.id === UpgradeId.PULSE_RADIUS)?.maxRank ?? 1
 
 
 // MARK: createEmptyRanks
@@ -338,7 +343,7 @@ export function getPlayerStats(
 	const bonus = Math.max(0, Math.min(S.MAX_REACH_BONUS, reachBonus || 0))
 	const speed = (ranks[UpgradeId.SPEED] ?? 0) * S.SPEED_PER_RANK
 	const reach = Math.min(S.MAX_PICKUP_RADIUS * 2, (S.BASE_PICKUP_DIAMETER + (ranks[UpgradeId.REACH] ?? 0) * S.REACH_PER_RANK) * (1 + P[PerkStat.PICKUP_RANGE]))
-	const pulse = S.BASE_PULSE_RADIUS + (ranks[UpgradeId.PULSE_RADIUS] ?? 0) * S.PULSE_RADIUS_PER_RANK
+	const pulse = S.BASE_PULSE_RADIUS + (ranks[UpgradeId.PULSE_RADIUS] ?? 0) * (S.MAX_PULSE_RADIUS - S.BASE_PULSE_RADIUS) / PULSE_RADIUS_RANKS
 	const wait  = S.BASE_PULSE_COOLDOWN_MS - (ranks[UpgradeId.PULSE_COOLDOWN] ?? 0) * S.PULSE_COOLDOWN_PER_RANK
 	const zoop  = S.BASE_ZOOP_COOLDOWN_MS - (ranks[UpgradeId.ZOOP_COOLDOWN] ?? 0) * S.ZOOP_COOLDOWN_PER_RANK
 	const pack  = S.BASE_BACKPACK * Math.pow(2, ranks[UpgradeId.BACKPACK] ?? 0)
