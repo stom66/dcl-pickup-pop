@@ -13,6 +13,7 @@ type WeatherState = {
 	boostUntil    : number
 	cooldownUntil : number
 	extraUntil    : number[]
+	extraBy       : string[]
 	burstUntil    : number
 	stormUntil    : number
 }
@@ -103,7 +104,7 @@ export namespace WeatherManager {
 
 		const now   = Date.now()
 		const state = read()
-		state.extraUntil = state.extraUntil.filter((until) => until > now)
+		dropExpiredClouds(state, now)
 		if (state.extraUntil.length >= WS.MAX_EXTRA_CLOUDS) {
 			console.log('WeatherManager: summonCloud: rejected, sky full', userId)
 			return
@@ -115,9 +116,7 @@ export namespace WeatherManager {
 			return
 		}
 
-		let until = now + WS.CLOUD_MS
-		while (state.extraUntil.indexOf(until) !== -1) until += 1
-		state.extraUntil.push(until)
+		const until = addCloud(state, userId, now)
 		write(state)
 		console.log('WeatherManager: summonCloud:', userId, 'paid', cost, 'until', until)
 	}
@@ -125,21 +124,20 @@ export namespace WeatherManager {
 
 	// MARK: adminCloud
 	/**
-	 * Admin: adds one free cloud for `CLOUD_MS`, wherever the admin is.
+	 * Admin: adds one free cloud for `CLOUD_MS`, wherever the admin is,
+	 * in the admin's name.
 	 * Still limited to `MAX_EXTRA_CLOUDS`. Returns false when the sky is full.
 	 */
-	export function adminCloud(): boolean {
+	export function adminCloud(adminId: string): boolean {
 		const now   = Date.now()
 		const state = read()
-		state.extraUntil = state.extraUntil.filter((until) => until > now)
+		dropExpiredClouds(state, now)
 		if (state.extraUntil.length >= WS.MAX_EXTRA_CLOUDS) {
 			console.log('WeatherManager: adminCloud: rejected, sky full')
 			return false
 		}
 
-		let until = now + WS.CLOUD_MS
-		while (state.extraUntil.indexOf(until) !== -1) until += 1
-		state.extraUntil.push(until)
+		const until = addCloud(state, adminId, now)
 		write(state)
 		console.log('WeatherManager: adminCloud: until', until)
 		return true
@@ -156,11 +154,7 @@ export namespace WeatherManager {
 		const state = read()
 		let changed = false
 
-		const alive = state.extraUntil.filter((until) => until > now)
-		if (alive.length !== state.extraUntil.length) {
-			state.extraUntil = alive
-			changed          = true
-		}
+		if (dropExpiredClouds(state, now)) changed = true
 
 		if (now >= nextBurstAt && state.burstUntil <= now) {
 			state.burstUntil = now + randomBetween(WS.BURST_MIN_MS, WS.BURST_MAX_MS)
@@ -179,6 +173,40 @@ export namespace WeatherManager {
 		}
 
 		if (changed) write(state)
+	}
+
+
+	// MARK: addCloud
+	/**
+	 * Adds a cloud summoned by `userId` and returns when it expires. Expiry
+	 * times are kept unique, because clients tell clouds apart by them.
+	 */
+	function addCloud(
+		state : WeatherState,
+		userId: string,
+		now   : number
+	): number {
+		let until = now + WS.CLOUD_MS
+		while (state.extraUntil.indexOf(until) !== -1) until += 1
+		state.extraUntil.push(until)
+		state.extraBy.push(userId)
+		return until
+	}
+
+
+	// MARK: dropExpiredClouds
+	/**
+	 * Removes expired clouds along with who summoned them. Returns true when
+	 * any were removed.
+	 */
+	function dropExpiredClouds(
+		state: WeatherState,
+		now  : number
+	): boolean {
+		const before     = state.extraUntil.length
+		state.extraBy    = state.extraBy.filter((_, index) => state.extraUntil[index] > now)
+		state.extraUntil = state.extraUntil.filter((until) => until > now)
+		return state.extraUntil.length !== before
 	}
 
 
@@ -213,6 +241,7 @@ export namespace WeatherManager {
 			boostUntil   : Number(value?.boostUntil ?? 0),
 			cooldownUntil: Number(value?.cooldownUntil ?? 0),
 			extraUntil   : (value?.extraUntil ?? []).map((until) => Number(until)),
+			extraBy      : [...(value?.extraBy ?? [])],
 			burstUntil   : Number(value?.burstUntil ?? 0),
 			stormUntil   : Number(value?.stormUntil ?? 0),
 		}

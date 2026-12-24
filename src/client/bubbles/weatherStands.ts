@@ -11,6 +11,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { activeExtraUntil, getExtraCloudCost, StandId, WeatherSettings as WS, WEATHER_STANDS } from 'src/shared/weather'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { CloudTimers } from 'src/client/bubbles/cloudTimers'
 import { createShopComputer, setComputerScreenColor, setShopComputerVisible, ShopComputer } from 'src/client/bubbles/computerScreen'
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Tanks } from 'src/client/bubbles/tanks'
@@ -60,6 +61,7 @@ export namespace WeatherStands {
 		didInit = true
 
 		for (const id of WEATHER_STANDS) views.push(createStand(id))
+		CloudTimers.init()
 		setVisible(false)
 		engine.addSystem(update, undefined, 'WeatherStands.update')
 	}
@@ -67,12 +69,14 @@ export namespace WeatherStands {
 
 	// MARK: setVisible
 	/**
-	 * Shows or hides both weather computers for the local player.
+	 * Shows or hides both weather computers, and the cloud timers beside
+	 * them, for the local player.
 	 */
 	export function setVisible(shown: boolean): void {
 		if (visible === shown) return
 		visible = shown
 		for (const view of views) setShopComputerVisible(view.computer, shown)
+		CloudTimers.setVisible(shown)
 	}
 
 

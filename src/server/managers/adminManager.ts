@@ -43,7 +43,7 @@ export namespace AdminManager {
 				}
 				return
 			case AdminAction.CLOUD:
-				WeatherManager.adminCloud()
+				WeatherManager.adminCloud(adminId)
 				return
 			case AdminAction.GOLDEN_RUSH:
 				SpecialPopManager.startRush(SpecialPopKind.GOLDEN)

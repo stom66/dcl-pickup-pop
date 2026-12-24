@@ -208,6 +208,7 @@ export const registry: ComponentRegistration[] = [
 			boostUntil   : 0,
 			cooldownUntil: 0,
 			extraUntil   : [],
+			extraBy      : [],
 			burstUntil   : 0,
 			stormUntil   : 0,
 		}),
