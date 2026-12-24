@@ -1,9 +1,12 @@
 // Writes a low-poly icosphere (subdivision 1, 80 tris, diameter 1) as
 // assets/gltf/pops/pop.bin plus one pop_<i>.gltf per colour.
 // Colours must match RAIN_COLORS in src/shared/bubbles.ts, in order (white last).
+// The white one is the rainbow storm pop: the same mesh with UVs added
+// (pop_rainbow.bin) and a rainbow gradient texture (pop_rainbow.png).
 // Usage: node scripts/gen-pop-mesh.js assets/gltf/pops
 const fs   = require('fs')
 const path = require('path')
+const zlib = require('zlib')
 
 const outDir = process.argv[2]
 fs.mkdirSync(outDir, { recursive: true })
@@ -74,6 +77,66 @@ function toLinear(c) {
 	return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
 }
 
+// Rainbow pop. UVs are projected along a tilted axis, so there is no seam and
+// no vertex is duplicated. The texture loops (purple blends back to red) and
+// goes round 1.5 times, so every side shows the whole rainbow and none looks
+// like a plain red pop.
+const RAINBOW      = colors.length - 1
+const RAINBOW_AXIS = norm([0.5, 0.8, 0.35])
+const RAINBOW_SPAN = 1.5
+const TEX_W        = 128
+const TEX_H        = 16
+
+const uv = new Float32Array(nV * 2)
+for (let i = 0; i < nV; i++) {
+	const along = verts[i][0] * RAINBOW_AXIS[0] + verts[i][1] * RAINBOW_AXIS[1] + verts[i][2] * RAINBOW_AXIS[2]
+	uv[i * 2]     = (1 - along) / 2 * RAINBOW_SPAN
+	uv[i * 2 + 1] = 0.5
+}
+const uvBytes    = Buffer.from(uv.buffer)
+const rainbowBin = Buffer.concat([bin, uvBytes])
+fs.writeFileSync(path.join(outDir, 'pop_rainbow.bin'), rainbowBin)
+fs.writeFileSync(path.join(outDir, 'pop_rainbow.png'), rainbowPng())
+
+/** The tank colours as one looping gradient, blended in linear light. */
+function rainbowPng() {
+	const row = Buffer.alloc(1 + TEX_W * 3)
+	for (let x = 0; x < TEX_W; x++) {
+		const t    = x / TEX_W * RAINBOW
+		const from = hex(colors[Math.floor(t)])
+		const to   = hex(colors[(Math.floor(t) + 1) % RAINBOW])
+		for (let k = 0; k < 3; k++) row[1 + x * 3 + k] = Math.round(toSrgb(from[k] + (to[k] - from[k]) * (t % 1)) * 255)
+	}
+	const head = Buffer.alloc(13)
+	head.writeUInt32BE(TEX_W, 0)
+	head.writeUInt32BE(TEX_H, 4)
+	head.set([8, 2, 0, 0, 0], 8) // 8-bit RGB
+	return Buffer.concat([
+		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+		pngChunk('IHDR', head),
+		pngChunk('IDAT', zlib.deflateSync(Buffer.concat(Array(TEX_H).fill(row)))),
+		pngChunk('IEND', Buffer.alloc(0)),
+	])
+}
+
+function pngChunk(type, data) {
+	const body = Buffer.concat([Buffer.from(type), data])
+	let crc = 0xffffffff
+	for (const byte of body) {
+		crc ^= byte
+		for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
+	}
+	const out = Buffer.alloc(body.length + 8)
+	out.writeUInt32BE(data.length, 0)
+	body.copy(out, 4)
+	out.writeUInt32BE((crc ^ 0xffffffff) >>> 0, body.length + 4)
+	return out
+}
+
+function toSrgb(c) {
+	return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055
+}
+
 colors.forEach((c, i) => {
 	const rgb  = hex(c)
 	const gltf = {
@@ -98,6 +161,17 @@ colors.forEach((c, i) => {
 			{ bufferView: 1, componentType: 5126, count: nV, type: 'VEC3' },
 			{ bufferView: 2, componentType: 5123, count: idx.length, type: 'SCALAR' },
 		],
+	}
+	if (i === RAINBOW) {
+		gltf.buffers[0] = { uri: 'pop_rainbow.bin', byteLength: rainbowBin.length }
+		gltf.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: uvBytes.length, target: 34962 })
+		gltf.accessors.push({ bufferView: 3, componentType: 5126, count: nV, type: 'VEC2' })
+		gltf.meshes[0].primitives[0].attributes.TEXCOORD_0 = 3
+		gltf.images   = [{ uri: 'pop_rainbow.png' }]
+		gltf.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }]
+		gltf.textures = [{ source: 0, sampler: 0 }]
+		gltf.materials[0].pbrMetallicRoughness.baseColorTexture = { index: 0 }
+		gltf.materials[0].emissiveTexture = { index: 0 }
 	}
 	fs.writeFileSync(path.join(outDir, `pop_${i}.gltf`), JSON.stringify(gltf, null, '\t') + '\n')
 })

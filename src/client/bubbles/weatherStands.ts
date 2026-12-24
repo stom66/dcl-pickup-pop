@@ -241,7 +241,7 @@ export namespace WeatherStands {
 
 		const left = until - serverNow()
 		if (left <= 0) return
-		Tanks.showHint('RAINBOW STORM!   WHITE POPS FIT ANY TANK', STORM_COLOR, Math.min(left, STORM_BANNER_MS))
+		Tanks.showHint('RAINBOW STORM!   RAINBOW POPS FIT ANY TANK', STORM_COLOR, Math.min(left, STORM_BANNER_MS))
 		PopAudio.playChime()
 	}
 
