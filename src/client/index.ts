@@ -30,6 +30,7 @@ import { ShopZones } from 'src/client/bubbles/shopZones'
 import { SystemProfiler } from 'src/client/bubbles/systemProfiler'
 import { TankExchange } from 'src/client/bubbles/tankExchange'
 import { TankRangeShop } from 'src/client/bubbles/tankRangeShop'
+import { SeedClouds } from 'src/client/bubbles/seedClouds'
 import { SpecialPops } from 'src/client/bubbles/specialPops'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { Vacuums } from 'src/client/bubbles/vacuums'
@@ -152,6 +153,7 @@ export async function initClient() {
 		MilestoneWall.init()
 		LeaderboardWall.init()
 		SpecialPops.init()
+		SeedClouds.init()
 		PlayerFeedback.init()
 		onGameLoaded()
 	}).catch((error: unknown) => {

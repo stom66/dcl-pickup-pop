@@ -45,18 +45,20 @@ export namespace AdminManager {
 			case AdminAction.CLOUD:
 				WeatherManager.adminCloud(adminId)
 				return
-			case AdminAction.GOLDEN_RUSH:
-				SpecialPopManager.startRush(SpecialPopKind.GOLDEN)
+			case AdminAction.LIGHTNING:
+				WeatherManager.adminLightning()
 				return
-			case AdminAction.LUCKY_RUSH:
-				SpecialPopManager.startRush(SpecialPopKind.LUCKY)
+			case AdminAction.SPECIAL_RUSH:
+			case AdminAction.SPECIAL_DROP: {
+				const kind = Object.values(SpecialPopKind).find((value) => value === target)
+				if (kind === undefined) {
+					console.log('AdminManager: run: rejected, not a special pop', target)
+					return
+				}
+				if (action === AdminAction.SPECIAL_RUSH) SpecialPopManager.startRush(kind)
+				else                                     SpecialPopManager.spawn(kind)
 				return
-			case AdminAction.GOLDEN_DROP:
-				SpecialPopManager.spawn(SpecialPopKind.GOLDEN)
-				return
-			case AdminAction.LUCKY_DROP:
-				SpecialPopManager.spawn(SpecialPopKind.LUCKY)
-				return
+			}
 			default:
 				console.log('AdminManager: run: unknown action', action)
 		}

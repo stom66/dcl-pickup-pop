@@ -224,6 +224,18 @@ export function packPosition(
 }
 
 
+// MARK: repackColor
+/**
+ * The same packed position with another pop colour.
+ */
+export function repackColor(
+	packed: number,
+	color : number
+): number {
+	return color * PACK_COLOR + packed % PACK_COLOR
+}
+
+
 // MARK: canCollectColor
 /**
  * True when a player with `unlocked` colours sees and can pick up pops of

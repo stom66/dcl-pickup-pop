@@ -53,6 +53,7 @@ export enum MessageType {
 	NOTIFY_BUBBLES_SNAPSHOT    = 'notifyBubblesSnapshot',
 	NOTIFY_BUBBLES_SPAWN       = 'notifyBubblesSpawn',
 	NOTIFY_BUBBLES_TANK_LAUNCH = 'notifyBubblesTankLaunch',
+	NOTIFY_BUBBLES_ZAP         = 'notifyBubblesZap',
 
 	NOTIFY_ROOMBAS_COLLECT = 'notifyRoombasCollect',
 
@@ -249,6 +250,20 @@ const Messages = {
 		epoch    : Schemas.Int,
 		firstId  : Schemas.Int,
 		positions: Schemas.Array(Schemas.Int),
+		/** Rain from cloud seeds, which falls from their low clouds. */
+		seed     : Schemas.Boolean,
+	}),
+
+	// Lightning struck at (x, z) from the cloud at (fromX, fromZ); the listed pops are now `color`
+	[MessageType.NOTIFY_BUBBLES_ZAP]: notifySchema({
+		epoch    : Schemas.Int,
+		color    : Schemas.Int,
+		x        : Schemas.Number,
+		z        : Schemas.Number,
+		fromX    : Schemas.Number,
+		fromZ    : Schemas.Number,
+		ids      : Schemas.Array(Schemas.Int),
+		positions: Schemas.Array(Schemas.Int),
 	}),
 
 	// Claims the reward at the head of the sender's queue
@@ -263,12 +278,12 @@ const Messages = {
 		amount: Schemas.Int,
 	}),
 
-	// The sender reached a golden or lucky pop
+	// The sender reached a special pop
 	[MessageType.REQUEST_SPECIAL_POP_COLLECT]: Schemas.Map({
 		id: Schemas.Int,
 	}),
 
-	// A player collected a golden or lucky pop; what it gave them
+	// A player collected a special pop; what it gave them
 	[MessageType.NOTIFY_SPECIAL_POP_COLLECTED]: notifySchema({
 		userId: Schemas.String,
 		id    : Schemas.Int,

@@ -9,6 +9,7 @@ import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
 import { isAdmin } from 'src/shared/data/admins'
 import { IS_DEV } from 'src/shared/settings'
+import { SpecialPopKind } from 'src/shared/specialPops'
 import { isSameUserId } from 'src/shared/utils/userId'
 
 import { ClientMessaging } from 'src/client/clientMessaging'
@@ -32,6 +33,17 @@ const ADMIN_STACK_GAP     = 4
 /** How long the "Sent ..." line stays under the buttons. */
 const SENT_NOTE_MS        = 4000
 const RUSH_MINUTES        = Math.round(AdminSettings.RUSH_MS / 60000)
+
+/** Special pops the scene buttons can drop, with short labels for four to a row. */
+const SPECIAL_POPS: { kind: SpecialPopKind, label: string }[] = [
+	{ kind: SpecialPopKind.GOLDEN, label: 'Golden' },
+	{ kind: SpecialPopKind.LUCKY,  label: 'Lucky' },
+	{ kind: SpecialPopKind.SPEED,  label: 'Speed' },
+	{ kind: SpecialPopKind.RANGE,  label: 'Range' },
+	{ kind: SpecialPopKind.ICE,    label: 'Ice' },
+	{ kind: SpecialPopKind.INK,    label: 'Ink' },
+	{ kind: SpecialPopKind.CLOUD,  label: 'Seed' },
+]
 
 /** Chosen gift target: a user id, `ADMIN_TARGET_EVERYONE`, or null for none. */
 let target  : string | null = null
@@ -216,17 +228,22 @@ export class AdminMenuPanelLayer extends Layer {
 
 
 	// MARK: sceneRows
-	/** Shared sky for everyone: a free cloud, rushes and single drops. */
+	/** Shared sky for everyone: a free cloud, a lightning storm, rushes and single drops. */
 	private sceneRows(): ReactEcs.JSX.Element[] {
 		return [
 			menuSectionHeader('admin-header-scene', 'SCENE (EVERYONE)'),
 			...this.buttonRows('scene', [
 				{ id: 'cloud',        label: 'Spawn cloud',                       onPress: () => send(AdminAction.CLOUD, 'Spawned a cloud (if the sky has room)') },
-				{ id: 'golden-rush',  label: `Golden rush ${RUSH_MINUTES}m`,      onPress: () => send(AdminAction.GOLDEN_RUSH, `Golden rush for ${RUSH_MINUTES} minutes`) },
-				{ id: 'lucky-rush',   label: `Lucky rush ${RUSH_MINUTES}m`,       onPress: () => send(AdminAction.LUCKY_RUSH, `Lucky rush for ${RUSH_MINUTES} minutes`) },
-				{ id: 'golden-drop',  label: 'Drop golden now',                   onPress: () => send(AdminAction.GOLDEN_DROP, 'Dropped a golden pop') },
-				{ id: 'lucky-drop',   label: 'Drop lucky now',                    onPress: () => send(AdminAction.LUCKY_DROP, 'Dropped a lucky pop') },
+				{ id: 'lightning',    label: 'Lightning storm now',               onPress: () => send(AdminAction.LIGHTNING, 'Started a lightning storm') },
 			], 2),
+			menuSectionHeader('admin-header-drop', 'DROP A SPECIAL POP NOW'),
+			...this.buttonRows('drop', SPECIAL_POPS.map(({ kind, label }) => (
+				{ id: kind, label, onPress: () => send(AdminAction.SPECIAL_DROP, `Dropped: ${label}`, kind) }
+			)), 4),
+			menuSectionHeader('admin-header-rush', `SPECIAL POP RUSH (${RUSH_MINUTES} MIN)`),
+			...this.buttonRows('rush', SPECIAL_POPS.map(({ kind, label }) => (
+				{ id: kind, label, onPress: () => send(AdminAction.SPECIAL_RUSH, `Rush for ${RUSH_MINUTES} minutes: ${label}`, kind) }
+			)), 4),
 		]
 	}
 

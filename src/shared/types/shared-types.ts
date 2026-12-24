@@ -137,6 +137,22 @@ export type NotifyBubblesSpawnPayload = {
 	epoch    : number
 	firstId  : number
 	positions: number[]
+	seed     : boolean
+	sentAt   : number
+}
+
+
+// MARK: NotifyBubblesZapPayload
+/** `positions` are the converted pops, already packed with their new colour. */
+export type NotifyBubblesZapPayload = {
+	epoch    : number
+	color    : number
+	x        : number
+	z        : number
+	fromX    : number
+	fromZ    : number
+	ids      : number[]
+	positions: number[]
 	sentAt   : number
 }
 

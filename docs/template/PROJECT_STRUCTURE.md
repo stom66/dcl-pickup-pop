@@ -313,6 +313,12 @@ The game for this scene. Rules and tuning live in
   ([`roombaKit.ts`](../../src/client/bubbles/roombaKit.ts)): a
   go-faster stripe, a second stripe, a spoiler, an exhaust, twin exhausts, then back
   wheels on one axle. The kit sits on the Roomba's unscaled root, in metres.
+- Lightning ([`src/shared/lightning.ts`](../../src/shared/lightning.ts)): `WeatherManager` starts
+  a short lightning storm every few minutes (`lightningUntil`), whatever the rain or player count. During one the HUD's
+  sky icon shows lightning and [`lightningManager.ts`](../../src/server/managers/lightningManager.ts) times zaps and
+  `BubbleManager.zap` turns the pops around a spot near a random cloud into that cloud's colour, in one
+  `NOTIFY_BUBBLES_ZAP`. A player who has not unlocked that colour keeps the pop's lowest earlier colour
+  (`Bubble.base`, `colorFor`) and does not see the bolt. [`lightning.ts`](../../src/client/bubbles/lightning.ts) draws it.
 - Weather ([`src/shared/weather.ts`](../../src/shared/weather.ts)): the top HUD icon follows
   the live fall rate. Beside it, the Roomba tally shows a count per owned colour.
   Each Roomba shop label puts that colour's owned count on its own first line. Two computers on the shop's south wall take pops from

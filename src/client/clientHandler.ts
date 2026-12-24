@@ -1,8 +1,9 @@
 import { MessageType, net } from "src/shared/net"
-import type { NotifyMilestoneUnlockedPayload, NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesPipeDrainPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
+import type { NotifyMilestoneUnlockedPayload, NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesPipeDrainPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesTankLaunchPayload, NotifyBubblesZapPayload, NotifyRoombasCollectPayload, NotifyServerTimePayload } from "src/shared/types/shared-types"
 import { clockSync } from "src/shared/utils/clockSync"
 
 import { BubbleField } from "src/client/bubbles/bubbleField"
+import { Lightning } from "src/client/bubbles/lightning"
 import { Pipes } from "src/client/bubbles/pipes"
 import { Roombas } from "src/client/bubbles/roombas"
 import { SpecialPops } from "src/client/bubbles/specialPops"
@@ -27,6 +28,7 @@ export namespace ClientHandler {
 		net.onMessage(MessageType.NOTIFY_BUBBLES_SPAWN,    (data) => { handleNotifyBubblesSpawn(data) })
 		net.onMessage(MessageType.NOTIFY_BUBBLES_PIPE_DRAIN, (data) => { handleNotifyBubblesPipeDrain(data) })
 		net.onMessage(MessageType.NOTIFY_BUBBLES_TANK_LAUNCH, (data) => { handleNotifyBubblesTankLaunch(data) })
+		net.onMessage(MessageType.NOTIFY_BUBBLES_ZAP,      (data) => { handleNotifyBubblesZap(data) })
 		net.onMessage(MessageType.NOTIFY_ROOMBAS_COLLECT,  (data) => { handleNotifyRoombasCollect(data) })
 		net.onMessage(MessageType.NOTIFY_SERVER_TIME,      (data) => { handleNotifyServerTime(data) })
 		net.onMessage(MessageType.NOTIFY_MILESTONE_UNLOCKED, (data) => { handleNotifyMilestoneUnlocked(data) })
@@ -96,6 +98,13 @@ export namespace ClientHandler {
 	function handleNotifyBubblesSpawn(data: NotifyBubblesSpawnPayload) {
 		syncClock(data)
 		BubbleField.handleSpawn(data)
+	}
+
+
+	// MARK: handleNotifyBubblesZap
+	function handleNotifyBubblesZap(data: NotifyBubblesZapPayload) {
+		syncClock(data)
+		Lightning.handleZap(data)
 	}
 
 

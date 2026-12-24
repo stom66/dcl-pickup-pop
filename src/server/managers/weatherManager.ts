@@ -2,6 +2,7 @@ import { engine } from "@dcl/sdk/ecs"
 
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
+import { LightningSettings as LS } from "src/shared/lightning"
 import { ShopSettings } from "src/shared/shop"
 import { getExtraCloudCost, isNearStand, WeatherSettings as WS } from "src/shared/weather"
 
@@ -16,6 +17,7 @@ type WeatherState = {
 	extraBy       : string[]
 	burstUntil    : number
 	stormUntil    : number
+	lightningUntil: number
 }
 
 
@@ -31,6 +33,7 @@ export namespace WeatherManager {
 	let didInit     = false
 	let nextBurstAt = 0
 	let nextStormAt = 0
+	let nextLightningAt = 0
 
 
 	// MARK: init
@@ -43,6 +46,7 @@ export namespace WeatherManager {
 		didInit     = true
 		nextBurstAt = Date.now() + randomBetween(WS.BURST_GAP_MIN_MS, WS.BURST_GAP_MAX_MS)
 		nextStormAt = Date.now() + WS.STORM_ROLL_MS
+		nextLightningAt = Date.now() + randomBetween(LS.STORM_GAP_MIN_MS, LS.STORM_GAP_MAX_MS)
 		engine.addSystem(tick, undefined, 'WeatherManager.tick')
 	}
 
@@ -144,6 +148,29 @@ export namespace WeatherManager {
 	}
 
 
+	// MARK: adminLightning
+	/**
+	 * Admin: starts a full lightning storm now, or restarts the one running.
+	 * The next one is timed from its end.
+	 */
+	export function adminLightning(): void {
+		const state = read()
+		startLightning(state, Date.now())
+		write(state)
+	}
+
+
+	// MARK: startLightning
+	function startLightning(
+		state: WeatherState,
+		now  : number
+	): void {
+		state.lightningUntil = now + LS.STORM_MS
+		nextLightningAt      = state.lightningUntil + randomBetween(LS.STORM_GAP_MIN_MS, LS.STORM_GAP_MAX_MS)
+		console.log('WeatherManager: startLightning: until', state.lightningUntil, 'next at', nextLightningAt)
+	}
+
+
 	// MARK: tick
 	function tick(dt: number): void {
 		elapsed += dt
@@ -170,6 +197,12 @@ export namespace WeatherManager {
 				changed          = true
 				console.log('WeatherManager: tick: rainbow storm until', state.stormUntil)
 			}
+		}
+
+		// Waits out a rainbow storm, so the two never start together
+		if (now >= nextLightningAt && state.stormUntil <= now) {
+			startLightning(state, now)
+			changed = true
 		}
 
 		if (changed) write(state)
@@ -244,6 +277,7 @@ export namespace WeatherManager {
 			extraBy      : [...(value?.extraBy ?? [])],
 			burstUntil   : Number(value?.burstUntil ?? 0),
 			stormUntil   : Number(value?.stormUntil ?? 0),
+			lightningUntil: Number(value?.lightningUntil ?? 0),
 		}
 	}
 

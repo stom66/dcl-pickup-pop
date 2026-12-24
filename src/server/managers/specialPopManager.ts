@@ -1,6 +1,7 @@
 import { engine } from "@dcl/sdk/ecs"
 
 import { AdminSettings } from "src/shared/admin"
+import { BoostKind, POP_BOOSTS } from "src/shared/boosts"
 import { BubbleSettings as BS, clampX, clampZ, getCloudPosition, getLevelInfo } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
@@ -32,58 +33,65 @@ type SpecialPop = {
 }
 
 
+/** The all-time stat each kind counts toward; the boost pops have none. */
+const COLLECT_STAT: Partial<Record<SpecialPopKind, PlayerStatsEnum>> = {
+	[SpecialPopKind.GOLDEN]: PlayerStatsEnum.POPS_GOLDEN,
+	[SpecialPopKind.LUCKY] : PlayerStatsEnum.POPS_LUCKY,
+}
+
+const KINDS = Object.values(SpecialPopKind)
+
+
 /**
- * Golden and lucky pops (`src/shared/specialPops.ts`). Each kind falls on
- * its own random timer from a random raining cloud, while anyone is in
- * the scene. Every player can collect each one once, so they are worth
+ * Special pops (`src/shared/specialPops.ts`). One timer drops a random
+ * kind (never the same twice running) from a random raining cloud, while
+ * anyone is in the scene. An admin rush adds extra pops of its kind. Every player can collect each one once, so they are worth
  * racing to but never taken from someone. The live list is on the synced
  * `SharedSpecialPops` component; who has collected what stays on the server.
  */
 export namespace SpecialPopManager {
 
 	const live   : SpecialPop[] = []
-	const nextAt = new Map<SpecialPopKind, number>()
-	/** Server time an admin rush of each kind ends. */
-	const rushUntil = new Map<SpecialPopKind, number>()
+	/** Admin rushes running: when each ends, and when its next extra pop falls. */
+	const rushes = new Map<SpecialPopKind, { until: number, nextAt: number }>()
+	let nextAt   = 0
+	let lastKind : SpecialPopKind | null = null
 	let nextId   = 1
 	let elapsed  = 0
 
 
 	// MARK: init
 	export function init(): void {
-		const now = Date.now()
-		nextAt.set(SpecialPopKind.GOLDEN, now + randomGap(SP.GOLDEN_GAP_S))
-		nextAt.set(SpecialPopKind.LUCKY, now + randomGap(SP.LUCKY_GAP_S))
+		nextAt = Date.now() + randomGap()
 		engine.addSystem(tick, undefined, 'SpecialPopManager.tick')
 	}
 
 
 	// MARK: randomGap
-	function randomGap(range: readonly number[]): number {
-		return (range[0] + Math.random() * (range[1] - range[0])) * 1000
+	/** Ms to wait before the next special pop. */
+	function randomGap(): number {
+		const [min, max] = SP.GAP_S
+		return (min + Math.random() * (max - min)) * 1000
 	}
 
 
-	// MARK: nextGap
-	/** Wait before the next pop of `kind`, shorter while an admin rush runs. */
-	function nextGap(
-		kind: SpecialPopKind,
-		now : number
-	): number {
-		const gap = randomGap(kind === SpecialPopKind.GOLDEN ? SP.GOLDEN_GAP_S : SP.LUCKY_GAP_S)
-		return (rushUntil.get(kind) ?? 0) > now ? gap / AdminSettings.RUSH_MULTIPLIER : gap
+	// MARK: pickKind
+	/** A random kind, but not the one that fell last. */
+	function pickKind(): SpecialPopKind {
+		const choices = KINDS.filter((kind) => kind !== lastKind)
+		lastKind = choices[Math.floor(Math.random() * choices.length)]
+		return lastKind
 	}
 
 
 	// MARK: startRush
 	/**
-	 * Admin: `kind` pops fall `RUSH_MULTIPLIER` times as often for
-	 * `RUSH_MS` (a running rush restarts). The next one is brought forward.
+	 * Admin: extra pops of `kind` fall for `RUSH_MS`, `RUSH_MULTIPLIER` times
+	 * as often as normal special pops (a running rush restarts).
 	 */
 	export function startRush(kind: SpecialPopKind): void {
 		const now = Date.now()
-		rushUntil.set(kind, now + AdminSettings.RUSH_MS)
-		nextAt.set(kind, Math.min(nextAt.get(kind) ?? now, now + nextGap(kind, now)))
+		rushes.set(kind, { until: now + AdminSettings.RUSH_MS, nextAt: now + randomGap() / AdminSettings.RUSH_MULTIPLIER })
 		console.log('SpecialPopManager: startRush:', kind, 'until', now + AdminSettings.RUSH_MS)
 	}
 
@@ -102,9 +110,20 @@ export namespace SpecialPopManager {
 		let changed = live.length !== before
 
 		const anyone = engine.getEntitiesWith(PlayerBubbleStats)[Symbol.iterator]().next().done !== true
-		for (const kind of [SpecialPopKind.GOLDEN, SpecialPopKind.LUCKY]) {
-			if ((nextAt.get(kind) ?? 0) > now) continue
-			nextAt.set(kind, now + nextGap(kind, now))
+		const due   : SpecialPopKind[] = []
+		if (now >= nextAt) {
+			nextAt = now + randomGap()
+			due.push(pickKind())
+		}
+		for (const [kind, rush] of rushes) {
+			if (now >= rush.until) {
+				rushes.delete(kind)
+			} else if (now >= rush.nextAt) {
+				rush.nextAt = now + randomGap() / AdminSettings.RUSH_MULTIPLIER
+				due.push(kind)
+			}
+		}
+		for (const kind of due) {
 			if (!anyone || live.length >= SP.MAX_ACTIVE) continue
 			spawn(kind, now)
 			changed = true
@@ -163,7 +182,7 @@ export namespace SpecialPopManager {
 
 		const position = findPlayerPosition(userId)
 		if (position !== null) {
-			const reach = BubbleManager.getPickupReach(userId) + SP.SIZE + SP.COLLECT_TOLERANCE
+			const reach = BubbleManager.getPickupReach(userId) + SP.SIZE + SP.COLLECT_TOLERANCE * BoostManager.reachToleranceMultiplier(userId)
 			const dx    = position.x - pop.x
 			const dz    = position.z - pop.z
 			if (dx * dx + dz * dz > reach * reach) {
@@ -178,20 +197,24 @@ export namespace SpecialPopManager {
 		let xp       = 0
 		let pops     = 0
 
-		if (pop.kind === SpecialPopKind.GOLDEN) {
+		const boost  = POP_BOOSTS[pop.kind]
+		if (boost !== undefined) {
+			BoostManager.start(userId, boost)
+		} else if (pop.kind === SpecialPopKind.GOLDEN) {
 			xp = Math.round(target * SP.GOLDEN_XP_SHARE)
 			const newest = clampUnlocked(ComponentStore.getOrNull(PlayerBubbleStats, userId)?.unlockedColors) - 1
 			pops = BubbleManager.addCarried(userId, newest, SP.GOLDEN_POPS)
 		} else {
 			const lucky = LUCKY_REWARDS[Math.floor(Math.random() * LUCKY_REWARDS.length)]
 			reward = lucky
-			if (lucky === LuckyReward.DOUBLE_XP) BoostManager.start(userId, 'xp')
-			if (lucky === LuckyReward.DOUBLE_POPS) BoostManager.start(userId, 'pops')
+			if (lucky === LuckyReward.DOUBLE_XP) BoostManager.start(userId, BoostKind.XP)
+			if (lucky === LuckyReward.DOUBLE_POPS) BoostManager.start(userId, BoostKind.POPS)
 			if (lucky === LuckyReward.XP_BURST) xp = Math.round(target * SP.LUCKY_XP_SHARE)
 		}
 		if (xp > 0) BubbleManager.grantXp(userId, xp)
 
-		PlayerStatsTracker.increment(userId, pop.kind === SpecialPopKind.GOLDEN ? PlayerStatsEnum.POPS_GOLDEN : PlayerStatsEnum.POPS_LUCKY)
+		const stat = COLLECT_STAT[pop.kind]
+		if (stat) PlayerStatsTracker.increment(userId, stat)
 
 		void net.send(MessageType.NOTIFY_SPECIAL_POP_COLLECTED, stampSentAt({ userId, id, kind: pop.kind, reward, xp, pops }))
 		console.log('SpecialPopManager: collect:', userId, pop.kind, reward, 'xp', xp, 'pops', pops)

@@ -13,6 +13,7 @@ import { userProfileCache } from "src/shared/utils/userProfileCache"
 
 import { BubbleManager } from "src/server/managers/bubbleManager"
 import { LeaderboardManager } from "src/server/managers/leaderboardManager"
+import { LightningManager } from "src/server/managers/lightningManager"
 import { PlayerProgressManager } from "src/server/managers/playerProgressManager"
 import { PlayerSessionManager } from "src/server/managers/playerSessionManager"
 import { ProgressReset } from "src/server/managers/progressReset"
@@ -109,6 +110,7 @@ export async function initServer(): Promise<void> {
 	SpecialPopManager.init()
 	RoombaManager.init()
 	WeatherManager.init()
+	LightningManager.init()
 	void userProfileCache.init()
 
 	serverHandler.init()

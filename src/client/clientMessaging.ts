@@ -19,7 +19,7 @@ export namespace ClientMessaging {
 
 	// MARK: requestSpecialPopCollect
 	/**
-	 * Tells the server the local player reached a golden or lucky pop.
+	 * Tells the server the local player reached a special pop.
 	 */
 	export function requestSpecialPopCollect(id: number): void {
 		net.send(MessageType.REQUEST_SPECIAL_POP_COLLECT, { id })

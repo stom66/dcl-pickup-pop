@@ -231,15 +231,18 @@ function wanderKnotValue(k: number): number {
 /**
  * Which sky the status icon shows for a falling rate, in pops per second.
  * The default rain (10/s) is a single cloud. One summoned cloud (11.7/s)
- * already darkens it; a boost (20/s) shows dark clouds, and a boost with a
- * few summoned clouds brings lightning.
+ * already darkens it, and a boost (20/s) shows dark clouds. Lightning shows
+ * only during a lightning storm (`lightningUntil`), however heavy the rain.
  */
-export function getWeatherKind(rate: number): WeatherKind {
+export function getWeatherKind(
+	rate     : number,
+	lightning: boolean
+): WeatherKind {
+	if (lightning) return 'storm'
 	if (rate < 6)  return 'sun'
 	if (rate < 11) return 'cloud'
 	if (rate < 18) return 'dark'
-	if (rate < 30) return 'darks'
-	return 'storm'
+	return 'darks'
 }
 
 

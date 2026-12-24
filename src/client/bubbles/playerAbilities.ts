@@ -1,6 +1,8 @@
 import { AvatarLocomotionSettings, engine, InputAction, inputSystem, PointerEventType, Transform } from '@dcl/sdk/ecs'
 import { emitConfetti, getScreenCenter, ParticleHostLayer } from '@stom66/dcl-ui-component-kit'
 
+import { BoostKind } from 'src/shared/boosts'
+import { SpecialPopSettings } from 'src/shared/specialPops'
 import { createEmptyRanks, getOfferedUpgrades, getPlayerStats, getUpgradedStats, PlayerStats, UpgradeDefinition, UpgradeId, UpgradeRanks } from 'src/shared/upgrades'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
@@ -99,8 +101,8 @@ export type AbilitySlot = {
 
 /**
  * The local player's stats, abilities and upgrade picks. Stats come from
- * upgrade ranks (see `src/shared/upgrades.ts`); run speed is applied with
- * `AvatarLocomotionSettings`,
+ * upgrade ranks (see `src/shared/upgrades.ts`); run speed, doubled while a
+ * speed pop's boost runs, is applied with `AvatarLocomotionSettings`,
  * which only affects the local player inside the scene. The pulse fires by
  * itself when off cooldown and pulls in pops from a wider circle; the server
  * checks the same radius and cooldown. The mortar (F) lives in `Mortar`.
@@ -112,6 +114,7 @@ export namespace PlayerAbilities {
 	let appliedJog      = 0
 	let pulseReadyAt    = 0
 	let lastPulseAt     = 0
+	let wasIced         = false
 	let pendingChoice   : UpgradeId | null = null
 	let pendingRank     = 0
 	let choiceToken     = 0
@@ -166,7 +169,7 @@ export namespace PlayerAbilities {
 	/** The upgrades the local player's own ranks leave open. Empty once all are maxed. */
 	function getOwnOptions(): UpgradeOption[] {
 		const ranks = BubbleField.getRanks(getLocalUserId())
-		return buildOptions(ranks, getOfferedUpgrades(ranks, BubbleField.localOwns('pulse'), BubbleField.localOwns('mortar')), BubbleField.getLocalStats())
+		return buildOptions(ranks, getOfferedUpgrades(ranks, BubbleField.localOwns('pulse'), BubbleField.localOwns('mortar')), getUnboostedStats(ranks))
 	}
 
 
@@ -175,10 +178,16 @@ export namespace PlayerAbilities {
 	function getPreviewOptions(): UpgradeOption[] {
 		const own = getOwnOptions()
 		if (own.length > 0) return own
+		const ranks = createEmptyRanks()
+		return buildOptions(ranks, getOfferedUpgrades(ranks, true, true), getUnboostedStats(ranks))
+	}
+
+
+	// MARK: getUnboostedStats
+	/** The local player's stats at `ranks` without special pop boosts, so a card's before and after compare like with like. */
+	function getUnboostedStats(ranks: UpgradeRanks): PlayerStats {
 		const userId = getLocalUserId()
-		const ranks  = createEmptyRanks()
-		const stats  = getPlayerStats(BubbleField.getLocalStats().level, ranks, BubbleField.getReachBonus(userId), BubbleField.getPerks(userId))
-		return buildOptions(ranks, getOfferedUpgrades(ranks, true, true), stats)
+		return getPlayerStats(BubbleField.getLocalStats().level, ranks, BubbleField.getReachBonus(userId), BubbleField.getPerks(userId))
 	}
 
 
@@ -376,7 +385,9 @@ export namespace PlayerAbilities {
 		if (pick !== null && pickHeldAt === 0 && pickElapsed(Date.now()) >= PickTiming.END) pick = null
 
 		const stats = BubbleField.getLocalStats()
-		if (stats.jogSpeed !== appliedJog) applySpeed(stats)
+		const boost = BubbleField.hasBoost(getLocalUserId(), BoostKind.SPEED) ? SpecialPopSettings.BOOST_MULTIPLIER : 1
+		if (stats.jogSpeed * boost !== appliedJog) applySpeed(stats, boost)
+		cutCooldowns()
 
 		// The pulse fires itself when ready, with room in the pack and a pop in reach
 		if (BubbleField.localOwns('pulse') && Date.now() >= pulseReadyAt && BubbleField.getLocalRoom() > 0 && BubbleField.anyLandedWithin(stats.pulseRadius)) {
@@ -393,14 +404,33 @@ export namespace PlayerAbilities {
 	}
 
 
+	// MARK: cutCooldowns
+	/**
+	 * As an ice pop starts, shortens the cooldowns already running. Ones that
+	 * begin while it runs are short from the start (`getBoostedStats`).
+	 */
+	function cutCooldowns(): void {
+		const iced = BubbleField.hasBoost(getLocalUserId(), BoostKind.ICE)
+		if (iced && !wasIced) {
+			const now = Date.now()
+			if (pulseReadyAt > now) pulseReadyAt = now + (pulseReadyAt - now) * SpecialPopSettings.ICE_COOLDOWN_SHARE
+			Mortar.scaleCooldown(SpecialPopSettings.ICE_COOLDOWN_SHARE)
+		}
+		wasIced = iced
+	}
+
+
 	// MARK: applySpeed
-	function applySpeed(stats: PlayerStats): void {
-		appliedJog = stats.jogSpeed
+	function applySpeed(
+		stats: PlayerStats,
+		boost: number
+	): void {
+		appliedJog = stats.jogSpeed * boost
 		AvatarLocomotionSettings.createOrReplace(engine.PlayerEntity, {
-			jogSpeed: stats.jogSpeed,
-			runSpeed: stats.runSpeed,
+			jogSpeed: stats.jogSpeed * boost,
+			runSpeed: stats.runSpeed * boost,
 		})
-		console.log('PlayerAbilities: applySpeed: jog', stats.jogSpeed, 'run', stats.runSpeed)
+		console.log('PlayerAbilities: applySpeed: jog', stats.jogSpeed, 'run', stats.runSpeed, 'boost', boost)
 	}
 
 

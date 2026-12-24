@@ -89,6 +89,14 @@ export namespace Mortar {
 	}
 
 
+	// MARK: scaleCooldown
+	/** Cuts the wait left on a running cooldown to `share` of itself. */
+	export function scaleCooldown(share: number): void {
+		const now = Date.now()
+		if (readyAt > now) readyAt = now + (readyAt - now) * share
+	}
+
+
 	// MARK: getSlot
 	/**
 	 * Returns the hotbar cooldown progress.

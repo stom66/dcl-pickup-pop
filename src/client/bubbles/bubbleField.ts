@@ -1,18 +1,22 @@
 import { ColliderLayer, EasingFunction, engine, Entity, GltfContainer, GltfNodeModifiers, PlayerIdentityData, Transform, Tween, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 
-import { BubbleSettings as BS, canCollectColor, CARRY_SLOTS, getLevelInfo, getSpawnStaggerMs, POP_COLORS, RAIN_COLORS, unpackColor, unpackX, unpackZ } from 'src/shared/bubbles'
+import { BoostKind, getBoostedStats, getBoostUntil } from 'src/shared/boosts'
+import { BubbleSettings as BS, canCollectColor, CARRY_SLOTS, getLevelInfo, getSpawnStaggerMs, POP_COLORS, RAIN_COLORS, unpackColor, unpackX, unpackZ, WHITE_POP } from 'src/shared/bubbles'
 import { ComponentStore } from 'src/shared/components/componentStore'
 import { SharedBubbleField } from 'src/shared/components/definitions/shared.bubbleField'
 import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
+import { PlayerBoosts } from 'src/shared/components/definitions/shared.playerRewards'
 import { SharedScoreBoard } from 'src/shared/components/definitions/shared.gameData'
 import { AbilityId } from 'src/shared/gadgets'
+import { LightningSettings } from 'src/shared/lightning'
 import { clampUnlocked } from 'src/shared/progression'
 import { getRainFallDuration, ReindeerSettings } from 'src/shared/reindeer'
 import { CHRISTMAS_REINDEER } from 'src/shared/settings'
+import { SpecialPopSettings as SP } from 'src/shared/specialPops'
 import { sumCounts } from 'src/shared/tanks'
 import { getPlayerStats, getUnspentPoints, PlayerStats, readRanks, UpgradeRanks } from 'src/shared/upgrades'
-import type { NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
+import type { NotifyBubblesClearPayload, NotifyBubblesCollectPayload, NotifyBubblesSnapshotPayload, NotifyBubblesSpawnPayload, NotifyBubblesZapPayload, NotifyRoombasCollectPayload } from 'src/shared/types/shared-types'
 import { clockSync } from 'src/shared/utils/clockSync'
 import { isSameUserId, normalizeUserId } from 'src/shared/utils/userId'
 
@@ -39,9 +43,10 @@ type BubbleView = {
  * Explorer echoes each playing Tween's Transform back to the scene every
  * renderer frame, so one Tween per pop (hundreds at a time) flooded the
  * scene tick. Children sit at their ground position; the parent falls from
- * `FALL_TOP - BUBBLE_Y` above to zero.
+ * its lane's cloud height to zero.
  */
 type FallGroup = {
+	lane   : RainLane
 	entity : Entity
 	slot   : number
 	startAt: number
@@ -51,6 +56,21 @@ type FallGroup = {
 type QueuedFall = {
 	view : BubbleView
 	dueAt: number
+}
+
+/**
+ * Rain that shares a cloud height and fall time. Each lane has its own
+ * queues, because both are read in time order from the front.
+ */
+type RainLane = {
+	top      : number
+	fallMs   : number
+	fallQueue: QueuedFall[]
+	landQueue: { view: BubbleView, landAt: number }[]
+	fallHead : number
+	landHead : number
+	/** Falls in progress, by `FALL_SLOT_MS` slot. */
+	groups   : Map<number, FallGroup>
 }
 
 type Zoomer = {
@@ -66,6 +86,13 @@ type Zoomer = {
 	lastZ    : number
 	isLocal  : boolean
 	preview? : { dropAt: number, dropTop: number, fallMs: number, hold: boolean, onPickup: () => void }
+}
+
+/** A pop waiting to change colour in a zap, then to shrink back from its swell. */
+type Recolor = {
+	view   : BubbleView
+	at     : number
+	swollen: boolean
 }
 
 type Pending = {
@@ -87,9 +114,11 @@ const BUBBLE_SCALE       = Vector3.create(BS.BUBBLE_DIAMETER, BS.BUBBLE_DIAMETER
 const ZOOM_FALLBACK_RISE = 3.0
 const PENDING_CHECK_MS   = 500
 const ROOMBA_ZOOM_MS     = 350
+// A zapped pop jumps to this size as it changes colour, then back
+const ZAP_SWELL          = 1.7
+const ZAP_SWELL_MS       = 140
 // Pops due within one slot share a fall Tween; 50 ms apart is too little to read as bands
 const FALL_SLOT_MS       = 50
-const FALL_DROP          = Vector3.create(0, FALL_TOP - BUBBLE_Y, 0)
 // Cache key for the local player's predicted stats; user ids never look like this
 const LOCAL_STATS_KEY    = '#local'
 
@@ -102,6 +131,15 @@ const POOL_LIMIT          = BS.DEFAULT_MAX_BUBBLES + 1500
 const POOL_WARM_PER_COLOR = 500
 const POOL_BATCH          = 500
 const POP_GLTF_PREFIX    = 'assets/gltf/pops/pop_'
+
+
+// MARK: createLane
+function createLane(
+	top   : number,
+	fallMs: number
+): RainLane {
+	return { top, fallMs, fallQueue: [], landQueue: [], fallHead: 0, landHead: 0, groups: new Map() }
+}
 
 
 /**
@@ -124,20 +162,19 @@ export namespace BubbleField {
 	const grid         : number[][] = []
 	const pools        : Entity[][] = RAIN_COLORS.map(() => [])
 	const entityColor  = new Map<Entity, number>()
-	const fallQueue    : QueuedFall[] = []
-	const landQueue    : { view: BubbleView, landAt: number }[] = []
+	const skyLane      = createLane(FALL_TOP, getRainFallDuration())
+	const seedLane     = createLane(BS.FLOOR_Y + SP.SEED_CLOUD_HEIGHT, SP.SEED_FALL_MS)
+	const lanes        = [skyLane, seedLane]
 	const zoomers      : Zoomer[] = []
+	const recolors     : Recolor[] = []
 	const pending      = new Map<number, Pending>()
-	const fallGroups   = new Map<number, FallGroup>()
 	const groupPool    : Entity[] = []
 	const fallParents  = new Set<Entity>()
 	const scores       = new Map<string, number>()
-	const statsCache   = new Map<string, { source: unknown, level: number, stats: PlayerStats }>()
+	const statsCache   = new Map<string, { source: unknown, level: number, range: boolean, ice: boolean, stats: PlayerStats }>()
 
 	let epoch          = 0
 	let entityCount    = 0
-	let fallHead       = 0
-	let landHead       = 0
 	let collectBuffer  : number[] = []
 	let lastFlushAt    = 0
 	let lastPendingAt  = 0
@@ -433,7 +470,8 @@ export namespace BubbleField {
 
 	// MARK: getStatsFor
 	/**
-	 * A player's stats from their confirmed score, upgrades and reach bonus.
+	 * A player's stats from their confirmed score, upgrades, reach bonus
+	 * and running range or ice pop.
 	 */
 	export function getStatsFor(userId: string): PlayerStats {
 		return getCachedStats(normalizeUserId(userId), userId, getScore(userId))
@@ -453,8 +491,9 @@ export namespace BubbleField {
 	// MARK: getCachedStats
 	/**
 	 * Stats are read by several systems every frame, for every player.
-	 * They only change with the level or the player's synced stats, and a
-	 * synced update replaces the stats object, so both make a cache key.
+	 * They only change with the level, the player's synced stats and their
+	 * range and ice pops, and a synced update replaces the stats object, so
+	 * these make a cache key.
 	 * Callers must treat the result as read-only.
 	 */
 	function getCachedStats(
@@ -464,12 +503,25 @@ export namespace BubbleField {
 	): PlayerStats {
 		const source = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		const level  = getLevelInfo(total).level
+		const range  = hasBoost(userId, BoostKind.RANGE)
+		const ice    = hasBoost(userId, BoostKind.ICE)
 		const hit    = statsCache.get(key)
-		if (hit !== undefined && hit.source === source && hit.level === level) return hit.stats
+		if (hit !== undefined && hit.source === source && hit.level === level && hit.range === range && hit.ice === ice) return hit.stats
 
-		const stats = getPlayerStats(level, readRanks(source), source?.reachBonus ?? 0, source?.perks ?? 0)
-		statsCache.set(key, { source, level, stats })
+		const stats = getBoostedStats(getPlayerStats(level, readRanks(source), source?.reachBonus ?? 0, source?.perks ?? 0), range, ice)
+		statsCache.set(key, { source, level, range, ice, stats })
 		return stats
+	}
+
+
+	// MARK: hasBoost
+	/** True while a player's boost from a special pop runs. */
+	export function hasBoost(
+		userId: string | undefined,
+		kind  : BoostKind
+	): boolean {
+		if (!userId) return false
+		return getBoostUntil(ComponentStore.getOrNull(PlayerBoosts, userId), kind) > Date.now() - clockSync.getOffset()
 	}
 
 
@@ -493,7 +545,7 @@ export namespace BubbleField {
 			views   : views.size,
 			entities: entityCount,
 			drawn   : entityCount - pools.reduce((sum, pool) => sum + pool.length, 0),
-			falling : (fallQueue.length - fallHead) + (landQueue.length - landHead),
+			falling : lanes.reduce((sum, lane) => sum + (lane.fallQueue.length - lane.fallHead) + (lane.landQueue.length - lane.landHead), 0),
 			zooming : zoomers.length,
 			pending : pending.size,
 		}
@@ -502,12 +554,15 @@ export namespace BubbleField {
 
 	// MARK: handleSpawn
 	/**
-	 * Queues a batch of new rain, staggered over the batch interval.
+	 * Queues a batch of new rain, staggered over the batch interval. Rain
+	 * from a cloud seed falls in its own lane, without the reindeer's hold.
 	 */
 	export function handleSpawn(data: NotifyBubblesSpawnPayload): void {
 		if (data.epoch !== epoch) return
 
-		const now      = CHRISTMAS_REINDEER ? Number(data.sentAt) + clockSync.getOffset() + BS.SPAWN_BATCH_INTERVAL_MS : Date.now()
+		const sentAt   = Number(data.sentAt) + clockSync.getOffset()
+		const lane     = data.seed ? seedLane : skyLane
+		const now      = data.seed ? sentAt : CHRISTMAS_REINDEER ? sentAt + BS.SPAWN_BATCH_INTERVAL_MS : Date.now()
 		const count    = data.positions.length
 		const unlocked = getLocalUnlocked()
 		for (let i = 0; i < count; i++) {
@@ -526,7 +581,7 @@ export namespace BubbleField {
 				group      : null,
 			}
 			views.set(view.id, view)
-			fallQueue.push({ view, dueAt: now + getSpawnStaggerMs(i, count) })
+			lane.fallQueue.push({ view, dueAt: now + getSpawnStaggerMs(i, count) })
 		}
 	}
 
@@ -541,13 +596,58 @@ export namespace BubbleField {
 		const unlocked = getLocalUnlocked()
 		for (let i = 0; i < data.ids.length; i++) {
 			const id = data.ids[i]
-			if (views.has(id) || pending.has(id)) continue
+			if (pending.has(id)) continue
 
 			const packed = data.positions[i]
 			const color  = unpackColor(packed)
 			if (!canCollectColor(color, unlocked)) continue
+
+			const view = views.get(id)
+			if (view) {
+				// Zapped to a colour that was locked for this player until now
+				if (view.color !== color) {
+					view.color = color
+					swapEntityColor(view)
+				}
+				continue
+			}
 			placeLanded(id, color, unpackX(packed), unpackZ(packed))
 		}
+	}
+
+
+	// MARK: handleZap
+	/**
+	 * Lightning turned some pops another colour. Their colour changes at
+	 * once; their models change in a wave outward from the strike. Pops that
+	 * were a colour this player cannot see appear. The caller checks the
+	 * local player has unlocked the new colour. Returns false for an old field.
+	 */
+	export function handleZap(data: NotifyBubblesZapPayload): boolean {
+		if (data.epoch !== epoch) return false
+
+		const now    = Date.now()
+		const radius = LightningSettings.DIAMETER / 2
+		for (let i = 0; i < data.ids.length; i++) {
+			const id    = data.ids[i]
+			const taken = pending.get(id)
+			if (taken) {
+				taken.color = data.color
+				continue
+			}
+
+			const x    = unpackX(data.positions[i])
+			const z    = unpackZ(data.positions[i])
+			const view = views.get(id)
+			if (!view) {
+				placeLanded(id, data.color, x, z)
+				continue
+			}
+			view.color = data.color
+			const share = Math.min(1, Math.hypot(x - data.x, z - data.z) / radius)
+			recolors.push({ view, at: now + share * LightningSettings.SPREAD_MS, swollen: false })
+		}
+		return true
 	}
 
 
@@ -593,8 +693,11 @@ export namespace BubbleField {
 
 		if (poolBuilt < POOL_WARM_PER_COLOR * POP_COLORS.length) buildPoolBatch()
 
-		startDueFalls(now)
-		landDueBubbles(now)
+		for (const lane of lanes) {
+			startDueFalls(lane, now)
+			landDueBubbles(lane, now)
+		}
+		if (recolors.length > 0) stepRecolors(now)
 		detectLocalPickups(now)
 		updateZoomers(now)
 
@@ -605,6 +708,71 @@ export namespace BubbleField {
 			lastPendingAt = now
 			restoreExpiredPending(now)
 		}
+	}
+
+
+	// MARK: stepRecolors
+	/**
+	 * Swaps zapped pops to their new colour as the wave reaches them, each
+	 * with a brief swell. Two writes per pop, not one per frame. A pop picked
+	 * up meanwhile is skipped.
+	 */
+	function stepRecolors(now: number): void {
+		let kept = 0
+		for (const entry of recolors) {
+			const { view } = entry
+			if (views.get(view.id) !== view) continue
+			if (now < entry.at) {
+				recolors[kept++] = entry
+				continue
+			}
+
+			if (!entry.swollen) {
+				swapEntityColor(view)
+				setViewSize(view, BS.BUBBLE_DIAMETER * ZAP_SWELL)
+				entry.swollen    = true
+				entry.at         = now + ZAP_SWELL_MS
+				recolors[kept++] = entry
+				continue
+			}
+			setViewSize(view, BS.BUBBLE_DIAMETER)
+		}
+		recolors.length = kept
+	}
+
+
+	// MARK: setViewSize
+	function setViewSize(
+		view: BubbleView,
+		size: number
+	): void {
+		if (view.entity === null) return
+		Transform.getMutable(view.entity).scale = Vector3.create(size, size, size)
+	}
+
+
+	// MARK: swapEntityColor
+	/**
+	 * Gives a drawn pop an entity of its current colour in the same place, and
+	 * returns the old one to its pool. Each colour is its own glTF, so this
+	 * reuses loaded models. With the pool exhausted it keeps the old look.
+	 */
+	function swapEntityColor(view: BubbleView): void {
+		const old = view.entity
+		if (old === null || entityColor.get(old) === view.color) return
+		const next = acquireEntity(view.color)
+		if (next === null) return
+
+		const from = Transform.getMutable(old)
+		const to   = Transform.getMutable(next)
+		to.parent   = from.parent
+		to.position = Vector3.clone(from.position)
+		to.scale    = BUBBLE_SCALE
+		from.parent = undefined
+		from.scale  = BUBBLE_SCALE
+		setShown(next, true)
+		releaseEntity(old)
+		view.entity = next
 	}
 
 
@@ -677,19 +845,21 @@ export namespace BubbleField {
 	 * as one horizontal band. Landing still follows the pop's own due time,
 	 * which is when the server counts it as landed.
 	 */
-	function startDueFalls(now: number): void {
-		const fallMs = getRainFallDuration()
-		while (fallHead < fallQueue.length && fallQueue[fallHead].dueAt <= now) {
-			const { view, dueAt } = fallQueue[fallHead]
-			fallHead += 1
+	function startDueFalls(
+		lane: RainLane,
+		now : number
+	): void {
+		while (lane.fallHead < lane.fallQueue.length && lane.fallQueue[lane.fallHead].dueAt <= now) {
+			const { view, dueAt } = lane.fallQueue[lane.fallHead]
+			lane.fallHead += 1
 			if (views.get(view.id) !== view) continue
 
 			const entity     = acquireEntity(view.color)
-			const group      = entity !== null ? joinFallGroup(dueAt, now, fallMs) : null
+			const group      = entity !== null ? joinFallGroup(lane, dueAt, now) : null
 			view.entity      = entity
 			view.group       = group
 			view.fallStartAt = group?.startAt ?? dueAt
-			landQueue.push({ view, landAt: dueAt + fallMs })
+			lane.landQueue.push({ view, landAt: dueAt + lane.fallMs })
 			if (entity === null) continue
 
 			const transform = Transform.getMutable(entity)
@@ -703,7 +873,7 @@ export namespace BubbleField {
 			}
 			setShown(entity, true)
 		}
-		compactQueue(fallQueue, fallHead, (next) => { fallHead = next })
+		compactQueue(lane.fallQueue, lane.fallHead, (next) => { lane.fallHead = next })
 	}
 
 
@@ -713,29 +883,30 @@ export namespace BubbleField {
 	 * before this tick. Null when the slot's fall is already over.
 	 */
 	function joinFallGroup(
-		dueAt : number,
-		now   : number,
-		fallMs: number
+		lane : RainLane,
+		dueAt: number,
+		now  : number
 	): FallGroup | null {
 		const slot    = Math.floor(dueAt / FALL_SLOT_MS)
-		let group     = fallGroups.get(slot)
+		let group     = lane.groups.get(slot)
 		if (group === undefined) {
 			const startAt  = slot * FALL_SLOT_MS
-			const progress = (now - startAt) / fallMs
+			const progress = (now - startAt) / lane.fallMs
+			const drop     = lane.top - BUBBLE_Y
 			if (progress >= 1) return null
 
 			const entity   = groupPool.pop() ?? createGroupEntity()
 			const transform = Transform.getMutable(entity)
-			transform.position = Vector3.create(0, FALL_DROP.y * (1 - progress * progress), 0)
+			transform.position = Vector3.create(0, drop * (1 - progress * progress), 0)
 			Tween.createOrReplace(entity, {
-				mode          : Tween.Mode.Move({ start: FALL_DROP, end: Vector3.Zero() }),
-				duration      : fallMs,
+				mode          : Tween.Mode.Move({ start: Vector3.create(0, drop, 0), end: Vector3.Zero() }),
+				duration      : lane.fallMs,
 				easingFunction: EasingFunction.EF_EASEINQUAD,
 				currentTime   : progress,
 				playing       : true,
 			})
-			group = { entity, slot, startAt, members: 0 }
-			fallGroups.set(slot, group)
+			group = { lane, entity, slot, startAt, members: 0 }
+			lane.groups.set(slot, group)
 		}
 		group.members += 1
 		return group
@@ -745,7 +916,7 @@ export namespace BubbleField {
 	// MARK: createGroupEntity
 	function createGroupEntity(): Entity {
 		const entity = engine.addEntity()
-		Transform.create(entity, { position: FALL_DROP })
+		Transform.create(entity)
 		fallParents.add(entity)
 		return entity
 	}
@@ -773,16 +944,19 @@ export namespace BubbleField {
 		group.members -= 1
 		if (group.members > 0) return
 		Tween.deleteFrom(group.entity)
-		if (fallGroups.get(group.slot) === group) fallGroups.delete(group.slot)
+		if (group.lane.groups.get(group.slot) === group) group.lane.groups.delete(group.slot)
 		groupPool.push(group.entity)
 	}
 
 
 	// MARK: landDueBubbles
-	function landDueBubbles(now: number): void {
-		while (landHead < landQueue.length && landQueue[landHead].landAt <= now) {
-			const { view } = landQueue[landHead]
-			landHead += 1
+	function landDueBubbles(
+		lane: RainLane,
+		now : number
+	): void {
+		while (lane.landHead < lane.landQueue.length && lane.landQueue[lane.landHead].landAt <= now) {
+			const { view } = lane.landQueue[lane.landHead]
+			lane.landHead += 1
 			if (views.get(view.id) !== view || view.landed) continue
 
 			view.landed = true
@@ -791,7 +965,7 @@ export namespace BubbleField {
 			// Off its fall group, so the group's Tween can end once it is empty
 			leaveFallGroup(view, BUBBLE_Y)
 		}
-		compactQueue(landQueue, landHead, (next) => { landHead = next })
+		compactQueue(lane.landQueue, lane.landHead, (next) => { lane.landHead = next })
 	}
 
 
@@ -996,7 +1170,8 @@ export namespace BubbleField {
 	 * `startAt` may be in the future, and the bubble waits where it is until
 	 * then. A bubble still falling flies from its current height; one that has
 	 * not started falling gets an entity first. With no target entity, the
-	 * bubble flies up and away from where it sits.
+	 * bubble flies up and away from where it sits. While the local player's
+	 * ink pop runs, their pickups turn into their newest colour as they fly.
 	 */
 	function startZoom(
 		view    : BubbleView,
@@ -1007,7 +1182,7 @@ export namespace BubbleField {
 	): void {
 		const startY = getCurrentHeight(view, Date.now())
 		leaveFallGroup(view, startY)
-		const entity = view.entity ?? acquireEntity(view.color)
+		const entity = (isLocal ? takeInked(view) : null) ?? view.entity ?? acquireEntity(view.color)
 		removeView(view, false)
 
 		// Pool exhausted: nothing to fly, so the pop only sounds
@@ -1038,6 +1213,26 @@ export namespace BubbleField {
 	}
 
 
+	// MARK: takeInked
+	/**
+	 * An entity in the local player's newest colour to fly in place of
+	 * `view`'s own, which goes back to the pool. Null when no ink pop is
+	 * running, the pop is already that colour or white, or none is free.
+	 */
+	function takeInked(view: BubbleView): Entity | null {
+		if (view.color === WHITE_POP || !hasBoost(getLocalUserId(), BoostKind.INK)) return null
+		const newest = getLocalUnlocked() - 1
+		if (view.color === newest) return null
+
+		const inked = acquireEntity(newest)
+		if (inked !== null && view.entity !== null) {
+			releaseEntity(view.entity)
+			view.entity = null
+		}
+		return inked
+	}
+
+
 	// MARK: getCurrentHeight
 	/** Where a bubble is in its fall, matching the Tween's ease-in curve. */
 	function getCurrentHeight(
@@ -1046,7 +1241,9 @@ export namespace BubbleField {
 	): number {
 		if (view.landed || view.fallStartAt === 0) return BUBBLE_Y
 
-		return fallHeight(FALL_TOP, (now - view.fallStartAt) / getRainFallDuration())
+		// Only a falling pop has a group, and its lane says how it falls
+		const lane = view.group?.lane ?? skyLane
+		return fallHeight(lane.top, (now - view.fallStartAt) / lane.fallMs)
 	}
 
 
@@ -1241,11 +1438,14 @@ export namespace BubbleField {
 		views.clear()
 		pending.clear()
 		for (const cell of grid) cell.length = 0
-		fallQueue.length = 0
-		landQueue.length = 0
+		for (const lane of lanes) {
+			lane.fallQueue.length = 0
+			lane.landQueue.length = 0
+			lane.fallHead         = 0
+			lane.landHead         = 0
+		}
 		zoomers.length   = 0
-		fallHead         = 0
-		landHead         = 0
+		recolors.length  = 0
 		collectBuffer    = []
 	}
 

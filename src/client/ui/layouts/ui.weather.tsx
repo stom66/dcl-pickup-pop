@@ -162,7 +162,7 @@ export class WeatherLayer extends Layer {
 		const rate      = (stormLeft > 0
 			? getStormSpawnRate(boostLeft > 0, burstLeft > 0)
 			: getEffectiveSpawnRate(base, extras.length, boostLeft > 0, getRateWander(now), burstLeft > 0)) * (field?.rateScale || 1)
-		const kind      = stormLeft > 0 ? 'rainbow' : getWeatherKind(rate)
+		const kind      = stormLeft > 0 ? 'rainbow' : getWeatherKind(rate, Number(sky?.lightningUntil ?? 0) > now)
 
 		const detail = [formatRate(rate)]
 		if (stormLeft > 0) detail.push(`white ${Math.ceil(stormLeft / 1000)}s`)

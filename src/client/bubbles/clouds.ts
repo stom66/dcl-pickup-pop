@@ -13,7 +13,7 @@ import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 
 
 // Puffs that make up one cloud: offset and scale, relative to the cloud centre
-const PUFFS: { offset: Vector3, scale: Vector3 }[] = [
+export const PUFFS: { offset: Vector3, scale: Vector3 }[] = [
 	{ offset: Vector3.create( 0.0, 0.0,  0.0), scale: Vector3.create(7.0, 3.2, 6.0) },
 	{ offset: Vector3.create( 3.2, 0.4,  0.8), scale: Vector3.create(5.0, 3.0, 4.6) },
 	{ offset: Vector3.create(-3.0, 0.2, -0.6), scale: Vector3.create(5.4, 2.8, 4.8) },

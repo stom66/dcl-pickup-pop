@@ -30,13 +30,19 @@ export const PlayerRewards = engine.defineComponent(
 
 
 /**
- * A player's temporary boosts from lucky pops, as server times they end.
+ * A player's temporary boosts from special pops (`src/shared/boosts.ts`),
+ * as server times they end.
  * Not saved.
  */
 export const PlayerBoosts = engine.defineComponent(
 	'PlayerBoosts',
 	{
-		xpUntil  : Schemas.Int64,
-		popsUntil: Schemas.Int64,
+		xpUntil   : Schemas.Int64,
+		popsUntil : Schemas.Int64,
+		speedUntil: Schemas.Int64,
+		rangeUntil: Schemas.Int64,
+		iceUntil  : Schemas.Int64,
+		inkUntil  : Schemas.Int64,
+		cloudUntil: Schemas.Int64,
 	}
 )

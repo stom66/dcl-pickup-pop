@@ -211,6 +211,7 @@ export const registry: ComponentRegistration[] = [
 			extraBy      : [],
 			burstUntil   : 0,
 			stormUntil   : 0,
+			lightningUntil: 0,
 		}),
 	},
 	{
@@ -280,8 +281,13 @@ export const registry: ComponentRegistration[] = [
 		mode       : 'synced',
 		entityGroup: PLAYERS_GROUP_ID,
 		defaults   : () => ({
-			xpUntil  : 0,
-			popsUntil: 0,
+			xpUntil   : 0,
+			popsUntil : 0,
+			speedUntil: 0,
+			rangeUntil: 0,
+			iceUntil  : 0,
+			inkUntil  : 0,
+			cloudUntil: 0,
 		}),
 	},
 	{

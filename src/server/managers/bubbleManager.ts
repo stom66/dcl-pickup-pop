@@ -1,7 +1,8 @@
 import { engine } from "@dcl/sdk/ecs"
 
 import { getAscensionBonuses, PerkStat } from "src/shared/ascension"
-import { BubbleSettings as BS, canCollectColor, CARRY_SLOTS, clampX, clampZ, getCloudPosition, getExtraCloudPosition, getLevelInfo, getSpawnStaggerMs, packPosition, POP_COLORS, unpackColor, unpackX, unpackZ, WHITE_POP } from "src/shared/bubbles"
+import { BoostKind, getBoostedStats } from "src/shared/boosts"
+import { BubbleSettings as BS, canCollectColor, CARRY_SLOTS, clampX, clampZ, getCloudPosition, getExtraCloudPosition, getLevelInfo, getSpawnStaggerMs, packPosition, POP_COLORS, repackColor, unpackColor, unpackX, unpackZ, WHITE_POP } from "src/shared/bubbles"
 import { ComponentStore } from "src/shared/components/componentStore"
 import { SharedBubbleField } from "src/shared/components/definitions/shared.bubbleField"
 import { PlayerBubbleStats } from "src/shared/components/definitions/shared.playerBubbleStats"
@@ -9,11 +10,13 @@ import { SharedRoombas } from "src/shared/components/definitions/shared.roombas"
 import { SharedWeather } from "src/shared/components/definitions/shared.weather"
 import { AbilityId, getAbilityCost, getMortarDurationMs, getMortarUpgradeCost, getRoombaSpeed, getRoombaSpeedCost, getZoopDistance, isAbilityId, MortarSettings, RoombaSettings } from "src/shared/gadgets"
 import { PlayerStatsEnum, POPS_BY_COLOR_STATS, TANKS_BY_COLOR_STATS } from "src/shared/metrics/playerStats"
+import { LightningSettings } from "src/shared/lightning"
 import { MessageType, net, stampSentAt } from "src/shared/net"
 import { clampUnlocked, getColorSpawnRate, getEarnedUnlocks, ProgressionSettings } from "src/shared/progression"
 import { getExtraReindeerSource, getRainFallDuration, getReindeerDropPose } from "src/shared/reindeer"
 import { CHRISTMAS_REINDEER } from "src/shared/settings"
 import { ABILITY_SPOTS, isAscensionTerminalVisible, isNearShopSpot, isShopOpen, isShopStationOpen, ROOMBA_SPEED_SPOT, ShopSettings, ShopStation, TANK_RANGE_SPOT } from "src/shared/shop"
+import { getSeedLead, SpecialPopSettings as SP } from "src/shared/specialPops"
 import { avoidTanks, convertLaunch, ExchangeSettings, getTankCapacity, getTankLaunchXp, getTankPosition, getTankRadius, isNearExchange, isNearTank, isPipeOn, pipesOnForUnlocks, sumCounts, TankSettings } from "src/shared/tanks"
 import type { RequestBubblesMortarPayload } from "src/shared/types/shared-types"
 import { canUpgrade, getDepositRangeCost, getPlayerStats, getUnspentPoints, getUpgrade, isLevelUpUpgrade, isPulseUpgrade, isZoopUpgrade, PlayerStats, RANK_FIELDS, readRanks, UpgradeId, UpgradeSettings } from "src/shared/upgrades"
@@ -30,6 +33,8 @@ import { findPlayerPosition, forgetPlayerPosition } from "src/server/utils/playe
 type Bubble = {
 	packed: number
 	landAt: number
+	/** Lowest colour this pop has been, once lightning has changed it. See `colorFor`. */
+	base? : number
 }
 
 
@@ -72,6 +77,17 @@ type Zoop = {
 }
 
 
+/** A cloud seed player's position and speed at the last batch, and the part of a pop owed. */
+type SeedTrack = {
+	x    : number
+	z    : number
+	vx   : number
+	vz   : number
+	at   : number
+	accum: number
+}
+
+
 export type CollectKind = 'pickup' | 'pulse'
 
 
@@ -91,6 +107,7 @@ export namespace BubbleManager {
 	const missingTransform = new Set<string>()
 	const lastPulseAt      = new Map<string, number>()
 	const zoops            = new Map<string, Zoop>()
+	const seedTracks       = new Map<string, SeedTrack>()
 	const lastMortarAt     = new Map<string, number>()
 	const lastSnapshotAt   = new Map<string, number>()
 	// Players owed a snapshot once `SNAPSHOT_MIN_MS` has passed since their last
@@ -172,6 +189,7 @@ export namespace BubbleManager {
 		if (batchElapsedMs >= BS.SPAWN_BATCH_INTERVAL_MS) {
 			batchElapsedMs = 0
 			flushSpawns()
+			flushSeedRain()
 			flushCollects()
 			sendDueSnapshots()
 		}
@@ -335,11 +353,80 @@ export namespace BubbleManager {
 				nextId += 1
 			}
 
-			void net.send(MessageType.NOTIFY_BUBBLES_SPAWN, stampSentAt({ epoch, firstId, positions }))
+			void net.send(MessageType.NOTIFY_BUBBLES_SPAWN, stampSentAt({ epoch, firstId, positions, seed: false }))
 		}
 
 		totalSpawned       += count
 		pendingSpawn.length = 0
+	}
+
+
+	// MARK: flushSeedRain
+	/**
+	 * Drops this batch's rain from every running cloud seed, in random colours
+	 * its player has unlocked. Aimed ahead of a moving player (`getSeedLead`)
+	 * so it lands on them. These are ordinary pops: anyone can take them.
+	 * Skips a player who is out of the hall or has no server position.
+	 */
+	function flushSeedRain(): void {
+		const seeded = BoostManager.listSeeded()
+		if (seeded.length === 0) {
+			if (seedTracks.size > 0) seedTracks.clear()
+			return
+		}
+
+		const now       = Date.now()
+		const rate      = Math.min(SP.SEED_RATE, SP.SEED_TOTAL_RATE / seeded.length)
+		const positions : number[] = []
+
+		for (const userId of seeded) {
+			const position = findPlayerPosition(userId)
+			if (position === null) continue
+
+			const key   = normalizeUserId(userId)
+			const prior = seedTracks.get(key)
+			const track = prior ?? { x: position.x, z: position.z, vx: 0, vz: 0, at: now, accum: 0 }
+			const dt    = (now - track.at) / 1000
+			if (dt > 0) {
+				track.vx += ((position.x - track.x) / dt - track.vx) / 2
+				track.vz += ((position.z - track.z) / dt - track.vz) / 2
+			}
+			// A gap (they were out of the hall) must not come back as one big drop
+			track.accum += rate * Math.min(dt, 2 * BS.SPAWN_BATCH_INTERVAL_MS / 1000)
+			track.x      = position.x
+			track.z      = position.z
+			track.at     = now
+			seedTracks.set(key, track)
+
+			const count  = Math.floor(track.accum)
+			track.accum -= count
+			if (clampX(position.x) !== position.x || clampZ(position.z) !== position.z) continue
+
+			const unlocked = getUnlockedColors(userId)
+			const lead     = getSeedLead(track.vx, track.vz, SP.SEED_FALL_MS + BS.SPAWN_BATCH_INTERVAL_MS)
+			for (let i = 0; i < count; i++) {
+				const angle  = Math.random() * Math.PI * 2
+				const radius = Math.sqrt(Math.random()) * SP.SEED_RADIUS
+				const point  = avoidTanks(
+					clampX(position.x + lead.x + Math.cos(angle) * radius),
+					clampZ(position.z + lead.z + Math.sin(angle) * radius)
+				)
+				positions.push(packPosition(point.x, point.z, Math.floor(Math.random() * unlocked)))
+			}
+		}
+
+		const count = Math.min(positions.length, Math.max(0, maxBubbles - bubbles.size - pendingSpawn.length))
+		if (count <= 0) return
+		positions.length = count
+
+		const firstId = nextId
+		for (let i = 0; i < count; i++) {
+			bubbles.set(nextId, { packed: positions[i], landAt: now + getSpawnStaggerMs(i, count) + SP.SEED_FALL_MS })
+			gridCell(positions[i]).add(nextId)
+			nextId += 1
+		}
+		totalSpawned += count
+		void net.send(MessageType.NOTIFY_BUBBLES_SPAWN, stampSentAt({ epoch, firstId, positions, seed: true }))
 	}
 
 
@@ -390,11 +477,17 @@ export namespace BubbleManager {
 	 * colour collected, while the backpack has room.
 	 */
 	function countColors(
-		userId: string,
-		colors: number[]
+		userId   : string,
+		collected: number[]
 	): void {
 		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
-		if (stats === null || colors.length === 0) return
+		if (stats === null || collected.length === 0) return
+
+		// An ink pop turns every pop into the newest colour. White ones stay white: they bank anywhere.
+		const newest = clampUnlocked(stats.unlockedColors) - 1
+		const colors = BoostManager.isActive(userId, BoostKind.INK)
+			? collected.map((color) => color === WHITE_POP ? color : newest)
+			: collected
 
 		const counts  = readCounts(stats.popsByColor)
 		const carried = readCounts(stats.carried, CARRY_SLOTS)
@@ -883,8 +976,9 @@ export namespace BubbleManager {
 		const now      = Date.now()
 		const value    = ComponentStore.getOrNull(PlayerBubbleStats, userId)
 		const stats    = getStatsFor(userId)
-		const cooldown = stats.zoopCooldownMs
-		if (now - (lastMortarAt.get(key) ?? -Infinity) < cooldown - MortarSettings.EARLY_MS) return
+		const lastUse  = lastMortarAt.get(key) ?? 0
+		const cooldown = stats.zoopCooldownMs * BoostManager.cooldownMultiplier(userId, lastUse)
+		if (now - lastUse < cooldown - MortarSettings.EARLY_MS) return
 
 		lastMortarAt.set(key, now)
 		zoops.set(key, {
@@ -940,7 +1034,7 @@ export namespace BubbleManager {
 
 			const bubble = bubbles.get(id)
 			if (!bubble) return true
-			const color = unpackColor(bubble.packed)
+			const color = colorFor(bubble, unlocked)
 			if (!canCollectColor(color, unlocked)) return true
 			removeBubble(id)
 			ids.push(id)
@@ -979,7 +1073,7 @@ export namespace BubbleManager {
 			console.log('BubbleManager: collect: rejected, ability not owned', userId, kind)
 			return
 		}
-		if (kind === 'pulse' && !acceptAbility(lastPulseAt, key, now, stats.pulseCooldownMs, BS.PULSE_EARLY_MS, BS.PULSE_WINDOW_MS)) return
+		if (kind === 'pulse' && !acceptAbility(lastPulseAt, key, now, stats.pulseCooldownMs * BoostManager.cooldownMultiplier(userId, lastPulseAt.get(key) ?? 0), BS.PULSE_EARLY_MS, BS.PULSE_WINDOW_MS)) return
 
 		const position = findPlayerPosition(userId)
 		if (position === null && !missingTransform.has(key)) {
@@ -990,7 +1084,7 @@ export namespace BubbleManager {
 		let room = getBackpackRoom(userId)
 		if (room <= 0) return
 
-		const reach    = (kind === 'pulse' ? stats.pulseRadius : stats.pickupDiameter / 2) + BS.COLLECT_TOLERANCE
+		const reach    = (kind === 'pulse' ? stats.pulseRadius : stats.pickupDiameter / 2) + BS.COLLECT_TOLERANCE * BoostManager.reachToleranceMultiplier(userId)
 		const reachSq  = reach * reach
 		const unlocked = getUnlockedColors(userId)
 		const accepted : number[] = []
@@ -1002,7 +1096,7 @@ export namespace BubbleManager {
 			const bubble = bubbles.get(id)
 			if (!bubble) continue
 			if (now < bubble.landAt - BS.LAND_TOLERANCE_MS) continue
-			const color = unpackColor(bubble.packed)
+			const color = colorFor(bubble, unlocked)
 			if (!canCollectColor(color, unlocked)) continue
 
 			if (position !== null) {
@@ -1065,6 +1159,81 @@ export namespace BubbleManager {
 	}
 
 
+	// MARK: zap
+	/**
+	 * Lightning from a random colour's cloud strikes the ground near it and
+	 * turns the landed pops within `LightningSettings.DIAMETER` that colour.
+	 * It lands on the fullest of a few random spots, so it rarely misses.
+	 * White pops keep their colour, since they already fit any tank.
+	 */
+	export function zap(): void {
+		const now    = Date.now()
+		const radius = LightningSettings.DIAMETER / 2
+		const color  = pickRainColor(now)
+		const from   = CHRISTMAS_REINDEER ? getReindeerDropPose(color, now) : getCloudPosition(color, now)
+
+		let spot            = { x: from.x, z: from.z }
+		let ids  : number[] = []
+		for (let i = 0; i < LightningSettings.AIM_TRIES; i++) {
+			const angle = Math.random() * Math.PI * 2
+			const reach = Math.sqrt(Math.random()) * LightningSettings.REACH
+			const tried = avoidTanks(clampX(from.x + Math.cos(angle) * reach), clampZ(from.z + Math.sin(angle) * reach))
+			const found = findConvertible(tried.x, tried.z, radius, color)
+			if (i > 0 && found.length <= ids.length) continue
+			spot = tried
+			ids  = found
+		}
+
+		const positions: number[] = []
+		for (const id of ids) {
+			const bubble = bubbles.get(id)
+			if (!bubble) continue
+			const before  = unpackColor(bubble.packed)
+			bubble.base   = Math.min(bubble.base ?? before, before)
+			bubble.packed = repackColor(bubble.packed, color)
+			positions.push(bubble.packed)
+		}
+
+		void net.send(MessageType.NOTIFY_BUBBLES_ZAP, stampSentAt({ epoch, color, x: spot.x, z: spot.z, fromX: from.x, fromZ: from.z, ids, positions }))
+		console.log('BubbleManager: zap: colour', color, 'at', spot.x.toFixed(1), spot.z.toFixed(1), 'converted', ids.length)
+	}
+
+
+	// MARK: findConvertible
+	/** Landed pops within `radius` that a zap of `color` would change, up to `MAX_POPS`. */
+	function findConvertible(
+		x     : number,
+		z     : number,
+		radius: number,
+		color : number
+	): number[] {
+		const ids: number[] = []
+		forEachLandedNear(x, z, radius, null, (id) => {
+			const bubble  = bubbles.get(id)
+			const current = bubble ? unpackColor(bubble.packed) : color
+			if (current !== color && current !== WHITE_POP) ids.push(id)
+			return ids.length < LightningSettings.MAX_POPS
+		})
+		return ids
+	}
+
+
+	// MARK: colorFor
+	/**
+	 * A pop's colour for a player with `unlocked` colours. A pop that
+	 * lightning turned a colour they have not unlocked stays its old colour
+	 * for them, so another player's cloud never takes pops away.
+	 */
+	function colorFor(
+		bubble  : Bubble,
+		unlocked: number
+	): number {
+		const color = unpackColor(bubble.packed)
+		if (bubble.base === undefined || canCollectColor(color, unlocked)) return color
+		return bubble.base
+	}
+
+
 	// MARK: gridCell
 	/** The grid cell holding a packed position. */
 	function gridCell(packed: number): Set<number> {
@@ -1087,14 +1256,16 @@ export namespace BubbleManager {
 	// MARK: forEachLandedNear
 	/**
 	 * Calls `visit` for every landed bubble of `color` (null matches all) within `radius` of
-	 * (x, z), until it returns false.
+	 * (x, z), until it returns false. `color` is matched as a player with
+	 * `unlocked` colours sees it (`colorFor`).
 	 */
 	function forEachLandedNear(
 		x     : number,
 		z     : number,
 		radius: number,
 		color : number | null,
-		visit : (id: number, bx: number, bz: number, distSq: number) => boolean
+		visit : (id: number, bx: number, bz: number, distSq: number) => boolean,
+		unlocked: number = POP_COLORS.length
 	): void {
 		const now  = Date.now()
 		const r2   = radius * radius
@@ -1108,7 +1279,7 @@ export namespace BubbleManager {
 				for (const id of grid[cx + cz * GRID_COLS]) {
 					const bubble = bubbles.get(id)
 					if (!bubble || now < bubble.landAt) continue
-					if (color !== null && unpackColor(bubble.packed) !== color) continue
+					if (color !== null && colorFor(bubble, unlocked) !== color) continue
 					const bx = unpackX(bubble.packed)
 					const bz = unpackZ(bubble.packed)
 					const dx = bx - x
@@ -1134,7 +1305,8 @@ export namespace BubbleManager {
 		z     : number,
 		radius: number
 	): { x: number, z: number } | null {
-		if (color >= getUnlockedColors(owner)) return null
+		const unlocked = getUnlockedColors(owner)
+		if (color >= unlocked) return null
 
 		let best  : { x: number, z: number } | null = null
 		let bestD2 = Infinity
@@ -1144,7 +1316,7 @@ export namespace BubbleManager {
 				best   = { x: bx, z: bz }
 			}
 			return true
-		})
+		}, unlocked)
 		return best
 	}
 
@@ -1177,7 +1349,8 @@ export namespace BubbleManager {
 		z       : number,
 		radius  : number
 	): void {
-		if (color >= getUnlockedColors(owner)) return
+		const unlocked = getUnlockedColors(owner)
+		if (color >= unlocked) return
 		const room = Math.min(getBackpackRoom(owner), BS.COLLECT_CHUNK_SIZE)
 		if (room <= 0) return
 
@@ -1185,7 +1358,7 @@ export namespace BubbleManager {
 		forEachLandedNear(x, z, radius, color, (id) => {
 			ids.push(id)
 			return ids.length < room
-		})
+		}, unlocked)
 		if (ids.length === 0) return
 
 		for (const id of ids) removeBubble(id)
@@ -1512,6 +1685,7 @@ export namespace BubbleManager {
 	 * Sends every live bubble to one player, in chunks.
 	 */
 	function sendSnapshot(userId: string): void {
+		const unlocked = getUnlockedColors(userId)
 		let ids      : number[] = []
 		let positions: number[] = []
 		let sent     = 0
@@ -1525,7 +1699,7 @@ export namespace BubbleManager {
 
 		for (const [id, bubble] of bubbles) {
 			ids.push(id)
-			positions.push(bubble.packed)
+			positions.push(repackColor(bubble.packed, colorFor(bubble, unlocked)))
 			if (ids.length >= BS.SNAPSHOT_CHUNK_SIZE) send()
 		}
 		if (ids.length > 0) send()
@@ -1555,12 +1729,15 @@ export namespace BubbleManager {
 
 	// MARK: getStatsFor
 	/**
-	 * A player's stats from their confirmed score, upgrade ranks and reach bonus.
+	 * A player's stats from their confirmed score, upgrade ranks and reach
+	 * bonus, with a running range pop applied. An ice pop is not: cooldown
+	 * checks use `BoostManager.cooldownMultiplier`.
 	 */
 	function getStatsFor(userId: string): PlayerStats {
 		const value = ComponentStore.getOrNull(PlayerBubbleStats, userId)
 		const level = getLevelInfo(ScoreBoard.getScore(userId)).level
-		return getPlayerStats(level, readRanks(value), value?.reachBonus ?? 0, value?.perks ?? 0)
+		const stats = getPlayerStats(level, readRanks(value), value?.reachBonus ?? 0, value?.perks ?? 0)
+		return getBoostedStats(stats, BoostManager.isActive(userId, BoostKind.RANGE, SP.GRACE_MS), false)
 	}
 
 

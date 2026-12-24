@@ -4,7 +4,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { getLocalPlayerPreferences } from 'src/client/playerPreferences'
 
 
-type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'milestone' | 'golden' | 'lucky' | 'kick' | 'zoopLaunch' | 'pulse'
+type SoundKind = 'pop' | 'chime' | 'deposit' | 'unlock' | 'upgrade' | 'milestone' | 'golden' | 'lucky' | 'power' | 'kick' | 'zoopLaunch' | 'pulse' | 'zap'
 
 
 type Sound = {
@@ -96,6 +96,17 @@ const SOUNDS: Record<SoundKind, Sound> = {
 		lastPlay   : 0,
 		lastClip   : -1,
 	},
+	// Placeholder: the lucky pop sting, pitched up, until a clip is chosen for the
+	// pops that start one boost (speed, range, ice, ink, cloud seed)
+	power: {
+		clips      : ['assets/audio/lucky_pop.ogg'],
+		minInterval: 400,
+		volume     : 0.9,
+		pitchMin   : 1.3,
+		pitchMax   : 1.3,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
 	// Droid barks from assets/audio/src/. Played by playKick, so not throttled.
 	kick: {
 		clips      : [
@@ -131,6 +142,16 @@ const SOUNDS: Record<SoundKind, Sound> = {
 		lastPlay   : 0,
 		lastClip   : -1,
 	},
+	// Placeholder: the pulse zap, pitched down, until a lightning clip is chosen
+	zap: {
+		clips      : ['assets/audio/kick_zapper.ogg'],
+		minInterval: 0,
+		volume     : 1,
+		pitchMin   : 0.6,
+		pitchMax   : 0.7,
+		lastPlay   : 0,
+		lastClip   : -1,
+	},
 }
 
 
@@ -139,7 +160,7 @@ const SOUNDS: Record<SoundKind, Sound> = {
  * for small successes, underwater bubbles when pops go into a tank, a
  * fanfare when something unlocks (a colour, the shop, the Roomba counter,
  * Ascension), a sparkle when a chosen upgrade card bursts into confetti,
- * a success sting when a golden or lucky pop is collected, a random
+ * a success sting when a special pop is collected, a random
  * droid bark when a Roomba is kicked, and local Zoop and Auto Pulse cues.
  * One round-robin voice pool lets sounds overlap; each sound has a minimum
  * interval so a big sweep cannot stack dozens of plays in one frame, and a
@@ -249,6 +270,15 @@ export namespace PopAudio {
 	}
 
 
+	// MARK: playPower
+	/**
+	 * Plays the success sting for collecting a speed, range, ice or ink pop, or a cloud seed.
+	 */
+	export function playPower(): void {
+		playSound(SOUNDS.power)
+	}
+
+
 	// MARK: playDeposit
 	/**
 	 * Plays underwater bubbles for pops going into a tank.
@@ -283,6 +313,17 @@ export namespace PopAudio {
 	/** Play the zap once per Auto Pulse. */
 	export function playPulse(): void {
 		playSound(SOUNDS.pulse)
+	}
+
+
+	// MARK: playZap
+	/** Plays a lightning zap at a world position. */
+	export function playZap(
+		x: number,
+		y: number,
+		z: number
+	): void {
+		playSpatial(SOUNDS.zap, x, y, z)
 	}
 
 

@@ -73,7 +73,7 @@ function sheetCells(
 
 
 /**
- * Camera-facing dust sprites used by Roomba kicks and the Zoop: a stomp
+ * Camera-facing dust sprites used by Roomba kicks, lightning and the Zoop: a stomp
  * ring on the floor (`sprites-kaiju-stomp-ring.png`) and small puff clouds
  * left in the air (`sprites-kaiju-dust-puff.png`). Both sheets come from
  * the UI component kit.
@@ -105,17 +105,18 @@ export namespace DustSprites {
 	/**
 	 * Plays the stomp dust ring on the floor at (x, z). The plane faces the
 	 * camera and is slid toward it, so it still reads as coming from that
-	 * spot and the ground does not cut it off.
+	 * spot and the ground does not cut it off. `size` is its width in metres.
 	 */
 	export function playRing(
-		x: number,
-		z: number
+		x   : number,
+		z   : number,
+		size: number = DUST_SIZE
 	): void {
 		init()
 		const dust = borrowSprite(rings, ringNext, DUST_POOL, () => createSprite(DUST_SHEET, DUST_CELLS, DUST_FPS))
 		ringNext += 1
 		dust.follow  = true
-		dust.size    = DUST_SIZE
+		dust.size    = size
 		dust.anchorX = x
 		dust.anchorY = BS.FLOOR_Y + RING_LIFT
 		dust.anchorZ = z
