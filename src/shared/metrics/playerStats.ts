@@ -39,6 +39,8 @@ export enum PlayerStatsEnum {
 
 	ROOMBAS_BOUGHT   = "roombasBought",
 	ROOMBAS_SOLD     = "roombasSold",
+	/** Kicks of other players' Roombas that the server accepted. */
+	ROOMBAS_KICKED   = "roombasKicked",
 
 	ASCENSIONS       = "ascensions",
 	/** Highest player level reached in any run. */

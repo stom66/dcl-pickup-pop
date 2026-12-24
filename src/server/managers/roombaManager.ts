@@ -310,6 +310,7 @@ export namespace RoombaManager {
 		roomba.kicks      += 1
 		dirty = true
 		publish()
+		PlayerStatsTracker.increment(userId, PlayerStatsEnum.ROOMBAS_KICKED)
 		console.log('RoombaManager: kick:', userId, 'roomba', id, 'to', landing.x, landing.z)
 	}
 

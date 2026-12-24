@@ -88,6 +88,18 @@ Ids match `MILESTONES` in `src/shared/milestones.ts`. Do not rename an id that h
 | `roombas_50` | 50 Roombas | 50 | 305 | 25,000 |
 | `roomba_sold_1` | Trade In | 1 | 50 | 1,000 |
 
+## Kick Roombas
+
+Counts kicks of other players' Roombas. A player cannot kick their own.
+
+| Id | Milestone | Target | Now | Reward |
+|---|---|---:|---:|---:|
+| `roomba_kick_1` | First Kick | 1 | 50 | 100 |
+| `roomba_kick_10` | 10 Kicks | 10 | 200 | 500 |
+| `roomba_kick_25` | 25 Kicks | 25 | 260 | 1,500 |
+| `roomba_kick_100` | 100 Kicks | 100 | 350 | 5,000 |
+| `roomba_kick_500` | 500 Kicks | 500 | 455 | 15,000 |
+
 ## Ascensions
 
 | Id | Milestone | Target | Now | Reward |
@@ -131,6 +143,6 @@ Hour targets are stored as seconds (`3,600`, `18,000`, `86,400`, `360,000`), whi
 
 | | Now | Reward |
 |---|---:|---:|
-| All 55 milestones | 19,150 | 321,016 |
+| All 66 milestones | 26,982 | 1,043,116 |
 
 `rainbow_10` is in the rewards table, and there is no matching milestone on the wall yet.
