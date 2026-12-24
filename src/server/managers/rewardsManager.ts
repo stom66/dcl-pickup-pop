@@ -58,7 +58,8 @@ type RewardsSession = {
  * what their Roombas collected while they were away, as each applies.
  * Playtime gifts are offered as they play. Offers wait in a queue on the
  * synced `PlayerRewards` component until claimed, and are saved, so leaving
- * does not lose them. Claiming the 60-minute gift opens a rest window;
+ * does not lose them. Playtime gifts are the exception: one left unclaimed is
+ * lost at the first login on a later UTC day. Claiming the 60-minute gift opens a rest window;
  * leaving in that window and staying away an hour doubles the next visit's
  * returning rewards. Storage is written at checkpoints by
  * `PlayerSessionManager`.
@@ -198,6 +199,9 @@ export namespace RewardsManager {
 		await session.backed.init()
 		if (!session.backed.isLoaded() || session.offered) return
 
+		// Before anything below can return early, so an old gift is never claimable
+		dropOldGifts(session, utcDay(Date.now()))
+
 		// Remember gifts already offered before this visit counts any play,
 		// so a stale read of the async save cannot offer them again.
 		rememberMinted(session, session.backed.get(), utcDay(Date.now()))
@@ -282,6 +286,25 @@ export namespace RewardsManager {
 		// was here is not play time, and storage writes land after this.
 		session.countedAt = now
 		if (offers.length > 0) console.log('RewardsManager: sessionStart: offered', userId, offers.map((offer) => offer.id), restBonus ? 'rest bonus' : '')
+	}
+
+
+	// MARK: dropOldGifts
+	/**
+	 * Removes unclaimed playtime gifts from earlier UTC days. A gift is
+	 * claimed on its own day or lost, so it cannot be granted, or open the
+	 * rest window, on a later visit.
+	 */
+	function dropOldGifts(
+		session: RewardsSession,
+		today  : number
+	): void {
+		const isOld = (offer: RewardOffer) => offer.kind === RewardKind.GIFT && !offer.id.startsWith(`gift-${today}-`)
+		const old   = session.backed.get().pending.filter(isOld)
+		if (old.length === 0) return
+
+		session.backed.update((state) => ({ ...state, pending: state.pending.filter((offer) => !isOld(offer)) }))
+		console.log('RewardsManager: dropOldGifts: dropped', session.userId, old.map((offer) => offer.id))
 	}
 
 
