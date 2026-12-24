@@ -82,9 +82,9 @@ export const UpgradeSettings = {
 	SPEED_PER_RANK         : 0.5,
 
 	// Pulse ability (E)
-	BASE_PULSE_RADIUS      : 6,
-	/** Pulse radius at max rank, before the perk: 2x the fully upgraded pickup radius. Ranks split the gap from the base evenly. */
-	MAX_PULSE_RADIUS       : 10,
+	BASE_PULSE_RADIUS      : 3,
+	/** Pulse radius at max rank, before the perk. Ranks split the gap from the base evenly. */
+	MAX_PULSE_RADIUS       : 6,
 	BASE_PULSE_COOLDOWN_MS : 8000,
 	PULSE_COOLDOWN_PER_RANK: 750,
 
@@ -117,8 +117,8 @@ export const UPGRADES: UpgradeDefinition[] = [
 		id     : UpgradeId.REACH,
 		label  : 'Reach',
 		icon   : 'magnet',
-		// 9 ranks: 0.5 m to 5 m radius (1 m to 10 m across) from upgrades alone
-		maxRank: 9,
+		// 7 ranks: 0.5 m to 4 m radius (1 m to 8 m across) from upgrades alone
+		maxRank: 7,
 		format : (stats) => `${formatNumber(stats.pickupDiameter, 1)}m`,
 	},
 	{

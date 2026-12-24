@@ -62,10 +62,10 @@
 
 | Upgrade | Per rank | Max rank |
 |---|---|---|
-| Reach | +1 m ring diameter (+0.5 m radius) from 1 m across (0.5 m radius), up to a 5 m radius (10 m across) from upgrades; perks are capped at a 7.5 m radius (15 m across) | 9 |
+| Reach | +1 m ring diameter (+0.5 m radius) from 1 m across (0.5 m radius), up to a 4 m radius (8 m across) from upgrades; perks are capped at a 7.5 m radius (15 m across) | 7 |
 | Speed | +0.5 jog and run speed (from 8 and 10) | 12 |
 | Backpack | Doubles capacity (from 50) | 10 |
-| Pulse radius *(needs Auto pulse)* | +0.4 m (from 6 m to 10 m, 2x the max upgraded pickup radius; 12 m with the perk) | 10 |
+| Pulse radius *(needs Auto pulse)* | +0.3 m (from 3 m to 6 m; 7.2 m with the perk) | 10 |
 | Pulse cooldown *(needs Auto pulse)* | -0.75 s (from 8 s) | 8 |
 | Zoop cooldown *(needs Zoop)* | -2 s (from 20 s) | 5 |
 
