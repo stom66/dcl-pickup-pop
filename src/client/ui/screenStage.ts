@@ -79,7 +79,10 @@ export namespace ScreenStage {
 
 
 	// MARK: isCinematic
-	/** True while a scripted camera holds the view, or is about to. */
+	/**
+	 * True while a scripted camera holds the view, or is about to. Shop
+	 * terminals ignore E meanwhile, since E is also the skip key.
+	 */
 	export function isCinematic(): boolean {
 		return UnlockCamera.isPlaying() || ShopDoor.isCinematic()
 	}

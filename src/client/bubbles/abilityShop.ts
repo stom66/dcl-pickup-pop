@@ -15,6 +15,7 @@ import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { ScreenStage } from 'src/client/ui/screenStage'
 import { getLocalUserId } from 'src/client/localPlayer'
 
 
@@ -115,7 +116,7 @@ export namespace AbilityShop {
 					showFeedback: true,
 				},
 			},
-			() => use(view.id)
+			() => { if (!ScreenStage.isCinematic()) use(view.id) }
 		)
 	}
 

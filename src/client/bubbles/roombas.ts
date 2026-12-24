@@ -26,6 +26,7 @@ import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { ScreenStage } from 'src/client/ui/screenStage'
 import { getLocalUserId } from 'src/client/localPlayer'
 
 
@@ -1392,7 +1393,7 @@ export namespace Roombas {
 						showFeedback: true,
 					},
 				},
-				() => tryBuy(color)
+				() => { if (!ScreenStage.isCinematic()) tryBuy(color) }
 			)
 		})
 	}
@@ -1528,6 +1529,7 @@ export namespace Roombas {
 				},
 			},
 			() => {
+				if (ScreenStage.isCinematic()) return
 				if (speedRankOf(getLocalUserId()) < RS.MAX_SPEED_RANK) trySpeed()
 				else tryLights()
 			}

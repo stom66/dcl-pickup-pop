@@ -11,6 +11,7 @@ import { createShopComputer, getComputerScreenPosition, setComputerScreenColor, 
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { ScreenParticles } from 'src/client/ui/screenParticles'
+import { ScreenStage } from 'src/client/ui/screenStage'
 import { getLocalUserId } from 'src/client/localPlayer'
 
 
@@ -78,7 +79,7 @@ export namespace TankRangeShop {
 					showFeedback: true,
 				},
 			},
-			() => tryUpgrade()
+			() => { if (!ScreenStage.isCinematic()) tryUpgrade() }
 		)
 	}
 

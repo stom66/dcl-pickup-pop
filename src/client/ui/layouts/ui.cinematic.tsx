@@ -1,4 +1,6 @@
+import { engine, InputAction, inputSystem, PointerEventType } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
+import { isMobile } from '@dcl/sdk/platform'
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { ButtonHold, Column, GameIcon, H2, Layer, Row, Text, ZoneType, easingFunctions, getButtonHoldProgress, getTheme, tweenValue } from '@stom66/dcl-ui-component-kit'
 
@@ -23,6 +25,9 @@ const SKIP_HEIGHT      = 52
 const SKIP_INSET       = 24
 const SKIP_FONT_SIZE   = 16
 const SKIP_HOLD_S      = 1.8
+// Desktop and web can hold this key instead of the button
+const SKIP_KEY         = InputAction.IA_PRIMARY
+const SKIP_KEY_LABEL   = 'E'
 const SKIP_EASE_POWER  = 1.4
 const SKIP_COLOR_DULL  = Color4.create(0.6, 0.6, 0.6, 0.45)
 const SKIP_COLOR_LIGHT = Color4.create(1, 1, 1, 0.95)
@@ -31,12 +36,15 @@ const SKIP_COLOR_FILL  = Color4.create(1, 1, 1, 0.15)
 
 /**
  * The black bars, with a hold-to-skip button at the right of the bottom one.
+ * Holding E does the same on desktop and web.
  * The outer edges stay covered through the back easing overshoot.
  */
 export class CinematicBarsLayer extends Layer {
 	private amount      = 0
 	private motion      = 0
 	private skipHovered = false
+	private keyHeld     = false
+	private keyProgress = 0
 
 
 	// MARK: constructor
@@ -45,6 +53,31 @@ export class CinematicBarsLayer extends Layer {
 		super({ id: 'cinematic-bars', zone: ZoneType.FullScreen, zIndex: 5200, uiTransform: { pointerFilter: 'none' } })
 		eventBus.on(ClientEvents.CINEMATIC_ENTER, () => this.slide(true))
 		eventBus.on(ClientEvents.CINEMATIC_EXIT, () => this.slide(false))
+		engine.addSystem((dt) => this.updateSkipKey(dt), undefined, 'CinematicBarsLayer.updateSkipKey')
+	}
+
+
+	// MARK: updateSkipKey
+	/**
+	 * Fills and drains like the kit's hold button. The press has to start
+	 * during the cinematic, so holding E from buying something never skips.
+	 */
+	private updateSkipKey(dt: number): void {
+		if (isMobile()) return
+		const active = ScreenStage.isCinematic()
+		if (!active || !inputSystem.isPressed(SKIP_KEY)) this.keyHeld = false
+		else if (inputSystem.isTriggered(SKIP_KEY, PointerEventType.PET_DOWN)) this.keyHeld = true
+		if (!this.keyHeld && this.keyProgress === 0) return
+
+		const holdS = UnlockCamera.getSkipHoldS() ?? SKIP_HOLD_S
+		if (!this.keyHeld) {
+			this.keyProgress = Math.max(0, this.keyProgress - dt * 2 / holdS)
+			return
+		}
+		this.keyProgress = Math.min(1, this.keyProgress + dt / holdS)
+		if (this.keyProgress < 1) return
+		this.keyHeld = false
+		ScreenStage.skipCinematic()
 	}
 
 
@@ -85,7 +118,7 @@ export class CinematicBarsLayer extends Layer {
 	 */
 	private skipButton() {
 		const active   = ScreenStage.isCinematic()
-		const progress = getButtonHoldProgress(SKIP_ID)
+		const progress = Math.max(getButtonHoldProgress(SKIP_ID), this.keyProgress)
 		const fill     = 1 - Math.pow(1 - progress, SKIP_EASE_POWER)
 		const color    = this.skipHovered || progress > 0 ? SKIP_COLOR_LIGHT : SKIP_COLOR_DULL
 		return (
@@ -125,7 +158,7 @@ export class CinematicBarsLayer extends Layer {
 						/>
 						<Text
 							key         = "cinematic-skip-label"
-							value       = "Hold to skip"
+							value       = {isMobile() ? 'Hold to skip' : `Hold ${SKIP_KEY_LABEL} to skip`}
 							fontSize    = {fitFontSize(SKIP_FONT_SIZE)}
 							fontColor   = {color}
 							textAlign   = "middle-center"

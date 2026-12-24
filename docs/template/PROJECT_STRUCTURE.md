@@ -366,7 +366,8 @@ The game for this scene. Rules and tuning live in
   when the shot starts. Debug > UI tests replays shots locally without
   changing progress, and shows the popups (toast, letter, reward, rest prompt, level-up cards). Auto Pulse and Zoop previews use the ability stall camera. The bottom bar has a hold-to-skip
   button. It calls `ScreenStage.skipCinematic`, so give any new cinematic owner a
-  `skip()` and call it there.
+  `skip()` and call it there. Holding E also skips on desktop and web, so anything
+  bound to E must do nothing while `ScreenStage.isCinematic()`.
 - Debug menu: spawn rate, bubble cap, clear, the local player's reach bonus, and a
   bottom-right stress readout (FPS, slowest frame, server and client counts).
 - Factory set ([`assets/gltf/factory/`](../../assets/gltf/factory)): static models placed in

@@ -11,6 +11,7 @@ import { formatNumber } from 'src/shared/utils/formatNumber'
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { ScreenStage } from 'src/client/ui/screenStage'
 import { getLocalUserId } from 'src/client/localPlayer'
 
 
@@ -205,7 +206,7 @@ export namespace TankExchange {
 					showFeedback: true,
 				},
 			},
-			() => tryTrade(from)
+			() => { if (!ScreenStage.isCinematic()) tryTrade(from) }
 		)
 		return { box, label }
 	}

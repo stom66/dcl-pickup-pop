@@ -16,6 +16,7 @@ import { createShopComputer, setComputerScreenColor, setShopComputerVisible, Sho
 import { PopAudio } from 'src/client/bubbles/popAudio'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { ScreenStage } from 'src/client/ui/screenStage'
 import { getLocalUserId } from 'src/client/localPlayer'
 
 
@@ -119,7 +120,7 @@ export namespace WeatherStands {
 					showFeedback: true,
 				},
 			},
-			() => use(view.id)
+			() => { if (!ScreenStage.isCinematic()) use(view.id) }
 		)
 	}
 

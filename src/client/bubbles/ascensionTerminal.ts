@@ -13,6 +13,7 @@ import { ShopSigns } from 'src/client/bubbles/shopSigns'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
 import { ClientMessaging } from 'src/client/clientMessaging'
+import { ScreenStage } from 'src/client/ui/screenStage'
 import { getLocalUserId } from 'src/client/localPlayer'
 
 
@@ -91,7 +92,7 @@ export namespace AscensionTerminal {
 					showFeedback: true,
 				},
 			},
-			use
+			() => { if (!ScreenStage.isCinematic()) use() }
 		)
 		engine.addSystem(update, undefined, 'AscensionTerminal.update')
 	}
