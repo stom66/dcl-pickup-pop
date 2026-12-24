@@ -115,7 +115,8 @@
 
 - **Auto pulse** (800 pops, once): fires by itself when off cooldown, the pack has room and a pop is in range. An expanding ring pulls in every pop inside the pulse radius (6 m, 8 s cooldown at first).
 - **Zoop** (3,200 pops, once). Press F to fire a mint ring straight along the floor in the camera direction. It trails dust and sweeps landed pops back to your backpack at your current pickup radius. It travels at twice your run speed for 2 s. The Zoop computer sells distance ranks: each adds 0.5 s of travel (5 ranks, 100 pops doubling), and its screen shows the reach in metres. Base cooldown is 20 s, cut 2 s per Zoop cooldown level-up card (5 ranks, down to 10 s).
-- Floor arrows and a banner announce each ability the first time the ability stall is open and the player's pack can afford it, and lead them to its computer until they buy it.
+- Floor arrows and a banner lead the player to each new unlock in the shop until they buy it, newest first: the first Roomba, Auto pulse, Zoop (once the pack can hold its price), the weather station, Roomba upgrades and tank range. The first time they reach one short of pops, their backpack is topped up with enough red pops to buy it, past capacity if need be. Once per unlock, first run only.
+- When no boost or extra cloud has run for 5 minutes, a boost can be bought and no arrows are showing, a card under the objective reminds players who have unlocked the weather station. It stays until dismissed or until someone uses the weather.
 
 ### 4.9 Roombas
 

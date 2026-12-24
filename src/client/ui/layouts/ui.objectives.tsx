@@ -11,6 +11,8 @@ import { getTankCapacity } from 'src/shared/tanks'
 import { formatNumber } from 'src/shared/utils/formatNumber'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
+import { WeatherReminder } from 'src/client/bubbles/weatherReminder'
+import { weatherReminderCard } from 'src/client/ui/layouts/ui.weatherReminder'
 import { getLocalUserId } from 'src/client/localPlayer'
 
 
@@ -155,7 +157,7 @@ function objectiveBody(
 /**
  * Right-hand objective list: the colours unlocked so far, the current
  * objective (fill tanks of the newest colour, which unlocks the next), and
- * its progress.
+ * its progress. The weather reminder sits under it when it is due.
  */
 export class ObjectivesLayer extends Layer {
 
@@ -182,45 +184,52 @@ export class ObjectivesLayer extends Layer {
 
 		return [
 			<Column
-				key          = "objectives-root"
-				spacing      = {8}
-				uiTransform  = {{
-					width        : WIDTH,
-					height       : 'auto',
-					padding      : { left: 16, right: 16, top: 12, bottom: 14 },
-					margin       : { right: 12 },
-					borderRadius : 18,
-					pointerFilter: 'none',
-				}}
-				uiBackground = {{ color: alpha(theme.colors.dark, 0.82) }}
+				key         = "objectives-stack"
+				spacing     = {12}
+				uiTransform = {{ width: 'auto', height: 'auto', alignItems: 'flex-end', pointerFilter: 'none' }}
 			>
-				<Text
-					key         = "objectives-header"
-					uiTransform = {{ width: '100%', height: 18, minHeight: 0 }}
-					value       = "OBJECTIVE"
-					fontSize    = {12}
-					fontColor   = {theme.colors.tertiary}
-					textAlign   = "middle-center"
-				/>
-				{colourDots(unlocked)}
-				<Text
-					key         = "objectives-title"
-					uiTransform = {{ width: '100%', height: 26, minHeight: 0 }}
-					value       = {body.title}
-					fontSize    = {18}
-					fontColor   = {body.color}
-					textAlign   = "middle-center"
-				/>
-				<Text
-					key         = "objectives-hint"
-					uiTransform = {{ width: '100%', height: 'auto', minHeight: 0 }}
-					value       = {body.hint}
-					fontSize    = {12}
-					fontColor   = {theme.colors.light}
-					textAlign   = "middle-center"
-					textWrap    = "wrap"
-				/>
-				{body.bars}
+				<Column
+					key          = "objectives-root"
+					spacing      = {8}
+					uiTransform  = {{
+						width        : WIDTH,
+						height       : 'auto',
+						padding      : { left: 16, right: 16, top: 12, bottom: 14 },
+						margin       : { right: 12 },
+						borderRadius : 18,
+						pointerFilter: 'none',
+					}}
+					uiBackground = {{ color: alpha(theme.colors.dark, 0.82) }}
+				>
+					<Text
+						key         = "objectives-header"
+						uiTransform = {{ width: '100%', height: 18, minHeight: 0 }}
+						value       = "OBJECTIVE"
+						fontSize    = {12}
+						fontColor   = {theme.colors.tertiary}
+						textAlign   = "middle-center"
+					/>
+					{colourDots(unlocked)}
+					<Text
+						key         = "objectives-title"
+						uiTransform = {{ width: '100%', height: 26, minHeight: 0 }}
+						value       = {body.title}
+						fontSize    = {18}
+						fontColor   = {body.color}
+						textAlign   = "middle-center"
+					/>
+					<Text
+						key         = "objectives-hint"
+						uiTransform = {{ width: '100%', height: 'auto', minHeight: 0 }}
+						value       = {body.hint}
+						fontSize    = {12}
+						fontColor   = {theme.colors.light}
+						textAlign   = "middle-center"
+						textWrap    = "wrap"
+					/>
+					{body.bars}
+				</Column>
+				{WeatherReminder.isShowing() && weatherReminderCard(WIDTH)}
 			</Column>,
 		]
 	}

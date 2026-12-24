@@ -1,23 +1,28 @@
 import { engine, Entity, Font, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+import type { GameIconId } from '@stom66/dcl-ui-component-kit'
 
 import { BubbleSettings as BS } from 'src/shared/bubbles'
 import { FONT_AWESOME_SOLID, TEXT_OUTLINE_WIDTH } from 'src/shared/fonts'
-import { AbilityId, getAbilityCost } from 'src/shared/gadgets'
-import { ABILITY_SPOTS, getShopSpotFront, isInShop, SHOP_DOOR } from 'src/shared/shop'
+import { ComponentStore } from 'src/shared/components/componentStore'
+import { PlayerBubbleStats } from 'src/shared/components/definitions/shared.playerBubbleStats'
+import { getShopSpotFront, isInShop, SHOP_DOOR } from 'src/shared/shop'
 import { getTankPosition, TankSettings as TS } from 'src/shared/tanks'
+import { getDueUnlocks, UnlockDef, UnlockId } from 'src/shared/unlocks'
 
 import { BubbleField } from 'src/client/bubbles/bubbleField'
 import { Mortar } from 'src/client/bubbles/mortar'
 import { PlayerAbilities } from 'src/client/bubbles/playerAbilities'
+import { Roombas } from 'src/client/bubbles/roombas'
 import { ShopDoor } from 'src/client/bubbles/shopDoor'
-import { ShopStations } from 'src/client/bubbles/shopStations'
 import { Tanks } from 'src/client/bubbles/tanks'
+import { getLocalUserId } from 'src/client/localPlayer'
 import { ScreenStage } from 'src/client/ui/screenStage'
 
 
 type Point = { x: number, z: number }
 type PathSample = { x: number, z: number, dist: number }
+type UnlockHint = { title: string, text: string, icon: GameIconId, color: Color4 }
 
 
 // MARK: Vars
@@ -32,10 +37,12 @@ const ARROW_COLOR       = Color4.fromHexString('#3dff6eff')
 const ARRIVE_DISTANCE   = 3
 // The bank trail ends on the floor in front of the tank, toward the middle of the hall
 const TARGET_FORWARD    = TS.RADIUS + 1.5
-// An ability trail ends where the player stands to use the computer
-const SHOP_FORWARD      = 1.8
 const FULL_HINT_MS      = 5000
-const ABILITY_HINT_MS   = 4500
+const UNLOCK_HINT_MS    = 4500
+const GIFT_HINT_MS      = 4000
+const GIFT_COLOR        = Color4.fromHexString('#ff4d4dff')
+/** Seconds between checks of what the player has unlocked and not bought. */
+const DUE_CHECK_S       = 0.25
 const HIDDEN_SCALE      = Vector3.create(0, 0, 0)
 // How far the trail's start or goal (metres) or facing (unit vector) must move before it is laid out again
 const LAYOUT_EPSILON    = 0.01
@@ -43,14 +50,14 @@ const HEADING_EPSILON   = 0.002
 // Points either side of the shop door; a trail between the hall and the shop passes through both
 const DOOR_HALL         = { x: SHOP_DOOR.x - 3, z: SHOP_DOOR.z }
 const DOOR_SHOP         = { x: SHOP_DOOR.x + 3, z: SHOP_DOOR.z }
-const ABILITY_ORDER     : AbilityId[] = ['pulse', 'mortar']
-const ABILITY_HINTS     : Record<AbilityId, string> = {
-	pulse : 'AUTO PULSE UNLOCKED!',
-	mortar: 'ZOOP UNLOCKED!',
-}
-const ABILITY_COLORS    : Record<AbilityId, Color4> = {
-	pulse : Color4.fromHexString('#7fe7ffff'),
-	mortar: Color4.fromHexString('#ff7a3dff'),
+const BUY_TEXT          = 'Follow the arrows to buy it in the shop.'
+const UNLOCK_HINTS      : Record<UnlockId, UnlockHint> = {
+	roomba        : { title: 'ROOMBAS UNLOCKED!',         text: 'Follow the arrows to buy your first one in the shop.', icon: 'vacuum-cleaner',           color: Color4.fromHexString('#7cf27cff') },
+	pulse         : { title: 'AUTO PULSE UNLOCKED!',      text: BUY_TEXT,                                               icon: PlayerAbilities.PULSE_ICON, color: Color4.fromHexString('#7fe7ffff') },
+	mortar        : { title: 'ZOOP UNLOCKED!',            text: BUY_TEXT,                                               icon: Mortar.ICON,                color: Color4.fromHexString('#ff7a3dff') },
+	weather       : { title: 'WEATHER STATION UNLOCKED!', text: 'Follow the arrows to change the weather in the shop.', icon: 'raining',                  color: Color4.fromHexString('#9fa8ffff') },
+	roombaUpgrades: { title: 'ROOMBA UPGRADES UNLOCKED!', text: 'Follow the arrows to speed up your Roombas.',          icon: 'gears',                    color: Color4.fromHexString('#7cf27cff') },
+	tankRange     : { title: 'TANK RANGE UNLOCKED!',      text: BUY_TEXT,                                               icon: 'radar-sweep',              color: Color4.fromHexString('#5cffb0ff') },
 }
 
 
@@ -60,11 +67,10 @@ const ABILITY_COLORS    : Record<AbilityId, Color4> = {
  *
  * 1. While they only have red unlocked and their backpack is full, to the
  *    red tank, with a banner telling them to bank there.
- * 2. Otherwise, once the shop is open (`ShopDoor`) and the ability stall
- *    is unlocked, their backpack can hold an ability's price and they do
- *    not own it yet, to that ability's computer in the shop, Auto pulse
- *    first. The banner announces each ability once a session, when it
- *    first becomes affordable.
+ * 2. Otherwise, once the shop is open (`ShopDoor`), to whatever they have
+ *    unlocked there and not bought (`getDueUnlocks`), the newest first. A
+ *    banner announces each one once a session. In the shop this comes
+ *    before a full backpack, since the top-up they get there can fill it.
  *
  * The trail curves out of the direction the player faces, and passes
  * through the shop door when the player and the goal are on different
@@ -74,7 +80,15 @@ export namespace GuideArrows {
 
 	const markers    : Entity[] = []
 	const pathSamples: PathSample[] = []
-	const announced  = new Set<AbilityId>()
+	const announced  = new Set<UnlockId>()
+	/** What the player has unlocked and not bought, newest first. */
+	let due          : UnlockDef[] = []
+	let dueElapsed   = 0
+	/** `unlockGifts` as last seen, or null before the shop has settled. */
+	let seenGifts    : number | null = null
+	/** True once they have owned a Roomba, so selling them all does not bring the arrows back. */
+	let hadRoomba    = false
+	let guiding      = false
 	let smoothPlayer : Point | null = null
 	/** Markers that may be visible: indexes at or past this are already hidden. */
 	let shownCount   = 0
@@ -103,21 +117,35 @@ export namespace GuideArrows {
 	}
 
 
+	// MARK: isGuiding
+	/** True while the player has somewhere to go: a tank to bank at or an unlock to buy. */
+	export function isGuiding(): boolean {
+		return guiding
+	}
+
+
 	// MARK: update
 	function update(dt: number): void {
 		if (!previewBank && ScreenStage.isCinematic()) {
 			hideFrom(0)
 			return
 		}
-		const full   = isFullOnRed()
+		dueElapsed += dt
+		if (dueElapsed >= DUE_CHECK_S) {
+			dueElapsed = 0
+			refreshDue()
+		}
 		const player = Transform.getOrNull(engine.PlayerEntity)
+		const buying = due.length > 0 && player !== null && isInShop(player.position.x)
+		const full   = isFullOnRed() && !buying
 		if (!previewBank) {
 			if (full && !wasFull) Tanks.showHint('YOUR BACKPACK IS FULL!   BANK THEM AT THE RED TANK', ARROW_COLOR, FULL_HINT_MS)
 			wasFull = full
-			if (!full) announceAbilities()
+			if (!full) announceUnlock()
 		}
 
-		const target = previewBank || full ? getBankTarget() : getAbilityTarget()
+		const target = previewBank || full ? getBankTarget() : getUnlockTarget()
+		guiding      = target !== null
 		if (target === null || player === null) {
 			smoothPlayer = null
 			hideFrom(0)
@@ -190,41 +218,53 @@ export namespace GuideArrows {
 	}
 
 
-	// MARK: isAbilityDue
-	/** True when the backpack can hold an ability's price and the player does not own it. */
-	function isAbilityDue(id: AbilityId): boolean {
+	// MARK: refreshDue
+	/** Reads what is unlocked and not bought, and puts anything new in front. */
+	function refreshDue(): void {
+		const userId = getLocalUserId()
+		const stats  = userId ? ComponentStore.getOrNull(PlayerBubbleStats, userId) : null
 		// Waits for the shop's doors, so the banner follows "THE SHOP IS OPEN!"
-		if (!ShopDoor.isOpen()) return false
-		if (!ShopStations.isStationOpen('abilities')) return false
-		if (BubbleField.localOwns(id)) return false
-		return BubbleField.getLocalStats().backpackCapacity >= getAbilityCost(id)
-	}
-
-
-	// MARK: announceAbilities
-	/** Shows the banner for an ability the first time this session it becomes affordable. */
-	function announceAbilities(): void {
-		if (!PlayerAbilities.canShowAbilityHint() || Tanks.getBanner()?.unlock) return
-		for (const id of ABILITY_ORDER) {
-			if (announced.has(id) || !isAbilityDue(id)) continue
-			announced.add(id)
-			showAbilityHint(id)
+		if (stats === null || !ShopDoor.isOpen()) {
+			due       = []
+			seenGifts = null
 			return
 		}
+
+		const roombas = Roombas.getOwnedCount()
+		if (roombas > 0) hadRoomba = true
+		const next = getDueUnlocks(stats, BubbleField.getLocalStats().level, roombas)
+			.filter((unlock) => unlock.id !== 'roomba' || !hadRoomba)
+		due = [
+			...next.filter((unlock) => !due.includes(unlock)),
+			...due.filter((unlock) => next.includes(unlock)),
+		]
+
+		const gifts = stats.unlockGifts ?? 0
+		if (seenGifts !== null && (gifts & ~seenGifts) !== 0) {
+			Tanks.showHint('HERE ARE SOME RED POPS!   NOW YOU CAN BUY IT', GIFT_COLOR, GIFT_HINT_MS)
+		}
+		seenGifts = gifts
 	}
 
 
-	// MARK: showAbilityHint
-	/** Show the same ability glyph as the hotbar, including during previews. */
-	export function showAbilityHint(
-		id       : AbilityId,
+	// MARK: announceUnlock
+	/** Shows the banner for the unlock the arrows lead to, the first time this session. */
+	function announceUnlock(): void {
+		if (due.length === 0 || announced.has(due[0].id)) return
+		if (!PlayerAbilities.canShowAbilityHint() || Tanks.getBanner()?.unlock) return
+		announced.add(due[0].id)
+		showUnlockHint(due[0].id)
+	}
+
+
+	// MARK: showUnlockHint
+	/** Shows an unlock's banner, including during previews. */
+	export function showUnlockHint(
+		id       : UnlockId,
 		cinematic: boolean = false,
 	): void {
-		Tanks.showHint('Follow the arrows to buy it in the shop.', ABILITY_COLORS[id], ABILITY_HINT_MS, {
-			title: ABILITY_HINTS[id],
-			icon : id === 'pulse' ? PlayerAbilities.PULSE_ICON : Mortar.ICON,
-			cinematic,
-		})
+		const { title, text, icon, color } = UNLOCK_HINTS[id]
+		Tanks.showHint(text, color, UNLOCK_HINT_MS, { title, icon, cinematic })
 	}
 
 
@@ -236,13 +276,11 @@ export namespace GuideArrows {
 	}
 
 
-	// MARK: getAbilityTarget
-	/** In front of the first ability's computer that is affordable and not owned, or null. */
-	function getAbilityTarget(): Point | null {
-		for (const id of ABILITY_ORDER) {
-			if (isAbilityDue(id)) return getShopSpotFront(ABILITY_SPOTS[id], SHOP_FORWARD)
-		}
-		return null
+	// MARK: getUnlockTarget
+	/** In front of the computer that sells the newest unlock not bought, or null. */
+	function getUnlockTarget(): Point | null {
+		if (due.length === 0) return null
+		return getShopSpotFront(due[0].spots[0], due[0].forward)
 	}
 
 

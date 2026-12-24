@@ -89,6 +89,7 @@ export namespace WeatherManager {
 			console.log('WeatherManager: boost: rejected, not enough pops', userId)
 			return
 		}
+		BubbleManager.noteWeatherUsed(userId)
 
 		state.boostUntil    = now + WS.BOOST_MS
 		state.cooldownUntil = state.boostUntil + WS.BOOST_COOLDOWN_MS
@@ -119,6 +120,7 @@ export namespace WeatherManager {
 			console.log('WeatherManager: summonCloud: rejected, not enough pops', userId, cost)
 			return
 		}
+		BubbleManager.noteWeatherUsed(userId)
 
 		const until = addCloud(state, userId, now)
 		write(state)

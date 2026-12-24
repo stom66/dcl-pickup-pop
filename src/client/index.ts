@@ -34,6 +34,7 @@ import { SeedClouds } from 'src/client/bubbles/seedClouds'
 import { SpecialPops } from 'src/client/bubbles/specialPops'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { Vacuums } from 'src/client/bubbles/vacuums'
+import { WeatherReminder } from 'src/client/bubbles/weatherReminder'
 import { WeatherStands } from 'src/client/bubbles/weatherStands'
 import { ClientHandler } from 'src/client/clientHandler'
 import { ClientStore } from 'src/client/clientStore'
@@ -150,6 +151,7 @@ export async function initClient() {
 		ShopDoor.init()
 		ShopStations.init()
 		GuideArrows.init()
+		WeatherReminder.init()
 		MilestoneWall.init()
 		LeaderboardWall.init()
 		SpecialPops.init()

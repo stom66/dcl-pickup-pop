@@ -107,6 +107,8 @@ export namespace PlayerProgressManager {
 			pipeHeld          : state.pipeHeld,
 			ascensions        : state.ascensions,
 			perks             : state.perks,
+			weatherUsed       : state.weatherUsed,
+			unlockGifts       : state.unlockGifts,
 		}, userId)
 		ScoreBoard.setScore(userId, state.score)
 	}
@@ -150,6 +152,8 @@ export namespace PlayerProgressManager {
 			pipeHeld          : stats.pipeHeld,
 			ascensions        : stats.ascensions,
 			perks             : stats.perks,
+			weatherUsed       : stats.weatherUsed,
+			unlockGifts       : stats.unlockGifts,
 		})
 	}
 

@@ -1402,6 +1402,14 @@ export namespace BubbleManager {
 	}
 
 
+	// MARK: noteWeatherUsed
+	/** Records that a player has bought from a weather computer, so nothing leads them there again. */
+	export function noteWeatherUsed(userId: string): void {
+		const stats = ComponentStore.getMutableOrNull(PlayerBubbleStats, userId)
+		if (stats !== null) stats.weatherUsed = true
+	}
+
+
 	// MARK: refundCarried
 	/**
 	 * Puts `amount` pops of `color` into a player's backpack, as a shop

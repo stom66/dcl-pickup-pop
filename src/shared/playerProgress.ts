@@ -3,6 +3,7 @@ import { CARRY_SLOTS, POP_COLORS } from "src/shared/bubbles"
 import { getRoombaCap, MortarSettings, RoombaSettings } from "src/shared/gadgets"
 import { clampUnlocked, getEarnedUnlocks } from "src/shared/progression"
 import { pipesOnForUnlocks, PipeSettings } from "src/shared/tanks"
+import { UNLOCKS } from "src/shared/unlocks"
 import { RANK_FIELDS, UPGRADES, UpgradeId } from "src/shared/upgrades"
 
 
@@ -39,6 +40,8 @@ export type PlayerProgressState = {
 	pipeHeld          : number[]
 	ascensions        : number
 	perks             : number
+	weatherUsed       : boolean
+	unlockGifts       : number
 	resetEpoch        : number
 }
 
@@ -73,6 +76,8 @@ export function createDefaultPlayerProgress(): PlayerProgressState {
 		pipeHeld          : emptyCounts(),
 		ascensions        : 0,
 		perks             : 0,
+		weatherUsed       : false,
+		unlockGifts       : 0,
 		resetEpoch        : 0,
 	}
 }
@@ -81,8 +86,8 @@ export function createDefaultPlayerProgress(): PlayerProgressState {
 // MARK: createAscendedProgress
 /**
  * A new run after ascending from `current`: everything back to the start,
- * one more ascension, and the perks and all-time stats (pops by colour,
- * tanks launched) kept.
+ * one more ascension, and the perks, all-time stats (pops by colour,
+ * tanks launched) and used-up unlock gifts kept.
  */
 export function createAscendedProgress(current: PlayerProgressState): PlayerProgressState {
 	return {
@@ -91,6 +96,8 @@ export function createAscendedProgress(current: PlayerProgressState): PlayerProg
 		popsByColor  : [...current.popsByColor],
 		ascensions   : current.ascensions + 1,
 		perks        : current.perks,
+		weatherUsed  : current.weatherUsed,
+		unlockGifts  : current.unlockGifts,
 		resetEpoch   : current.resetEpoch,
 	}
 }
@@ -164,6 +171,8 @@ export function normalizePlayerProgress(raw: unknown): PlayerProgressState {
 		pipeHeld          : pipeHeld,
 		ascensions        : readInt(record.ascensions, 0, Number.MAX_SAFE_INTEGER),
 		perks             : perks,
+		weatherUsed       : record.weatherUsed === true,
+		unlockGifts       : readInt(record.unlockGifts, 0, (1 << UNLOCKS.length) - 1),
 		resetEpoch        : readInt(record.resetEpoch, 0, Number.MAX_SAFE_INTEGER),
 	}
 }
@@ -188,6 +197,7 @@ export function samePlayerProgress(
 	if (!sameCounts(a.launchesByColor, b.launchesByColor)) return false
 	if (a.pipesOn !== b.pipesOn || !sameCounts(a.pipeHeld, b.pipeHeld)) return false
 	if (a.ascensions !== b.ascensions || a.perks !== b.perks || a.resetEpoch !== b.resetEpoch) return false
+	if (a.weatherUsed !== b.weatherUsed || a.unlockGifts !== b.unlockGifts) return false
 	return sameCounts(a.carried, b.carried) && sameCounts(a.tankFill, b.tankFill) && sameCounts(a.popsByColor, b.popsByColor)
 }
 

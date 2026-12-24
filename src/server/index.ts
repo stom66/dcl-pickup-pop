@@ -20,6 +20,7 @@ import { ProgressReset } from "src/server/managers/progressReset"
 import { RoombaManager } from "src/server/managers/roombaManager"
 import { ScoreBoard } from "src/server/managers/scoreBoard"
 import { SpecialPopManager } from "src/server/managers/specialPopManager"
+import { UnlockGiftManager } from "src/server/managers/unlockGiftManager"
 import { VersionManager } from "src/server/managers/versionManager"
 import { WeatherManager } from "src/server/managers/weatherManager"
 import { isBlockedPlayer } from "src/server/metrics/blocklist"
@@ -111,6 +112,7 @@ export async function initServer(): Promise<void> {
 	RoombaManager.init()
 	WeatherManager.init()
 	LightningManager.init()
+	UnlockGiftManager.init()
 	void userProfileCache.init()
 
 	serverHandler.init()

@@ -49,5 +49,9 @@ export const PlayerBubbleStats = engine.defineComponent(
 		ascensions        : Schemas.Int,
 		/** Ascension perks owned, one bit per `PERKS` id. Kept through ascension. */
 		perks             : Schemas.Int,
+		/** True once they have bought from either weather computer. Kept through ascension. */
+		weatherUsed       : Schemas.Boolean,
+		/** Unlocks they were topped up for, one bit each; see `getUnlockBit`. Kept through ascension. */
+		unlockGifts       : Schemas.Int,
 	}
 )

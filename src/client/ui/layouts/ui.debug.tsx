@@ -32,6 +32,7 @@ import { ShopStations } from 'src/client/bubbles/shopStations'
 import { SystemProfiler } from 'src/client/bubbles/systemProfiler'
 import { Tanks } from 'src/client/bubbles/tanks'
 import { UnlockCamera } from 'src/client/bubbles/unlockCamera'
+import { WeatherReminder } from 'src/client/bubbles/weatherReminder'
 import { ClientMessaging } from 'src/client/clientMessaging'
 import { MilestoneToasts } from 'src/client/milestoneToasts'
 import { ClientPlayerSceneEventPayload } from 'src/client/playerLifecycle'
@@ -94,8 +95,8 @@ const UNLOCK_PREVIEWS: UiPreview[] = [
 	{ label: 'Shop opening',    play: () => ShopDoor.previewOpening() },
 	{ label: 'Roombas',         play: () => ShopStations.preview('roombas') },
 	{ label: 'Abilities',       play: () => ShopStations.preview('abilities') },
-	{ label: 'Auto Pulse',      play: () => ShopStations.preview('abilities', () => GuideArrows.showAbilityHint('pulse', true)) },
-	{ label: 'Zoop',            play: () => ShopStations.preview('abilities', () => GuideArrows.showAbilityHint('mortar', true)) },
+	{ label: 'Auto Pulse',      play: () => ShopStations.preview('abilities', () => GuideArrows.showUnlockHint('pulse', true)) },
+	{ label: 'Zoop',            play: () => ShopStations.preview('abilities', () => GuideArrows.showUnlockHint('mortar', true)) },
 	{ label: 'Weather',         play: () => ShopStations.preview('weather') },
 	{ label: 'Roomba upgrades', play: () => ShopStations.preview('roombaUpgrades') },
 	{ label: 'Tank range',      play: () => ShopStations.preview('tankRange') },
@@ -106,6 +107,7 @@ const UNLOCK_PREVIEWS: UiPreview[] = [
 const POPUP_PREVIEWS: UiPreview[] = [
 	{ label: 'Milestone toast', play: () => MilestoneToasts.show(MILESTONES[Math.floor(Math.random() * MILESTONES.length)]) },
 	{ label: 'HUD banner',      play: () => Tanks.showHint('This is a HUD banner', STRESS_ACCENT) },
+	{ label: 'Weather tip',     play: WeatherReminder.preview, closesPanel: true },
 	{ label: 'Welcome letter',  play: showWelcomeLetter, closesPanel: true },
 	{ label: 'Reward popup',    play: previewReward, closesPanel: true },
 	{ label: 'Rest prompt',     play: previewRest, closesPanel: true },
